@@ -217,7 +217,7 @@
 
   let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0 };
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
-  const building = () => state.program === 'make' && !walking;
+  const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
   const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail'];
 
@@ -793,8 +793,8 @@
     arrange();
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
-    labels();
     try {
+      labels();
       const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; if (setting) timed(); });
       if (!v) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
       engine = await Voxigen();
