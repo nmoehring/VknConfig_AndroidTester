@@ -10,7 +10,8 @@
 :root{color-scheme:light;--body:#f59bbd;--lit:#ffc4d9;--deep:#c9527f;--ink:#4a1230;--key:#fff3f7;--fn:#8e2453;--draw:#176b7c;--lcd:#e9f0dc;--lcdink:#26331f}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#d9668f;color:var(--ink);font:500 16px/1.3 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Noto Sans CJK JP",sans-serif;overflow:hidden;display:grid;place-items:center}
+body{margin:0;background:radial-gradient(120% 80% at 30% 0,#f7d9e2,#e3a9bd 55%,#b9708b);color:var(--ink);font:500 16px/1.3 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Noto Sans CJK JP",sans-serif;overflow:hidden}
+#stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;container-type:size;overflow:hidden;display:grid;place-items:center}
 button{font:inherit;color:inherit;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 button:focus-visible,canvas:focus-visible{outline:3px solid #176b7c;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -18,8 +19,8 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #176b7c;outline-offs
 </head>
 <body>
 <style>
-main{width:100%;height:100%;max-width:470px;max-height:940px;background:linear-gradient(#f9a9c7,#f08fb4);display:flex;flex-direction:column;gap:9px;padding:10px 14px 14px}
-@media(min-width:480px) and (min-height:700px){main{height:calc(100% - 24px);border-radius:30px 30px 44px 44px;box-shadow:inset 0 2px 0 var(--lit),inset 0 -7px 0 var(--deep),0 14px 0 #b34470}}
+main{user-select:none;-webkit-user-select:none;width:100%;height:100%;max-width:470px;max-height:940px;background:linear-gradient(#f9a9c7,#f08fb4);display:flex;flex-direction:column;gap:9px;padding:10px 14px 14px}
+@container(min-width:480px) and (min-height:700px){main{height:calc(100% - 24px);border-radius:30px 30px 44px 44px;box-shadow:inset 0 2px 0 var(--lit),inset 0 -7px 0 var(--deep),0 14px 0 #b34470}}
 header{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px}
 h1{margin:0;font-size:21px;font-weight:800;line-height:1.1}
 header p{margin:0;font-weight:800;font-size:15px}
@@ -48,21 +49,50 @@ canvas[hidden]{display:none}
 #menu{overflow:auto}
 #rules{display:flex;align-items:center;gap:6px}
 #rules i{width:22px;height:16px;border:1px solid var(--lcd)}
-#stick,#tools{position:absolute;z-index:1}
-#stick{width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid #fff9;border-radius:50%;pointer-events:none;display:grid;place-items:center}
+#shell{z-index:2;pointer-events:none}
+#stick{position:absolute;z-index:1;width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid #fff9;border-radius:50%;pointer-events:none;display:grid;place-items:center}
 #stick[hidden]{display:none}
 #knob{width:52px;height:52px;border-radius:50%;background:#fffc}
-#tools{display:none;right:10px;top:10px;gap:8px}
-#tools button{width:46px;height:46px;border-radius:12px;background:#26331fcc;color:var(--lcd);font:20px/1 DotGothic16,monospace}
-#glass.zooming{position:relative;z-index:5;transform-origin:0 0}
-.playing #keys{margin-top:auto}
-.playing #glass{position:fixed;z-index:5;transform-origin:0 0;inset:0;padding:0;border-radius:0}
-.playing #lcd{border-radius:0}
-.playing #tools{display:flex}
+#tools,#paints{display:none}
+/* With the 3D model, the page's own keys are there to be pressed but not seen. */
+.solid main{background:none!important;box-shadow:none!important;touch-action:none;padding:19px 16px 15px}
+.solid header{padding:0 9px}
+.solid footer{padding:0 14px}
+@container(max-height:620px){.solid main{padding:16px 15px 14px}}
+.solid #glass{background:none;position:relative;z-index:1}
+.solid #keys{position:relative;z-index:3}
+.solid header,.solid footer{color:transparent}
+.solid .k,.solid #pad button{background:none!important;box-shadow:none!important;color:transparent!important;transform:none!important}
+.solid #pad svg{visibility:hidden}
+.solid #lcd{transform-origin:0 0;border-radius:6px}
+/* Through the screen: a game or the creator has the whole window, and brings its own buttons. */
+.playing #glass{position:absolute;z-index:1;inset:0;padding:0;border-radius:0;transform-origin:0 0}
+.playing #lcd{border-radius:0;transform:none!important}
+.playing #keys,.playing header,.playing footer{pointer-events:none}
+.inside #shell{display:none}
+.inside #keys,.inside header,.inside footer{visibility:hidden}
+.inside main{background:none;box-shadow:none}
+.playing #lcd button{border-radius:9px;background:#26331fd9;color:var(--lcd)}
+.playing #lcd button:active{background:#c9527f}
 .playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
-.playing #soft button{height:46px;line-height:46px;font-size:16px;border-radius:9px}
-.playing #soft button:active{background:#c9527f}
+.playing #soft button{height:46px;line-height:46px;font-size:16px}
+.playing #tools{display:flex;position:absolute;z-index:1;right:8px;top:8px;gap:6px}
+.playing #tools button{height:44px;min-width:44px;padding:0 9px;font:16px/1 DotGothic16,"M PLUS Rounded 1c",monospace}
+.making #paints{display:flex;position:absolute;z-index:1;left:0;right:0;bottom:29px;gap:5px;padding:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.making #paints button{flex:none;width:40px;height:40px;border:2px solid #26331f66}
+.making #paints button.on{border:4px solid #26331f;outline:2px solid #fff}
+/* Lying down, there is more room at the sides than above. */
+.wide #lcd{display:grid;grid-template:auto minmax(0,1fr)/minmax(110px,auto) minmax(0,1fr)}
+.wide #view{grid-area:2/1/3/3}
+.wide #bar{align-items:center;gap:14px;padding:0 12px}
+.wide #soft{background:var(--lcdink);padding:4px 5px}
+.wide #soft button{height:36px;line-height:36px;background:#e9f0dc26}
+.wide #tools{flex-direction:column}
+.wide.making #paints{left:6px;right:auto;top:6px;bottom:34px;width:98px;padding:0;flex-wrap:wrap;align-content:start;overflow:hidden auto;touch-action:pan-y}
+.wide.making #paints button{width:44px;height:36px}
+.wide.making #line{left:112px;right:120px;background:none}
 </style>
+<div id="stage">
 <main>
   <header><h1>Graphilator</h1><p lang="ja">無値イズム</p></header>
   <div id="glass">
@@ -72,7 +102,8 @@ canvas[hidden]{display:none}
         <canvas id="gl" tabindex="0" role="img" aria-label="The drawing. Drag to turn it, pinch to zoom."></canvas>
         <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. The left thumb walks and the right one looks around."></canvas>
         <div id="stick" hidden><div id="knob"></div></div>
-        <div id="tools"><button data-g="draw" aria-label="計測, measure">計</button><button data-g="−" aria-label="Telescope out">−</button><button data-g="+" aria-label="Telescope in">+</button></div>
+        <div id="tools"></div>
+        <div id="paints"></div>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
       <div id="soft"></div>
@@ -82,7 +113,7 @@ canvas[hidden]{display:none}
 <style>
 #keys{display:grid;gap:8px}
 .row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
-.k{height:clamp(38px,5.7vh,50px);border-radius:11px;background:var(--key);box-shadow:inset 0 -4px 0 #eab7ca,0 2px 0 #b8416d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:16px;line-height:1.05;padding-bottom:3px;white-space:nowrap}
+.k{height:clamp(38px,5.7cqh,50px);border-radius:11px;background:var(--key);box-shadow:inset 0 -4px 0 #eab7ca,0 2px 0 #b8416d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:16px;line-height:1.05;padding-bottom:3px;white-space:nowrap}
 .k small{font-size:13px;font-weight:500;line-height:1;margin-top:1px}
 .k:active,.k.hit{transform:translateY(2px);box-shadow:inset 0 -2px 0 #eab7ca}
 .k.num{font-size:22px}
@@ -92,7 +123,7 @@ canvas[hidden]{display:none}
 .k.go{background:var(--draw);color:#fff;box-shadow:inset 0 -4px 0 #0c4652,0 2px 0 #b8416d}
 #nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:10px;align-items:center}
 #nav>div{display:grid;gap:7px}
-#pad{position:relative;height:clamp(84px,12.4vh,108px)}
+#pad{position:relative;height:clamp(84px,12.4cqh,108px)}
 #pad button{position:absolute;background:var(--fn);color:#fff;display:grid;place-items:center}
 #pad button:active,#pad button.hit{background:#651338}
 #pad svg{width:18px;height:18px;fill:#fff}
@@ -101,7 +132,7 @@ canvas[hidden]{display:none}
 #left{left:0;border-radius:14px 0 0 14px}#right{right:0;border-radius:0 14px 14px 0}
 #left svg{margin-right:36%}#right svg{margin-left:36%}#up svg{margin-bottom:20%}#down svg{margin-top:20%}
 footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
-@media(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:36px}#pad{height:79px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
+@container(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:36px}#pad{height:79px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
 </style>
   <div id="keys">
     <div class="row" id="fkeys"></div>
@@ -119,11 +150,14 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
   </div>
   <footer><span lang="ja">カオスケーキ</span><span>Powered by Voxigen</span></footer>
 </main>
+<canvas id="shell" aria-hidden="true"></canvas>
+</div>
 
 <script src="voxigen.js"></script>
 <script src="view.js"></script>
 <script src="world.js"></script>
 <script src="shelf.js"></script>
+<script src="shell.js"></script>
 <script src="calculator.js"></script>
 </body>
 </html>

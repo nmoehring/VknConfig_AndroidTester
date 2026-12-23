@@ -149,7 +149,7 @@
   async function save() {
     if (saving) return;
     saving = true;
-    const making = state.program === 'make', p = program();
+    const p = program();
     const count = shelf.items.filter(t => /^作品 \d+$/.test(t.name)).reduce((m, t) => Math.max(m, +t.name.slice(3)), 0) + 1;
     const id = making && bench.id ? bench.id : Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     const name = making ? bench.name ?? `作品 ${count}` : `${p.short[0]} ${p.numbers(state).join(' ')}`;
@@ -157,7 +157,7 @@
     small.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 88, 88);
     try {
       const kept = await shelf.save({ id, name, levels: engine._vox_levels(), words: readOut(), picture: small.toDataURL('image/jpeg', 0.75) });
-      if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); }
+      if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
       tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
     } catch (error) {
       console.error(error);
@@ -173,8 +173,8 @@
       else { const item = shelf.items.find(t => t.id === id); next = { words: await shelf.unpack(item), levels: item.levels, id, name: item.name }; }
       if (!load(next)) throw new Error('damaged');
       Object.assign(bench, next, { saved: true, sure: false });
-      run('make');
-      if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 1.05 }); view.height = 0.47; view.draw(); }
+      await enterMaker();
+      if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
       tell(id === 'graphilator' ? ['グラフィレーター、全部ボクセル。', 'The Graphilator, all voxels.'] : [next.name, next.name]);
     } catch (error) { console.error(error); openMenu(false); tell(['開けません。', "It can't be opened."]); }
@@ -187,6 +187,7 @@
     shelf.remove(bench.id).catch(() => {});
     bench.id = bench.name = null;
     bench.saved = false;
+    labels();
     tell(['棚から捨てました。', 'Gone from the shelf.']);
   }
 
@@ -197,7 +198,7 @@
   }
 
   let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0 };
-  let world = null, walking = false;
+  let world = null, walking = false, making = false; // Walking in a game, or building. Either fills the window
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
   const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail'];
 
@@ -230,17 +231,33 @@
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
-    if (p === programs.make && !walking && engine) $('rules').append(Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
+    if (making) $('rules').append(Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
     const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
-    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
-    $('soft').toggleAttribute('inert', !walking);
+    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || making ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
+    $('soft').toggleAttribute('inert', !walking && !making);
+    drawTools();
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
     if (walking) $('mode').textContent = state.english ? 'World' : '世界';
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     if (menuOpen()) drawMenu();
     $('typed').textContent = typed && typed + '_';
     $('say').textContent = pick(message);
+    dress();
+  }
+
+  // The buttons of a full window. They belong to what is being done, not to the calculator.
+  const extras = {
+    turn: ['横', 'よこ', 'turn'], done: ['終わる', 'おわる', 'done'], undo: ['戻る', 'もどる', 'undo'], save: ['保存', 'ほぞん', 'save'],
+    draw: ['計測', 'けいそく', 'measure'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
+  };
+  function drawTools() {
+    const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
+    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : [])] : making ? ['undo', 'save', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: extras[n][state.english ? 2 : 0], onclick: () => press(n) }); b.setAttribute('aria-label', `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    if (!making) return $('paints').replaceChildren();
+    if ($('paints').children.length !== 22) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
+    [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
   }
 
   // Runs the rule in C++, then hands the tree to the GPU.
@@ -251,7 +268,7 @@
     view.height = p.height;
     view.setTree(engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
     useSettings();
-    if (rise && state.program !== 'make') grow(); else stop();
+    if (rise && !making) grow(); else stop();
     keep();
     labels();
   }
@@ -275,29 +292,168 @@
   }
 
   // --- the land
-  // The screen of the calculator grows until it is the whole window, and shrinks back afterwards.
-  function zoomScreen(open) {
-    const glass = $('glass'), from = glass.getBoundingClientRect();
-    document.body.classList.toggle('playing', open);
-    const to = glass.getBoundingClientRect();
-    if (still.matches || !glass.animate) return;
-    glass.classList.add('zooming');
-    const move = `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / to.height})`;
-    glass.animate([{ transform: move }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.6,0,.2,1)' }).finished.catch(() => {}).then(() => glass.classList.remove('zooming'));
+  // --- the calculator as a thing
+  // It is a 3D model (shell.js) dressed with the page's own layout, and its screen is really on it.
+  let shell = null, turned = false, angle = 0, inFlight = false;
+  const main = document.querySelector('main');
+  // The calculator only stands one way up. If the phone is turned, it lies on its side, as a real
+  // one would. What is through the screen can use the whole width.
+  function arrange() {
+    const W = innerWidth, H = innerHeight, full = walking || making, phone = W > H && H < 560;
+    angle = !full && phone ? (screen.orientation?.angle === 270 ? 90 : -90) : full && turned && H > W ? 90 : 0;
+    const [w, h] = angle ? [H, W] : [W, H];
+    Object.assign($('stage').style, { width: `${w}px`, height: `${h}px`, transform: angle === 90 ? `translate(${W}px,0) rotate(90deg)` : angle ? `translate(0,${H}px) rotate(-90deg)` : '' });
+    document.body.classList.toggle('wide', full && w > h);
+  }
+  const unturn = (x, y) => angle === 90 ? [y, innerWidth - x] : angle ? [innerHeight - y, x] : [x, y];
+  function boxOf(what) { // Where something is on the stage, whichever way that lies
+    const r = what.getBoundingClientRect(), [ax, ay] = unturn(r.left, r.top), [bx, by] = unturn(r.right, r.bottom);
+    return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+  }
+  // Puts the page's words where they are, in ink
+  function lettering(g) {
+    g.textBaseline = 'alphabetic';
+    const light = b => b.matches('.d,.f,.go');
+    for (const b of [...document.querySelectorAll('header *, footer *, #keys .k')]) {
+      const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const node = walk.currentNode;
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        const r = boxOf(range), css = getComputedStyle(node.parentElement);
+        g.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        g.fillStyle = b.matches('.k') && light(b) ? '#ffffff' : '#4a1230';
+        const m = g.measureText(node.textContent), high = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+        g.fillText(node.textContent, r.x + (r.w - m.width) / 2, r.y + (r.h - high) / 2 + m.fontBoundingBoxAscent);
+      }
+    }
+    g.fillStyle = '#ffffff';
+    for (const [name, dx, dy] of [['up', 0, -1], ['down', 0, 1], ['left', -1, 0], ['right', 1, 0]]) {
+      const r = boxOf(document.querySelector(`#${name} svg`)), x = r.x + r.w / 2, y = r.y + r.h / 2, k = r.w * 0.42;
+      g.beginPath(); g.moveTo(x + dx * k, y + dy * k); g.lineTo(x - dx * k + dy * k * 1.1, y - dy * k + dx * k * 1.1); g.lineTo(x - dx * k - dy * k * 1.1, y - dy * k - dx * k * 1.1); g.fill();
+    }
+  }
+  let dressed = '', plan = null;
+  function dress(again) { // Builds the model from the layout, when that has changed
+    if (!shell || walking || making || inFlight) return;
+    const stage = $('stage'), key = [stage.clientWidth, stage.clientHeight, angle, state.english, devicePixelRatio].join();
+    if (key === dressed && !again) return;
+    dressed = key;
+    $('lcd').style.transform = '';
+    const m = boxOf(main);
+    const kinds = b => ['f', 'd', 'o', 'go'].find(c => b.classList.contains(c)) ?? 'plain';
+    plan = {
+      w: stage.clientWidth, h: stage.clientHeight, words: lettering, glass: boxOf($('glass')), lcd: boxOf($('lcd')), pad: boxOf($('pad')),
+      body: { x: m.x + 4, y: m.y + 3, w: m.w - 8, h: m.h - 7 },
+      keys: [...document.querySelectorAll('#keys .k')].map(b => ({ name: b.dataset.k, rect: boxOf(b), kind: kinds(b) }))
+    };
+    shell.build(plan);
+    lay();
+  }
+  function lay() { // The live screen lies on the model's glass, however that is turned
+    const { x, y } = plan.lcd;
+    $('lcd').style.transform = shell.view.tiltX || shell.view.tiltY ? `translate(${-x}px,${-y}px) ${shell.lay(x, y)}` : '';
+  }
+
+  // Flies in through the screen, or back out. The calculator is a frame around the hole. What is
+  // through it lies deeper, so it grows less as the camera comes closer.
+  async function fly(open) {
+    const glass = $('glass'), body = document.body.classList;
+    if (open) { dress(); body.add('playing'); body.toggle('making', making); }
+    if (!shell || still.matches || !plan) { finish(); return; }
+    inFlight = true;
+    body.remove('inside');
+    const { w, h, lcd } = plan, over = Math.max(w / lcd.w, h / lcd.h) * 1.12, small = Math.max(lcd.w / w, lcd.h / h);
+    const from = [lcd.x + lcd.w / 2, lcd.y + lcd.h / 2], long = 900;
+    if (tiltAt) { tiltAt = null; }
+    shell.view.tiltX = shell.view.tiltY = 0;
+    const began = performance.now();
+    await new Promise(done => {
+      const step = now => {
+        const t = Math.min(1, Math.max(0, (now - began) / long)), e = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, p = open ? e : 1 - e;
+        const q = Math.min(1, p * 1.18), near = over ** p; // The hole is in the middle before it is wider than the window
+        const to = [from[0] + (w / 2 - from[0]) * q, from[1] + (h / 2 - from[1]) * q], size = Math.min(1, Math.max(small ** (1 - p), near * lcd.w / w * 1.01));
+        Object.assign(shell.view, { near, focus: from, to });
+        shell.drawNow();
+        glass.style.transform = `translate(${to[0] - w / 2 * size}px,${to[1] - h / 2 * size}px) scale(${size})`;
+        if (t < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+    inFlight = false;
+    finish();
+    function finish() {
+      glass.style.transform = '';
+      if (shell) Object.assign(shell.view, { near: 1, focus: null, to: null });
+      body.toggle('inside', open);
+      if (!open) body.remove('playing', 'making');
+      arrange();
+      labels();
+      if (!open) { dress(true); }
+      view?.draw();
+    }
+  }
+  let tiltAt = null;
+  main.addEventListener('pointerdown', e => { // Take hold of the body, not of a key, to turn it a little
+    if (!shell || walking || making || inFlight || e.target.closest('#lcd, button')) return;
+    main.setPointerCapture(e.pointerId);
+    tiltAt = [e.pointerId, ...unturn(e.clientX, e.clientY)];
+  });
+  main.addEventListener('pointermove', e => {
+    if (tiltAt?.[0] !== e.pointerId) return;
+    const [x, y] = unturn(e.clientX, e.clientY);
+    shell.tilt((y - tiltAt[2]) * -0.0045, (x - tiltAt[1]) * 0.006);
+  });
+  for (const x of ['pointerup', 'pointercancel']) main.addEventListener(x, () => { if (tiltAt) { tiltAt = null; shell.release(); } });
+  function switchOnShell() {
+    try { shell = makeShell($('shell')); } catch (error) { console.error(error); }
+    if (!shell) { $('shell').hidden = true; return; }
+    document.body.classList.add('solid');
+    shell.onTilt = lay;
+    const again = () => dress(true);
+    document.fonts?.ready.then(again);
+    document.fonts?.addEventListener?.('loadingdone', again);
+    // Keys go down under the finger
+    const down = e => { const b = e.target.closest('[data-k]'); if (b) shell.press(b.dataset.k, true); };
+    $('keys').addEventListener('pointerdown', down);
+    for (const x of ['pointerup', 'pointercancel']) addEventListener(x, () => { for (const b of document.querySelectorAll('#keys [data-k]')) shell.press(b.dataset.k, false); });
+  }
+  addEventListener('resize', () => { arrange(); labels(); });
+
+  const frames = n => new Promise(done => { const f = () => n-- > 0 ? requestAnimationFrame(f) : done(); f(); });
+  let calculatorProgram = 'cake'; // What to go back to after building
+  async function enterMaker() {
+    if (inFlight) return;
+    if (state.program !== 'make') calculatorProgram = state.program;
+    setting = false; typed = ''; making = true; turned = false;
+    state.program = 'make';
+    openMenu(false);
+    view.home({});
+    show();
+    tell(['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.']);
+    await fly(true);
+  }
+  async function leaveMaker() {
+    if (!making || inFlight) return;
+    making = false;
+    turned = false;
+    arrange();
+    const words_ = bench.saved ? ['ただいま。', 'Home again.'] : ['作りかけは残してあります。', "Your work is still there. It isn't on the shelf yet."];
+    await fly(false);
+    state.program = calculatorProgram;
+    view.home(poses[state.program]);
+    show();
+    tell(words_);
   }
   async function enter() {
+    if (inFlight) return;
     try { world ??= makeWorld($('land'), engine, report); } catch (error) { console.error(error); return tell(['世界を開けません。', `Couldn't open the world: ${error.message}`]); }
     if (!world) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
     stop();
-    setting = false;
-    typed = '';
-    walking = true;
-    $('land').hidden = false;
+    setting = false; typed = ''; turned = false;
     openMenu(false);
-    zoomScreen(true);
     useOutside();
     tell(['生地を焼いています。', 'Baking the ground.']);
-    labels();
     // Whatever is on the shelf stands in the world. Until there is something, the Graphilator does.
     const made = [];
     for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
@@ -308,15 +464,23 @@
       load({ words: kept, levels });
       bench.roots = [];
     }
-    setTimeout(() => { if (walking) world.start([state.top, state.middle, state.bottom, state.seed], made); }, still.matches ? 0 : 640);
+    await frames(2);
+    walking = true;
+    $('land').hidden = false;
+    document.body.classList.add('playing');
+    world.start([state.top, state.middle, state.bottom, state.seed], made);
+    labels();
+    await fly(true);
   }
-  function leave() {
-    if (!walking) return;
-    walking = false;
-    world.stop();
+  async function leave() {
+    if (!walking || inFlight) return;
     fingersOnLand.clear();
     $('stick').hidden = true;
-    zoomScreen(false);
+    walking = false;
+    turned = false;
+    arrange();
+    await fly(false);
+    world.stop();
     $('land').hidden = true;
     tell(['ただいま。', 'Home again.']);
     labels();
@@ -396,6 +560,7 @@
   }
   function run(name) {
     if (name === 'world') return enter();
+    if (name === 'make') return enterMaker();
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
@@ -404,7 +569,7 @@
     openMenu(false);
     view.home(poses[state.program]);
     show(true);
-    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : name === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : drawn());
   }
 
   function step(by) {
@@ -431,7 +596,9 @@
   }
 
   const actions = {
-    menu: () => { if (walking) leave(); openMenu(!menuOpen()); },
+    menu: () => { if (!walking && !making) openMenu(!menuOpen()); },
+    done: () => making ? leaveMaker() : leave(),
+    turn() { turned = !turned; arrange(); labels(); view.draw(); },
     save,
     undo() {
       if (menuOpen()) return openMenu(menuPage !== 'main');
@@ -464,23 +631,24 @@
   }
 
   function press(key) {
-    if (!view) return;
+    if (!view || inFlight) return;
     if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
     if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
-    if (walking && !['menu', 'undo', 'words'].includes(key)) {
+    if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
       if (key === 'draw') return outsideKey(5);
       if (key === '+' || key === '−') { world.zoom = Math.min(12, Math.max(1, world.zoom * (key === '+' ? 1.5 : 1 / 1.5))); quiet = performance.now() + 2500; return tell([`望遠鏡 ${world.zoom.toFixed(1)}倍`, `Telescope ×${world.zoom.toFixed(1)}`]); }
       if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }
       return;
     }
-    if (state.program === 'make' && !setting && !menuOpen()) {
+    if (making) {
       if (/^\d$/.test(key)) return choose(+key || 10);
       if (key === 'prev' || key === 'next') return choose(maker.material + (key === 'next' ? 1 : -1));
       if (key === 'draw') return growOnce();
       if (key === 'del') return throwAway();
       if (key === 'clear') return fresh();
       if (key === 'up' || key === 'down') { view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + (key === 'up' ? 0.1 : -0.1))); return view.draw(); }
+      if (key === 'turn' || key === 'done') return actions[key]();
       if (key === '+' || key === '−') { zoom(key === '+' ? 1.25 : 0.8); return view.draw(); }
     }
     if (/^[\d+−×÷]$/.test(key)) { if (typed.length < 12) typed += key; return labels(); }
@@ -537,14 +705,23 @@
   const fingers = new Map(), canvas = $('gl');
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   let pinch = 0, tap = null;
-  canvas.addEventListener('pointerdown', e => { if (!view) return; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); stop(); view.draw(); if (fingers.size === 2) pinch = spread(); tap = fingers.size === 1 && state.program === 'make' && !setting ? { x: e.clientX, y: e.clientY, at: performance.now() } : null; });
+  // offsetX and offsetY are from the corner of the drawing itself, even if it lies on its side.
+  canvas.addEventListener('pointerdown', e => {
+    if (!view || inFlight) return;
+    canvas.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    stop();
+    view.draw();
+    if (fingers.size === 2) pinch = spread();
+    tap = fingers.size === 1 && making ? { x: e.offsetX, y: e.offsetY } : null;
+  });
   canvas.addEventListener('pointermove', e => {
     const f = fingers.get(e.pointerId);
     if (!f) return;
-    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9) return; // Fingers are never quite still
+    if (tap && Math.hypot(e.offsetX - tap.x, e.offsetY - tap.y) < 9) return; // Fingers are never quite still
     tap = null;
-    const dx = e.clientX - f.x, dy = e.clientY - f.y;
-    f.x = e.clientX; f.y = e.clientY;
+    const dx = e.offsetX - f.x, dy = e.offsetY - f.y;
+    f.x = e.offsetX; f.y = e.offsetY;
     if (fingers.size === 2) { const now = spread(); if (pinch > 0) zoom(now / pinch); pinch = now; }
     else if (fingers.size === 1) { view.turn += dx * 0.009; view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + dy * 0.008)); }
     view.draw();
@@ -557,14 +734,14 @@
   const land = $('land'), fingersOnLand = new Map(), STICK = 52;
   land.addEventListener('pointerdown', e => {
     land.setPointerCapture(e.pointerId);
-    const box = land.getBoundingClientRect(), walks = e.pointerType !== 'mouse' && e.clientX - box.left < box.width * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
-    fingersOnLand.set(e.pointerId, { walks, x: e.clientX, y: e.clientY });
-    if (walks) { Object.assign($('stick').style, { left: `${e.clientX - box.left}px`, top: `${e.clientY - box.top}px` }); $('stick').hidden = false; $('knob').style.transform = ''; }
+    const walks = e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
+    fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY });
+    if (walks) { Object.assign($('stick').style, { left: `${e.offsetX}px`, top: `${e.offsetY}px` }); $('stick').hidden = false; $('knob').style.transform = ''; }
   });
   land.addEventListener('pointermove', e => {
     const f = fingersOnLand.get(e.pointerId);
     if (!f) return;
-    const dx = e.clientX - f.x, dy = e.clientY - f.y;
+    const dx = e.offsetX - f.x, dy = e.offsetY - f.y;
     if (f.walks) {
       const far = Math.hypot(dx, dy), most = Math.min(1, STICK / Math.max(far, 1));
       $('knob').style.transform = `translate(${dx * most}px,${dy * most}px)`;
@@ -575,13 +752,12 @@
     // Dragging pulls the view round, as if it were a photograph
     world.walker.turn -= dx * 0.005 / world.zoom;
     world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + dy * 0.005 / world.zoom));
-    f.x = e.clientX; f.y = e.clientY;
+    f.x = e.offsetX; f.y = e.offsetY;
   });
   for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, e => {
     if (fingersOnLand.get(e.pointerId)?.walks) { world.push.x = world.push.y = 0; $('stick').hidden = true; }
     fingersOnLand.delete(e.pointerId);
   });
-  $('tools').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) press(b.dataset.g); });
 
   // --- switching on
   async function start(kept) {
@@ -589,6 +765,10 @@
     if (!saved) try { saved = JSON.parse(localStorage.getItem('graphilator')); } catch { /* nothing saved */ }
     restore(saved);
     restoreBench();
+    const building = state.program === 'make';
+    if (building) state.program = 'cake';
+    arrange();
+    switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
     labels();
     try {
@@ -598,7 +778,8 @@
       view = v;
       view.home(poses[state.program]);
       show(true);
-      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake']  : drawn());
+      if (building) enterMaker();
     } catch (error) {
       console.error(error);
       tell(['起動できません。', `Couldn't start: ${error.message}`]);

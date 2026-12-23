@@ -396,10 +396,10 @@ void main() {
     const eye = [target[0] + Math.cos(view.turn) * Math.cos(view.tilt) * far, target[1] + Math.sin(view.tilt) * far, target[2] + Math.sin(view.turn) * Math.cos(view.tilt) * far];
     return { size, target, eye, lens: 4.3 * view.zoom };
   }
-  // The ray through a point on the page, the same way the shader works it out
+  // The ray through a point on the drawing, the same way the shader works it out
   function ray(x, y) {
-    const box = canvas.getBoundingClientRect(), { target, eye, lens } = camera();
-    const least = Math.min(box.width, box.height), u = ((x - box.left) * 2 - box.width) / least, v = (box.height - (y - box.top) * 2) / least;
+    const { target, eye, lens } = camera(), wide = canvas.clientWidth, high = canvas.clientHeight; // x and y are from the corner of the drawing
+    const least = Math.min(wide, high), u = (x * 2 - wide) / least, v = (high - y * 2) / least;
     const unit = a => { const l = Math.hypot(...a); return a.map(k => k / l); };
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const on = unit(target.map((k, i) => k - eye[i])), right = unit(cross(on, [0, 1, 0])), up = cross(right, on);
