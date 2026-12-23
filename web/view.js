@@ -19,6 +19,7 @@ uniform float lens;       // Bigger is more zoomed in
 uniform int levels;
 uniform float top;        // Everything above this height is cut away
 uniform vec3 palette[12];
+uniform int fine;         // Rays along each side of a pixel: 1 while moving, 3 when still
 out vec4 outColor;
 
 const uint LEAF_BIT = 0x80000000u;
@@ -79,8 +80,8 @@ float lineAt(float v, float width) { // 1 on whole numbers, fading over one pixe
   return 1.0 - smoothstep(width * 0.5, width * 1.5, abs(v - floor(v + 0.5)));
 }
 
-void main() {
-  vec2 uv = (gl_FragCoord.xy * 2.0 - screen) / min(screen.x, screen.y);
+vec3 look(vec2 point) {
+  vec2 uv = (point * 2.0 - screen) / min(screen.x, screen.y);
   vec3 forward = normalize(target - eye);
   vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(right, forward);
@@ -107,7 +108,7 @@ void main() {
     float ground = -eye.y / dir.y;
     vec3 at = eye + dir * ground;
     vec2 p = (at.xz - size * 0.5) / 16.0;
-    vec2 width = fwidth(p);
+    vec2 width = vec2(ground * 2.0 / (lens * min(screen.x, screen.y)) / 16.0 / sqrt(max(-dir.y, 0.05)));
     float fade = smoothstep(9.0, 4.5, length(p));
     float grid = max(lineAt(p.x, width.x), lineAt(p.y, width.y));
     float axis = max(1.0 - smoothstep(width.x, width.x * 2.0, abs(p.x)), 1.0 - smoothstep(width.y, width.y * 2.0, abs(p.y)));
@@ -115,7 +116,20 @@ void main() {
     color = mix(color, vec3(0.149, 0.2, 0.122), axis * fade);
     if (length(p) < 9.0 && trace(at + sun * 0.02, sun, far, ignored) != 0u) color *= 0.80;
   }
-  outColor = vec4(color, 1.0);
+  return color;
+}
+
+// One ray per pixel makes edges jagged, and unevenly so when a voxel is not a whole number
+// of pixels wide. Averaging several rays spread over the pixel evens that out.
+void main() {
+  vec3 sum = vec3(0.0);
+  vec2 corner = floor(gl_FragCoord.xy);
+  for (int y = 0; y < fine; ++y)
+    for (int x = 0; x < fine; ++x) {
+      vec3 color = look(corner + (vec2(x, y) + 0.5) / float(fine));
+      sum += color * color; // Average light, not screen values
+    }
+  outColor = vec4(sqrt(sum / float(fine * fine)), 1.0);
 }`;
 
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
@@ -135,7 +149,7 @@ void main() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     at = {};
-    for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'top', 'palette']) at[name] = gl.getUniformLocation(program, name);
+    for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'top', 'palette', 'fine']) at[name] = gl.getUniformLocation(program, name);
     gl.bindVertexArray(gl.createVertexArray());
     texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -174,13 +188,13 @@ void main() {
       const gap = now - last;
       last = now;
       if (gap < 400) detail = gap > 40 ? Math.max(0.4, detail * 0.8) : gap < 20 ? Math.min(1, detail * 1.04) : detail;
-      paint(detail);
+      paint(detail, 1);
       clearTimeout(settle);
-      if (detail < 1) settle = setTimeout(() => paint(1), 160);
+      settle = setTimeout(() => paint(1, 3), 160);
     });
   }
 
-  function paint(scale) {
+  function paint(scale, fine) {
     if (view.lost) return;
     const sharp = Math.min(devicePixelRatio || 1, 2) * scale;
     const w = Math.max(1, Math.round(canvas.clientWidth * sharp)), h = Math.max(1, Math.round(canvas.clientHeight * sharp));
@@ -196,6 +210,7 @@ void main() {
       target[2] + Math.sin(view.turn) * Math.cos(view.tilt) * far);
     gl.uniform1f(at.lens, 4.3 * view.zoom);
     gl.uniform1i(at.levels, tree.levels);
+    gl.uniform1i(at.fine, fine);
     gl.uniform1f(at.top, Math.max(1, Math.round(view.cut * size)));
     gl.uniform3fv(at.palette, tree.colors);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
