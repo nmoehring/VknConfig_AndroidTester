@@ -139,7 +139,7 @@
   }
   function begin(name) {
     const [block, levels] = STARTS[name], same = engine._vox_levels() === levels, before = engine._vox_root();
-    if (!same && !certain()) return;
+    if (!same && !certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
     engine._vox_start(levels, block, maker.material);
     Object.assign(bench, { id: null, name: null, levels });
     if (!same) bench.roots = [];
