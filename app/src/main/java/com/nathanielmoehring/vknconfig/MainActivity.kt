@@ -1,5 +1,6 @@
 package com.nathanielmoehring.vknconfig
 
+import android.graphics.PixelFormat
 import android.os.Bundle
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -60,7 +61,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         Column(modifier = Modifier.fillMaxSize()) {
             AndroidView(
                 factory = { context ->
-                    SurfaceView(context).also { it.holder.addCallback(this@MainActivity) }
+                    SurfaceView(context).also {
+                        // Vulkan can't present to every format a SurfaceView might choose.
+                        it.holder.setFormat(PixelFormat.RGBA_8888)
+                        it.holder.addCallback(this@MainActivity)
+                    }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
