@@ -22,6 +22,13 @@
     clear: [['不透明', 'ふとうめい', 'opaque'], ['透明', 'とうめい', 'see-through']]
   };
 
+  // Walking through the land. Each choice is a name in world.js.
+  const outside = {
+    light: [['昼', 'ひる', 'day', 'day'], ['夕方', 'ゆうがた', 'evening', 'evening'], ['夜', 'よる', 'night', 'night']],
+    fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist']],
+    motion: [['3コマ', 'さんこま', '3 fps', 'three'], ['遠近', 'えんきん', 'by range', 'distance'], ['12コマ', 'じゅうにこま', '12 fps', 'twelve']]
+  };
+
   // The three programs. rule() lists the numbers that decide the picture.
   const programs = {
     cake: {
@@ -63,14 +70,15 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0 };
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0 };
+  let world = null, walking = false;
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 2, fog: 2, motion: 2 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -95,15 +103,16 @@
     }
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
-    $('rules').textContent = p.numbers(state).join(' ');
-    const on = setting ? -1 : p.on(state);
-    const soft = setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
+    $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
+    const on = setting || walking ? -1 : p.on(state);
+    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['計測', 'けいそく', 'measure'], ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('span'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '' })));
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
+    if (walking) $('mode').textContent = state.english ? 'World' : '世界';
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     $('menuname').textContent = state.english ? 'Menu' : 'メニュー';
     for (const b of $('apps').children) {
-      const q = programs[b.dataset.p] ?? { short: ['設定', 'せってい', 'settings'] };
+      const q = programs[b.dataset.p] ?? { world: { short: ['世界', 'せかい', 'world'] }, settings: { short: ['設定', 'せってい', 'settings'] } }[b.dataset.p];
       b.querySelector('span').textContent = q.short[0];
       b.querySelector('small').textContent = small(q.short);
     }
@@ -142,6 +151,49 @@
     tell([now.map(w => w[0].replace(' ', '')).join('・') + time, now.map(w => w[2]).join(', ') + time]);
   }
 
+  // --- the land
+  function enter() {
+    try { world ??= makeWorld($('land'), engine, report); } catch (error) { console.error(error); return tell(['世界を開けません。', `Couldn't open the world: ${error.message}`]); }
+    if (!world) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
+    stop();
+    setting = false;
+    typed = '';
+    walking = true;
+    $('land').hidden = false;
+    openMenu(false);
+    useOutside();
+    tell(['生地を焼いています。', 'Baking the ground.']);
+    labels();
+    setTimeout(() => { if (walking) world.start([state.top, state.middle, state.bottom, state.seed]); }, 30);
+  }
+  function leave() {
+    if (!walking) return;
+    walking = false;
+    world.stop();
+    $('land').hidden = true;
+    tell(['ただいま。', 'Home again.']);
+    labels();
+  }
+  function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; }
+  let quiet = 0;
+  function report(r) {
+    if (!walking || performance.now() < quiet) return;
+    const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
+    tell([`${Math.round(r.fps)} fps${sharp}・三角 ${r.triangles.toLocaleString('en')}`, `${Math.round(r.fps)} fps${sharp}, ${r.triangles.toLocaleString('en')} triangles`]);
+  }
+  function outsideKey(i) {
+    if (i === 4) return leave();
+    if (i === 3) {
+      const m = world.measure(), ms = n => n < 10 ? n.toFixed(1) : Math.round(n);
+      quiet = performance.now() + 8000;
+      return tell([`一枚 ${ms(m.picture)} ms・影 ${ms(m.shadows)} ms`, `Picture ${ms(m.picture)} ms, shadows ${ms(m.shadows)} ms`]);
+    }
+    const k = Object.keys(outside)[i];
+    state[k] = (state[k] + 1) % outside[k].length;
+    useOutside();
+    save();
+  }
+
   // --- movement
   const poses = { cake: {}, crystal: { zoom: 1.3 }, rule: { tilt: 1.15, turn: Math.PI / 2 } };
   let moving = 0;
@@ -162,9 +214,10 @@
   }
 
   // --- the keys
+  const apps = ['cake', 'crystal', 'rule', 'world', 'settings'];
   const menuOpen = () => !$('menu').hidden;
   function openMenu(open) { $('menu').hidden = !open; }
-  function run(name) { if (name === 'settings') return openSettings(); setting = false; remember(); state.program = name; typed = ''; openMenu(false); view.home(poses[state.program]); show(true); tell(drawn()); if (name === 'cake') tell(['カオスケーキ', 'Chaos Cake']); }
+  function run(name) { if (name === 'world') return enter(); leave(); if (name === 'settings') return openSettings(); setting = false; remember(); state.program = name; typed = ''; openMenu(false); view.home(poses[state.program]); show(true); tell(drawn()); if (name === 'cake') tell(['カオスケーキ', 'Chaos Cake']); }
 
   function step(by) {
     const p = program();
@@ -193,6 +246,7 @@
     menu: () => openMenu(!menuOpen()),
     undo() {
       if (menuOpen()) return openMenu(false);
+      if (walking) return leave();
       if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
       if (!past.length) return tell(['これ以上戻れません。', 'Nothing further back.']);
       const program = state.program, english = state.english;
@@ -220,8 +274,13 @@
 
   function press(key) {
     if (!view) return;
-    if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
-    if (menuOpen() && /^[1-4]$/.test(key)) return run([...Object.keys(programs), 'settings'][key - 1]);
+    if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
+    if (menuOpen() && /^[1-5]$/.test(key)) return run(apps[key - 1]);
+    if (walking && !['menu', 'undo', 'words'].includes(key)) {
+      if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
+      if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }
+      return;
+    }
     if (/^[\d+−×÷]$/.test(key)) { if (typed.length < 12) typed += key; return labels(); }
     actions[key]?.();
   }
@@ -244,16 +303,18 @@
     })()
   };
   icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
-  $('apps').innerHTML = [...Object.keys(programs), 'settings'].map(p => `<button data-p="${p}"><svg viewBox="0 0 40 40" aria-hidden="true">${icon[p]}</svg><span></span><small></small></button>`).join('');
+  icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
+  $('apps').innerHTML = apps.map(p => `<button data-p="${p}"><svg viewBox="0 0 40 40" aria-hidden="true">${icon[p]}</svg><span></span><small></small></button>`).join('');
 
   $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
   $('apps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && view) run(b.dataset.p); });
   // Holding a direction repeats it.
   let held = 0;
-  const release = () => { clearInterval(held); clearTimeout(held); held = 0; };
+  const release = () => { world?.held.clear(); clearInterval(held); clearTimeout(held); held = 0; };
   $('pad').addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-k]');
     release();
+    if (b && walking) { world.held.add(b.dataset.k); return; }
     if (b) held = setTimeout(() => { held = setInterval(() => press(b.dataset.k), 50); }, 350);
   });
   $('pad').addEventListener('contextmenu', e => e.preventDefault());
@@ -263,8 +324,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Backspace: 'del', Delete: 'clear', Escape: 'undo', '-': '−', '*': '×', '/': '÷', m: 'menu' }[e.key]
       ?? (/^[\d+]$/.test(e.key) ? e.key : /^F[1-5]$/.test(e.key) ? `f${e.key[1] - 1}` : e.key === 'Enter' && !e.target.closest('button') ? 'draw' : null);
-    if (k) { e.preventDefault(); press(k); }
+    if (k) { e.preventDefault(); if (walking && /^(up|down|left|right)$/.test(k)) world.held.add(k); else press(k); }
   });
+  addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) world?.held.delete(e.key.slice(5).toLowerCase()); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 
   // --- touching the drawing
   const fingers = new Map(), canvas = $('gl');
@@ -283,6 +346,17 @@
   for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
   function zoom(by) { view.zoom = Math.min(8, Math.max(0.5, view.zoom * by)); }
   canvas.addEventListener('wheel', e => { if (!view) return; e.preventDefault(); stop(); zoom(Math.exp(-e.deltaY * 0.0015)); view.draw(); }, { passive: false });
+
+  const land = $('land');
+  let look = null;
+  land.addEventListener('pointerdown', e => { land.setPointerCapture(e.pointerId); look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  land.addEventListener('pointermove', e => {
+    if (look?.id !== e.pointerId) return;
+    world.walker.turn -= (e.clientX - look.x) * 0.006;
+    world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + (e.clientY - look.y) * 0.005));
+    look.x = e.clientX; look.y = e.clientY;
+  });
+  for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, () => { look = null; });
 
   // --- switching on
   async function start(kept) {

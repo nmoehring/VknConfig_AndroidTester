@@ -4,5 +4,6 @@ set -euo pipefail
 ENGINE=$(realpath "${1:-../app/src/main/cpp/VknConfig_SubModule}")
 cd "$(dirname "$0")"
 em++ -std=c++20 -O3 -I"$ENGINE" voxigen_web.cpp "$ENGINE"/Voxigen/VoxDag.cpp "$ENGINE"/Voxigen/VoxGrowth.cpp \
+    "$ENGINE"/Voxigen/VoxMesh.cpp "$ENGINE"/Voxigen/VoxLand.cpp \
     -sMODULARIZE=1 -sEXPORT_NAME=Voxigen -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web \
-    -sEXPORTED_RUNTIME_METHODS=HEAPU32 -o voxigen.js
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,HEAPF32 -o voxigen.js

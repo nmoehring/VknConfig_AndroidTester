@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Graphilator</title>
-<meta name="claude:search" content="Graphilator, also called 無値イズム: a pink graphing calculator with Japanese keys that draws cellular automata as voxels and declines to calculate. It opens on the Chaos Cake, a voxel cake whose three layers are elementary rules. People type rule numbers, eat slices, grow crystals, and turn the drawing by touch.">
+<meta name="claude:search" content="Graphilator, also called 無値イズム: a pink graphing calculator with Japanese keys that draws cellular automata as voxels and declines to calculate. It opens on the Chaos Cake, a voxel cake whose three layers are elementary rules. People type rule numbers, eat slices, grow crystals, and turn the drawing by touch, or walk through an endless land of cake with hopping creatures.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
@@ -28,6 +28,7 @@ header p{margin:0;font-weight:800;font-size:15px}
 #bar{display:flex;justify-content:space-between;gap:8px;background:var(--lcdink);color:var(--lcd);padding:3px 8px;white-space:nowrap}
 #view{flex:1;min-height:0;position:relative}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+canvas[hidden]{display:none}
 #line{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;display:flex;justify-content:space-between;gap:10px;background:#e9f0dce0}
 #say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #soft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;background:var(--lcd)}
@@ -37,10 +38,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #menu{position:absolute;inset:0;z-index:2;background:var(--lcd);display:grid;grid-template-rows:auto 1fr;padding:0}
 #menu[hidden]{display:none}
 #menu h2{margin:0;font:inherit;background:var(--lcdink);color:var(--lcd);padding:3px 8px}
-#apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px 6px;align-content:center}
+#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;align-content:center}
 #apps button{background:none;border:2px solid var(--lcdink);padding:8px 2px 6px;display:grid;justify-items:center;gap:5px;line-height:1.15}
 #apps button:active{background:var(--lcdink);color:var(--lcd)}
-#apps svg{width:100%;max-width:54px;height:auto;display:block}
+#apps svg{width:100%;max-width:46px;height:auto;display:block}
 #apps small{font-size:13px}
 </style>
 <main>
@@ -50,6 +51,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
       <div id="bar"><span id="mode">カオスケーキ</span><span id="rules">30 90 170</span></div>
       <div id="view">
         <canvas id="gl" tabindex="0" role="img" aria-label="The drawing. Drag to turn it, pinch to zoom."></canvas>
+        <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. Drag to look around, hold the arrows to walk."></canvas>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
       <div id="soft" aria-hidden="true"></div>
@@ -78,7 +80,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #left{left:0;border-radius:14px 0 0 14px}#right{right:0;border-radius:0 14px 14px 0}
 #left svg{margin-right:36%}#right svg{margin-left:36%}#up svg{margin-bottom:20%}#down svg{margin-top:20%}
 footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
-@media(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:36px}#pad{height:79px}#keys{gap:6px}}
+@media(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:36px}#pad{height:79px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
 </style>
   <div id="keys">
     <div class="row" id="fkeys"></div>
@@ -99,6 +101,7 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 
 <script src="voxigen.js"></script>
 <script src="view.js"></script>
+<script src="world.js"></script>
 <script src="calculator.js"></script>
 </body>
 </html>
