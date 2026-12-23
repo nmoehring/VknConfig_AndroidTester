@@ -77,12 +77,10 @@ extern "C"
         g_mesh = voxigen::meshTree(voxigen::growCake(7, recipe), static_cast<uint32_t>(step));
     }
     EMSCRIPTEN_KEEPALIVE void vox_tree_mesh(int kind, int step) { g_mesh = voxigen::meshTree(voxigen::growTree(static_cast<uint32_t>(kind)), static_cast<uint32_t>(step)); }
-    EMSCRIPTEN_KEEPALIVE void vox_hop_mesh(int kind, int drawing, int drawings, int step)
+    EMSCRIPTEN_KEEPALIVE void vox_hop_mesh(int kind, int drawing, int step)
     {
-        g_mesh = voxigen::meshTree(voxigen::drawHop(static_cast<uint32_t>(kind), static_cast<uint32_t>(drawing), static_cast<uint32_t>(drawings)), static_cast<uint32_t>(step));
+        g_mesh = voxigen::meshTree(voxigen::drawHop(static_cast<uint32_t>(kind), static_cast<voxigen::HopDrawing>(drawing), static_cast<uint32_t>(step)));
     }
-    EMSCRIPTEN_KEEPALIVE float vox_hop_forward(float time) { return voxigen::hopForward(time); }
-    EMSCRIPTEN_KEEPALIVE float vox_hop_up(float time) { return voxigen::hopUp(time); }
 
     /// Four corners of eight bytes for each rectangle, as in VoxMesh.hpp.
     EMSCRIPTEN_KEEPALIVE const voxigen::MeshVertex *vox_mesh() { return g_mesh.data(); }

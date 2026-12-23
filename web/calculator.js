@@ -26,7 +26,8 @@
   const outside = {
     light: [['昼', 'ひる', 'day', 'day'], ['夕方', 'ゆうがた', 'evening', 'evening'], ['夜', 'よる', 'night', 'night']],
     fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist']],
-    motion: [['3コマ', 'さんこま', '3 fps', 'three'], ['遠近', 'えんきん', 'by range', 'distance'], ['12コマ', 'じゅうにこま', '12 fps', 'twelve']]
+    motion: [['滑る', 'すべる', 'glide', 'glide'], ['止める', 'とめる', 'held', 'held'], ['60コマ', 'ろくじゅうこま', '60 fps', 'smooth']],
+    detail: [['自然', 'しぜん', 'natural', 'natural'], ['8ビット', 'はちビット', '8-bit', 'blocky']]
   };
 
   // The three programs. rule() lists the numbers that decide the picture.
@@ -70,15 +71,15 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0 };
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0 };
   let world = null, walking = false;
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 2, fog: 2, motion: 2 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 2, fog: 2, motion: 2, detail: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -105,7 +106,7 @@
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['計測', 'けいそく', 'measure'], ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
+    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('span'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '' })));
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
     if (walking) $('mode').textContent = state.english ? 'World' : '世界';
@@ -183,7 +184,7 @@
   }
   function outsideKey(i) {
     if (i === 4) return leave();
-    if (i === 3) {
+    if (i === 5) {
       const m = world.measure(), ms = n => n < 10 ? n.toFixed(1) : Math.round(n);
       quiet = performance.now() + 8000;
       return tell([`一枚 ${ms(m.picture)} ms・影 ${ms(m.shadows)} ms`, `Picture ${ms(m.picture)} ms, shadows ${ms(m.shadows)} ms`]);
@@ -277,6 +278,8 @@
     if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
     if (menuOpen() && /^[1-5]$/.test(key)) return run(apps[key - 1]);
     if (walking && !['menu', 'undo', 'words'].includes(key)) {
+      if (key === 'draw') return outsideKey(5);
+      if (key === '+' || key === '−') { world.zoom = Math.min(12, Math.max(1, world.zoom * (key === '+' ? 1.5 : 1 / 1.5))); quiet = performance.now() + 2500; return tell([`望遠鏡 ${world.zoom.toFixed(1)}倍`, `Telescope ×${world.zoom.toFixed(1)}`]); }
       if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }
       return;
@@ -352,8 +355,8 @@
   land.addEventListener('pointerdown', e => { land.setPointerCapture(e.pointerId); look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
   land.addEventListener('pointermove', e => {
     if (look?.id !== e.pointerId) return;
-    world.walker.turn -= (e.clientX - look.x) * 0.006;
-    world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + (e.clientY - look.y) * 0.005));
+    world.walker.turn -= (e.clientX - look.x) * 0.006 / world.zoom;
+    world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + (e.clientY - look.y) * 0.005 / world.zoom));
     look.x = e.clientX; look.y = e.clientY;
   });
   for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, () => { look = null; });

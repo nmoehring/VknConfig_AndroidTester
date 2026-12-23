@@ -8,6 +8,8 @@ uniform mat4 camera;
 uniform vec4 place;   // Where the object's pivot is, and its size
 uniform vec3 pivot;
 uniform vec2 turn;    // cos and sin of the way it faces
+uniform vec2 stretch; // Across, and up
+uniform float grow;
 out vec3 world;
 out vec3 local;
 flat out vec3 normal;
@@ -16,7 +18,7 @@ const vec3 FACES[6] = vec3[](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(
 vec3 spin(vec3 p) { return vec3(p.x * turn.x - p.z * turn.y, p.y, p.x * turn.y + p.z * turn.x); }
 void main() {
   local = vec3(corner.xyz);
-  world = spin(local - pivot) * place.w + place.xyz;
+  world = spin((local - pivot) * stretch.xyx) * place.w + place.xyz;
   normal = spin(FACES[corner.w]);
   kind = material;
   gl_Position = camera * vec4(world, 1.0);
@@ -27,7 +29,7 @@ void main() {
   vec3 out_ = vec3(0.0);
   out_[(d + 1) % 3] = c == 1 || c == 2 ? 1.0 : -1.0;
   out_[(d + 2) % 3] = c > 1 ? 1.0 : -1.0;
-  gl_Position += camera * vec4(spin(out_) * 0.0007 * max(gl_Position.w, 0.0), 0.0);
+  gl_Position += camera * vec4(spin(out_) * grow * max(gl_Position.w, 0.0), 0.0);
 }`;
 
   // Light, and everything that takes light away between a thing and the eye.
@@ -71,6 +73,7 @@ uniform vec3 dim;         // Light from the whole sky
 uniform mat4 fromSun;
 uniform vec4 shade;       // Middle of the shadow map on the ground, its reach, and whether to use it
 uniform float dot_;       // 1 when this is so far away that it is only a dark speck
+uniform float solid;      // Less than 1 for the blur behind something moving
 uniform sampler2DShadow shadows;
 out vec4 outColor;
 ${AIR}
@@ -113,7 +116,7 @@ void main() {
     vec3 left = exp(-under * vec3(0.22, 0.075, 0.06));
     color = color * left + (1.0 - left) * vec3(0.015, 0.16, 0.19) * (dim + sunColor * 0.5);
   }
-  outColor = vec4(sqrt(max(throughAir(color, world), 0.0)), 1.0);
+  outColor = vec4(sqrt(max(throughAir(color, world), 0.0)), solid);
 }`;
 
   const FLAT = `#version 300 es
@@ -182,7 +185,7 @@ void main() {}`;
     night: { sun: [-0.42, 0.62, 0.50], sunColor: [0.22, 0.28, 0.46], dim: [0.07, 0.08, 0.15], high: [0.003, 0.006, 0.025], low: [0.018, 0.022, 0.06], lamp: [1.5, 0.95, 0.5, 75] }
   };
   const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
-  const PIECE = 64, WATER = 14.5, REACH = 110, CYCLE = 4 / 3, HOP = 22, EYE = 17;
+  const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
@@ -263,11 +266,6 @@ void main() {}`;
   const pieces = new Map();
   let recipe = [30, 90, 170, 0], changed = true;
   const middleOf = p => (p + 0.5) * PIECE;
-  function stepFor(far, now) { // With some slack, so a piece on the border doesn't flicker
-    const slack = now ? 12 : 0;
-    const limits = [105, 205];
-    return far < limits[0] + (now === 1 ? slack : -slack) ? 1 : far < limits[1] + (now && now <= 2 ? slack : -slack) ? 2 : 4;
-  }
   function tend(budget) { // Grows and meshes the nearest missing pieces, for as long as allowed
     const began = performance.now(), see = FOGS[world.fog][0] + 46;
     const cx = Math.floor(walker.x / PIECE), cz = Math.floor(walker.z / PIECE), r = Math.ceil(see / PIECE);
@@ -276,7 +274,7 @@ void main() {}`;
       for (let px = cx - r; px <= cx + r; ++px) {
         const far = Math.hypot(middleOf(px) - walker.x, middleOf(pz) - walker.z);
         if (far > see) continue;
-        const have = pieces.get(px + ',' + pz), step = stepFor(far, have?.step);
+        const have = pieces.get(px + ',' + pz), step = detailFor(Math.max(1, far - 40), 4, have?.step ?? 1);
         if (!have || have.step !== step) wanted.push({ px, pz, step, far: far + (have ? 100 : 0) });
       }
     for (const [key, p] of pieces)
@@ -301,6 +299,12 @@ void main() {}`;
   }
 
   // --- the creatures
+  // A hop is seven drawings, held for uneven times: long where a creature gathers itself or
+  // hangs in the air, short where it is quick. That comes to three or four a second, but
+  // each starts on whichever frame it needs to, and every creature keeps its own time.
+  const [REST, CROUCH, LEAP, FLOAT, FALL, SQUASH, SETTLE] = [0, 1, 2, 3, 4, 5, 6];
+  const AIR_TIME = 0.62, RISE = 11, READY = 0.2, LAND = 0.13, SPRING = 0.12;
+  const TALL = [1, 0.72, 1.16, 1, 1.08, 0.68, 1.07];
   const creatures = [];
   const wild = () => Math.random();
   function settle(c, near) {
@@ -308,9 +312,9 @@ void main() {}`;
       const a = wild() * 7, d = near ? 45 + wild() * 120 : 110 + wild() * 120;
       const x = walker.x + Math.cos(a) * d, z = walker.z + Math.sin(a) * d;
       const y = engine._vox_land_height(x, z);
-      if (y > WATER && !blocked(x, z, 6)) { Object.assign(c, { x, z, y, kind: +(wild() < 0.4), way: wild() * 6.28, hop: -1, rest: 0, late: wild() * CYCLE }); return; }
+      if (y > WATER && !blocked(x, z, 6)) { Object.assign(c, { x, z, y, toX: x, toZ: z, toY: y, kind: +(wild() < 0.4), way: wild() * 6.28, from: 0, start: -1 }); return; }
     }
-    Object.assign(c, { x: walker.x + 9999, z: walker.z, y: 0, kind: 0, way: 0, hop: -1, rest: 1, late: 0 });
+    Object.assign(c, { x: walker.x + 9999, z: walker.z, y: 0, toX: walker.x + 9999, toZ: walker.z, toY: 0, kind: 0, way: 0, from: 0, start: -1 });
   }
   function blocked(x, z, wide) {
     const px = Math.floor(x / PIECE), pz = Math.floor(z / PIECE);
@@ -319,39 +323,102 @@ void main() {}`;
         if (Math.hypot(t.x - x, t.z - z) < wide + (t.kind ? 3 : 64)) return true;
     return false;
   }
-  // Which drawing a creature is on. Nearby ones can have more drawings a second than far ones.
-  function rateFor(far) { return world.motion === 'three' ? 3 : world.motion === 'twelve' ? 12 : far < 55 ? 12 : far < 110 ? 6 : 3; }
-  function live(now, out) {
+  function plan(c, now) { // Lands where the last hop ended, waits a while, and picks the next spot
+    c.x = c.toX; c.y = c.toY; c.z = c.toZ; c.from = c.way;
+    c.start = now;
+    c.wait = 0.12 + wild() * wild() * 1.6;
+    c.air = 0;
+    for (let i = 0; i < 6; ++i) {
+      const way = c.way + (wild() - 0.5) * (i ? 2.5 * i : 0.7), far = 15 + wild() * 12;
+      const x = c.x + Math.cos(way) * far, z = c.z + Math.sin(way) * far, y = engine._vox_land_height(Math.floor(x), Math.floor(z));
+      if (y > WATER && Math.abs(y - c.y) < 15 && Math.hypot(x - walker.x, z - walker.z) > 20 && !blocked(x, z, 6)) {
+        Object.assign(c, { way, toX: x, toY: y, toZ: z, air: AIR_TIME });
+        break;
+      }
+    }
+    c.length = c.air ? c.wait + READY + AIR_TIME + LAND + SPRING : c.wait + 0.6;
+  }
+  // Which drawing shows at a moment of the hop, when it began, and the moment it is a picture of
+  function drawingAt(c, t) {
+    const jump = c.wait + READY, land = jump + AIR_TIME;
+    if (!c.air || t < c.wait) return [REST, 0, 0];
+    if (t < jump) return [CROUCH, c.wait, c.wait];
+    if (t < jump + AIR_TIME * 0.24) return [LEAP, jump, jump + AIR_TIME * 0.17];
+    if (t < jump + AIR_TIME * 0.74) return [FLOAT, jump + AIR_TIME * 0.24, jump + AIR_TIME * 0.5];
+    if (t < land) return [FALL, jump + AIR_TIME * 0.74, jump + AIR_TIME * 0.86];
+    return t < land + LAND ? [SQUASH, land, land] : [SETTLE, land + LAND, land + LAND];
+  }
+  // Steady along the ground, and pulled down by the same gravity all the way: a parabola
+  function placeAt(c, t) {
+    const a = c.air ? Math.min(1, Math.max(0, (t - c.wait - READY) / AIR_TIME)) : 0;
+    return [c.x + (c.toX - c.x) * a, c.y + (c.toY - c.y) * a + 4 * RISE * a * (1 - a), c.z + (c.toZ - c.z) * a];
+  }
+  function tallAt(c, t) { // The same poses, moving through each other instead of held
+    if (!c.air) return 1;
+    const blend = (k, a, b) => { k = Math.min(1, Math.max(0, k)); return a + (b - a) * k * k * (3 - 2 * k); };
+    const u = t - c.wait, a = (u - READY) / AIR_TIME, v = u - READY - AIR_TIME;
+    if (u < 0) return 1;
+    if (a < 0) return blend(u / READY, 1, 0.72);
+    if (a < 0.12) return blend(a / 0.12, 0.72, 1.16);
+    if (a < 0.5) return blend((a - 0.12) / 0.38, 1.16, 1);
+    if (v < 0) return blend((a - 0.5) * 2, 1, 1.08);
+    return v < LAND ? blend(v / LAND * 2, 1.08, 0.68) : blend((v - LAND) / SPRING, 0.68, 1);
+  }
+  let stirred = false; // Whether something that casts a shadow has moved
+  function live(now, out, blurs) {
     const see = FOGS[world.fog][0];
     for (const c of creatures) {
-      let far = Math.hypot(c.x - walker.x, c.z - walker.z);
-      if (far > Math.max(see * 0.95, 200)) { settle(c); far = Math.hypot(c.x - walker.x, c.z - walker.z); }
-      const rate = rateFor(far), drawings = Math.round(rate * CYCLE);
-      const tick = Math.floor(now * rate) + Math.floor(c.late * 3) * rate / 3;
-      const hop = Math.floor(tick / drawings), drawing = tick - hop * drawings;
-      if (hop !== c.hop) {
-        if (c.hop >= 0 && !c.rest) { c.x += Math.cos(c.way) * HOP; c.z += Math.sin(c.way) * HOP; c.y = c.toY; }
-        c.hop = hop;
-        c.rest = 1;
-        for (let i = 0; i < 6 && c.rest; ++i) { // Look for somewhere to hop to
-          const way = c.way + (wild() - 0.5) * (i ? 2.5 * i : 0.7), x = c.x + Math.cos(way) * HOP, z = c.z + Math.sin(way) * HOP;
-          const y = engine._vox_land_height(Math.floor(x), Math.floor(z));
-          if (y > WATER && Math.abs(y - c.y) < 15 && Math.hypot(x - walker.x, z - walker.z) > 20 && !blocked(x, z, 6)) { c.way = way; c.toY = y; c.rest = 0; }
-        }
-      }
-      const time = c.rest ? 0 : drawing / drawings, on = engine._vox_hop_forward(time);
-      const x = c.x + Math.cos(c.way) * HOP * on, z = c.z + Math.sin(c.way) * HOP * on;
-      const y = c.rest ? c.y : c.y + (c.toY - c.y) * on + engine._vox_hop_up(time);
-      far = Math.hypot(x - eye[0], z - eye[2]);
+      if (Math.hypot(c.x - walker.x, c.z - walker.z) > Math.max(see * 0.95, 200)) settle(c);
+      if (c.start < 0) { plan(c, now); c.start -= wild() * c.wait; }
+      while (now - c.start > c.length) plan(c, now - c.start > 3 ? now : c.start + c.length);
+      let t = now - c.start;
+      const far = Math.hypot(c.x - eye[0], c.z - eye[2]);
       if (far > see) continue;
-      if (far > see * 0.72) { // Before it disappears, a creature is one dark dot
-        out.push({ mesh: shape('dot', () => engine._vox_hop_mesh(1, 0, 4, 32)), x, y: y + 5, z, size: 8 / 32, pivot: [16, 16, 16], way: 0, dot: 1, r: 8 });
-        continue;
+      // Things further away move in coarser steps of time: 60 a second, then 15, then 6
+      const rate = far < 90 ? 0 : far < 150 ? 15 : 6;
+      if (rate) t = Math.min(t, Math.max(0, Math.floor(now * rate) / rate - c.start));
+      const [drawing, began, moment] = drawingAt(c, t);
+      const held = world.motion === 'held', smooth = world.motion === 'smooth';
+      const shown = held ? moment : t;
+      const [x, y, z] = placeAt(c, shown);
+      const turning = Math.min(1, Math.max(0, held ? +(drawing > REST) : (t - c.wait) / READY));
+      const way = c.from + (c.way - c.from) * turning;
+      const step = detailFor(far, 8), dot = world.detail === 'blocky' && far > see * 0.72;
+      const pose = smooth ? (drawing === FLOAT || drawing === LEAP || drawing === FALL ? FLOAT : REST) : drawing;
+      const tall = smooth ? tallAt(c, t) : 1;
+      const size = dot ? 4 : step, half = dot ? 1 : 16 / step;
+      const thing = { mesh: dot ? shape('dot', () => engine._vox_hop_mesh(0, 0, 32)) : shape(`hop${c.kind},${pose},${step}`, () => engine._vox_hop_mesh(c.kind, pose, step)),
+        x, y, z, size, pivot: [half, 0, half], way, tall, dot: +dot, r: 22 };
+      out.push(thing);
+      if (far < REACH * 1.5 && (c.seen !== drawing || (!held && c.air && t > c.wait))) stirred = true;
+      c.seen = drawing;
+
+      // The blur. A camera's shutter is only open for part of each frame, so the trail covers
+      // part of the way back and never reaches the last drawing. It is many faint copies along
+      // the real path: they overlap most near the creature, so it thins out by itself.
+      if (far > 130 || dot) continue;
+      let span = 0.075, strength = 0.8;
+      if (held) {
+        const before = drawing > REST && began > 0 ? drawingAt(c, began - 1e-4)[2] : moment;
+        span = (moment - before) * 0.55;
+        strength *= Math.exp(-(t - began) / 0.09); // While a drawing is held, its blur clears
       }
-      const step = far < 75 ? 1 : far < 120 ? 2 : far < 170 ? 4 : 8;
-      const which = c.rest ? 0 : drawing;
-      out.push({ mesh: shape(`hop${c.kind},${which},${drawings},${step}`, () => engine._vox_hop_mesh(c.kind, which, drawings, step)), x, y, z, size: 1, pivot: [20, 9, 16], way: c.way, r: 26 });
+      const back = placeAt(c, shown - span), long = Math.hypot(back[0] - x, back[1] - y, back[2] - z);
+      if (long < 0.4 || strength < 0.05) continue;
+      const copies = Math.min(14, Math.ceil(long * 1.6)), alpha = 1 - Math.pow(1 - strength, 1 / copies);
+      for (let i = copies; i > 0; --i) {
+        const [gx, gy, gz] = placeAt(c, shown - span * i / copies);
+        blurs.push({ ...thing, x: gx, y: gy, z: gz, solid: alpha, far });
+      }
     }
+  }
+  // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
+  // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
+  function detailFor(far, most, now) {
+    const across = canvas.clientHeight / 1.2 / Math.max(far, 1); // One voxel, in screen units
+    let step = 1;
+    while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.2) * (now > step ? 1.1 : 1)) step *= 2;
+    return step;
   }
 
   // --- the walker
@@ -395,7 +462,7 @@ void main() {}`;
       list.push({ mesh: p.mesh, x: p.px * PIECE, y: 0, z: p.pz * PIECE, size: 1, pivot: [0, 0, 0], way: 0, cx: middleOf(p.px), cy: 32, cz: middleOf(p.pz), r: 56 });
       for (const t of p.things) {
         const far = Math.hypot(t.x - eye[0], t.z - eye[2]);
-        const step = t.kind ? (far < 70 ? 1 : far < 140 ? 2 : 4) : far < 190 ? 1 : 2;
+        const step = detailFor(far * (t.kind ? 1.4 : 1), 4); // Trees have many small faces, so they simplify sooner
         const mesh = t.kind ? shape(`tree${t.kind},${step}`, () => engine._vox_tree_mesh(t.kind, step))
           : shape(`cake${step}`, () => engine._vox_cake_mesh(...recipe, step));
         const half = t.kind ? 16 : 64;
@@ -411,6 +478,8 @@ void main() {}`;
       gl.uniform4f(at.place, o.x, o.y, o.z, o.size);
       gl.uniform3f(at.pivot, ...o.pivot);
       gl.uniform2f(at.turn, Math.cos(o.way), Math.sin(o.way));
+      gl.uniform2f(at.stretch, 1 / Math.sqrt(o.tall ?? 1), o.tall ?? 1);
+      if (at.solid) gl.uniform1f(at.solid, o.solid ?? 1);
       if (at.dot_) gl.uniform1f(at.dot_, o.dot ?? 0);
       gl.bindVertexArray(o.mesh.vao);
       gl.drawElements(gl.TRIANGLES, o.mesh.rectangles * 6, gl.UNSIGNED_INT, 0);
@@ -418,7 +487,7 @@ void main() {}`;
     }
   }
 
-  const shade = { x: 1e9, z: 1e9, matrix: null, beat: -1, light: '' };
+  const shade = { x: 1e9, z: 1e9, matrix: null, light: '' };
   function drawShadows(list, light) {
     const ahead = REACH * 0.62, sun = unit(light.sun);
     // Snapped to whole voxels, so that shadows don't shimmer as you walk
@@ -450,14 +519,14 @@ void main() {}`;
   }
 
   let sharp = 1;
-  function paint(now, list, castNow) {
+  function paint(now, list, castNow, blurs) {
     const light = LIGHTS[world.light], fog = FOGS[world.fog];
     const scale = Math.min(devicePixelRatio || 1, 2) * sharp;
     const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     if (castNow) drawShadows(list, light);
 
-    const ty = 0.6 / Math.min(1, w / h * 1.15), tx = ty * w / h, near = 0.8, far = fog[0] * 1.35 + 60;
+    const ty = 0.6 / Math.min(1, w / h * 1.15) / world.zoom, tx = ty * w / h, near = 0.8, far = fog[0] * 1.35 + 60;
     const c = Math.cos(walker.tilt), s = Math.sin(walker.tilt), a = Math.cos(walker.turn), b = Math.sin(walker.turn);
     const on = [a * c, s, b * c], right = [-b, 0, a], up = cross(right, on);
     const camera = times(new Float32Array([1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0]), looking(eye, right, up, on.map(v => -v)));
@@ -474,6 +543,7 @@ void main() {}`;
     gl.uniform4f(scene.at.lamp, ...light.lamp);
     gl.uniform3f(scene.at.dim, ...light.dim);
     gl.uniform1i(scene.at.shadows, 0);
+    gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowMap);
     // Nearest first, so that what they hide costs nothing
@@ -498,12 +568,20 @@ void main() {}`;
     gl.uniform1f(surface.at.beat, Math.floor(now * 3) % 97);
     gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
     gl.enable(gl.CULL_FACE);
+
+    if (blurs.length) { // Furthest creature first, and oldest copy first
+      blurs.sort((p, q) => q.far - p.far);
+      gl.useProgram(scene.p);
+      gl.depthMask(false);
+      drawAll(scene.at, blurs, sides(camera));
+      gl.depthMask(true);
+    }
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
   }
 
   // --- time
-  let running = 0, last = 0, frames = 0, since = 0, slow = 0;
+  let odd = false, running = 0, last = 0, frames = 0, since = 0, slow = 0;
   function frame(stamp) {
     running = requestAnimationFrame(frame);
     if (world.lost) return;
@@ -511,14 +589,14 @@ void main() {}`;
     last = stamp;
     walk(Math.min(gap, 100) / 1000);
     tend(pieces.size < 12 ? 60 : 5);
-    const now = stamp / 1000, list = gather();
-    live(now, list);
-    // Shadows only need drawing again when something has moved: on the creatures' beat, or after a few steps
-    const beat = Math.floor(now * (world.motion === 'three' ? 3 : 12));
+    const now = stamp / 1000, list = gather(), blurs = [];
+    live(now, list, blurs);
+    // Shadows are only drawn again when something has moved, and at most on every other frame
     const wx = eye[0] + Math.cos(walker.turn) * REACH * 0.62, wz = eye[2] + Math.sin(walker.turn) * REACH * 0.62;
-    const cast = changed || beat !== shade.beat || shade.light !== world.light || Math.hypot(wx - shade.x, wz - shade.z) > 14;
-    if (cast) { changed = false; shade.beat = beat; shade.light = world.light; }
-    paint(now, list, cast);
+    odd = !odd;
+    const cast = changed || shade.light !== world.light || Math.hypot(wx - shade.x, wz - shade.z) > 14 || (stirred && odd);
+    if (cast) { changed = stirred = false; shade.light = world.light; }
+    paint(now, list, cast, blurs);
 
     // If the phone can't keep up, draw fewer pixels.
     ++frames;
@@ -537,10 +615,10 @@ void main() {}`;
   // The screen never shows more than 60 or 120 pictures a second, so to see what a picture really
   // costs, draw many at full sharpness and wait for each to finish.
   function measure() {
-    const now = performance.now() / 1000, list = gather(), pixel = new Uint8Array(4), kept = sharp;
-    live(now, list);
+    const now = performance.now() / 1000, list = gather(), blurs = [], pixel = new Uint8Array(4), kept = sharp;
+    live(now, list, blurs);
     sharp = 1;
-    const time = (n, cast) => { paint(now, list, cast); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); const began = performance.now(); for (let i = 0; i < n; ++i) { paint(now, list, cast); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); } return (performance.now() - began) / n; };
+    const time = (n, cast) => { paint(now, list, cast, blurs); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); const began = performance.now(); for (let i = 0; i < n; ++i) { paint(now, list, cast, blurs); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); } return (performance.now() - began) / n; };
     const one = time(1, false), n = Math.max(2, Math.min(40, Math.round(400 / one)));
     const plain = time(n, false), both = time(n, true);
     sharp = kept;
@@ -548,7 +626,7 @@ void main() {}`;
   }
 
   const world = {
-    light: 'day', fog: 'far', motion: 'three', lost: false, walker, held, creatures, measure,
+    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, creatures, measure,
     info: () => ({ pieces: engine._vox_land_pieces(), kilobytes: Math.round(engine._vox_land_bytes() / 1024), heap: engine.HEAPU8.length >> 20 }),
     start(rules) {
       if (rules.join() !== recipe.join() || !pieces.size) {
@@ -568,7 +646,7 @@ void main() {}`;
       if (!running) running = requestAnimationFrame(frame);
     },
     stop() { cancelAnimationFrame(running); running = 0; held.clear(); },
-    home() { Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
+    home() { world.zoom = 1; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
   };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); world.lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { world.lost = false; pieces.clear(); shapes.clear(); setUp(); changed = true; });
