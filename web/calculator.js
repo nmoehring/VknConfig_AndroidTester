@@ -25,7 +25,7 @@
 
   // Walking through the land. Each choice is a name in world.js.
   const outside = {
-    light: [['昼', 'ひる', 'day', 'day'], ['夕方', 'ゆうがた', 'evening', 'evening'], ['夜', 'よる', 'night', 'night']],
+    light: [['昼', 'ひる', 'day', 'day'], ['夕焼け', 'ゆうやけ', 'red dusk', 'dusk'], ['宵', 'よい', 'purple', 'purple'], ['闇夜', 'やみよ', 'blue night', 'blue']],
     fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist']],
     motion: [['滑る', 'すべる', 'glide', 'glide'], ['止める', 'とめる', 'held', 'held'], ['60コマ', 'ろくじゅうこま', '60 fps', 'smooth']],
     detail: [['自然', 'しぜん', 'natural', 'natural'], ['8ビット', 'はちビット', '8-bit', 'blocky']]
@@ -68,21 +68,28 @@
   const NAMES = ['', ['蜂蜜', 'honey'], ['檸檬', 'lemon'], ['木苺', 'raspberry'], ['苺', 'strawberry'], ['深緑', 'deep teal'], ['薄荷', 'mint'], ['生クリーム', 'cream'], ['桃色', 'pink icing'], ['種', 'seed red'], ['皿', 'plate blue'], ['墨', 'ink'], ['抹茶', 'matcha'], ['チョコ', 'chocolate'], ['石', 'stone'], ['紙', 'paper'],
     ['結晶 1', 'crystal 1'], ['結晶 2', 'crystal 2'], ['結晶 3', 'crystal 3'], ['結晶 4', 'crystal 4'], ['結晶 5', 'crystal 5'], ['結晶 6', 'crystal 6'], ['結晶 7', 'crystal 7']];
   const bench = { words: null, levels: 5, id: null, name: null, roots: [], saved: true, sure: false };
-  const maker = { tool: 0, brush: 1, mirror: 0, material: 9 };
+  const maker = { tool: 0, brush: 1, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
+  const COUNTS = [1, 3, 10, 30];
+  // The blocks to start from: which one, and how many times the voxels double up to its box
+  const STARTS = {
+    cell: [0, 5, ['細胞', 'さいぼう', 'one cell']], cube: [1, 5, ['立方', 'りっぽう', 'cube']], slab: [2, 5, ['板', 'いた', 'slab']], ball: [3, 5, ['球', 'きゅう', 'ball']],
+    column: [4, 5, ['柱', 'はしら', 'column']], whole: [5, 5, ['塊', 'かたまり', 'full block']], bigslab: [2, 6, ['大きな板', 'いた', 'big slab']], bigwhole: [5, 6, ['大きな塊', 'かたまり', 'big block']]
+  };
+  const MORPHS = { swell: [0, ['膨らむ', 'ふくらむ', 'swell']], thin: [1, ['痩せる', 'やせる', 'thin']], round: [2, ['丸める', 'まるめる', 'round']], crumble: [3, ['崩す', 'くずす', 'crumble']], grow: [4, ['育てる', 'そだてる', 'grow']] };
   programs.make = {
     name: ['作る', 'つくる', 'Create'], short: ['作る', 'つくる', 'create'], height: 0.3, jelly: jelly({ ...crystal(0.12), 7: 0.12, 8: 0.12 }),
-    get soft() { const n = 1 << maker.brush; return [TOOLS[maker.tool], [`${n}³`, `${n}³`, `${n}³`], maker.mirror ? ['左右', 'さゆう', 'mirror'] : ['片方', 'かたほう', 'single'], ['育てる', 'そだてる', 'grow'], ['新しい', 'あたらしい', 'new']]; },
+    get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['変形', 'へんけい', 'morph'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [], get: () => 0, set() {},
     build() {
-      if (!bench.words || !load(bench)) { engine._vox_blank(5, 9); bench.levels = 5; }
+      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); bench.levels = 5; }
       bench.roots = [];
     },
     press(i) {
       if (i === 0) maker.tool = (maker.tool + 1) % 3;
-      if (i === 1) maker.brush = (maker.brush + 1) % 4;
-      if (i === 2) maker.mirror ^= 1;
-      if (i === 3) growOnce();
-      if (i === 4) fresh();
+      if (i === 1) maker.brush = (maker.brush + 1) % 5;
+      if (i === 2) maker.count = (maker.count + 1) % COUNTS.length;
+      if (i === 3) openMenu(true, 'morphs');
+      if (i === 4) openMenu(true, 'starts');
     }
   };
   function load({ words, levels }) { engine.HEAPU32.set(words, engine._vox_incoming(words.length) >> 2); return engine._vox_load(levels); }
@@ -113,27 +120,36 @@
   }
   function touch(x, y) {
     const before = engine._vox_root();
-    const n = engine._vox_touch(...view.ray(x, y), maker.tool, 1 << maker.brush, maker.material, maker.mirror);
+    const n = engine._vox_touch(...view.ray(x, y), maker.tool, 1 << maker.brush, COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
     if (n) edited(before);
     else tell(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
   }
-  function growOnce() {
-    const before = engine._vox_root(), n = engine._vox_grow();
-    if (!n) return tell(['これ以上育ちません。', 'It has stopped growing.']);
+  function morph(name) { // Once for each press, so it can be taken as far as wanted
+    maker.morph = name;
+    const [how, words_] = MORPHS[name], before = engine._vox_root(), n = engine._vox_morph(how, maker.seed++);
+    if (!n) return tell(['これ以上変わりません。', 'Nothing more changes.']);
     edited(before);
-    tell([`${n} 個増えました。`, `${n} new voxels.`]);
+    tell([`${words_[0]}：${n} 個。「描く」でもう一度。`, `${words_[2]}: ${n} voxels. Draw does it again.`]);
   }
-  function fresh() {
-    const same = engine._vox_levels() === 5, before = engine._vox_root();
+  function frameIt() { // Steps back far enough to see all of what is being built
+    const wide = engine._vox_reach(0) / 1000, tall = engine._vox_reach(1) / 1000;
+    view.home({ zoom: Math.min(1.1, 1.1 / Math.max(wide * 1.41, wide * 0.75 + tall * 0.85, 0.1)) });
+    view.height = Math.max(0.2, tall * 0.46);
+    view.draw();
+  }
+  function begin(name) {
+    const [block, levels] = STARTS[name], same = engine._vox_levels() === levels, before = engine._vox_root();
     if (!same && !certain()) return;
-    engine._vox_blank(5, maker.material);
-    Object.assign(bench, { id: null, name: null, levels: 5 });
+    engine._vox_start(levels, block, maker.material);
+    Object.assign(bench, { id: null, name: null, levels });
     if (!same) bench.roots = [];
-    view.home({});
-    view.height = programs.make.height;
+    openMenu(false);
     edited(same ? before : undefined);
+    frameIt();
     bench.saved = true;
-    tell(['一つの細胞から始めます。', 'It starts from one cell.']);
+    tell(name === 'cell' ? ['一つの細胞から始めます。', 'It starts from one cell.'] : ['好きなだけ削ってください。', 'Shave away as much as you like.']);
+    if (name !== 'cell') maker.tool = 1;
+    labels();
   }
   function certain() { // Asks once before unsaved work is lost
     if (bench.saved || bench.sure) return true;
@@ -141,6 +157,7 @@
     tell(['保存していません。もう一度押すと消えます。', 'Not saved. Press again to lose it.']);
     return false;
   }
+  function mirror() { maker.mirror ^= 1; tell(maker.mirror ? ['左右同じにします。', 'Both sides alike.'] : ['片方だけにします。', 'One side only.']); labels(); }
   function choose(i) { maker.material = (i - 1 + 22) % 22 + 1; tell([NAMES[maker.material][0], NAMES[maker.material][1]]); labels(); }
 
   // --- the shelf
@@ -151,6 +168,7 @@
     saving = true;
     const p = program();
     const count = shelf.items.filter(t => /^作品 \d+$/.test(t.name)).reduce((m, t) => Math.max(m, +t.name.slice(3)), 0) + 1;
+    const making = building();
     const id = making && bench.id ? bench.id : Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     const name = making ? bench.name ?? `作品 ${count}` : `${p.short[0]} ${p.numbers(state).join(' ')}`;
     const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height);
@@ -173,7 +191,7 @@
       else { const item = shelf.items.find(t => t.id === id); next = { words: await shelf.unpack(item), levels: item.levels, id, name: item.name }; }
       if (!load(next)) throw new Error('damaged');
       Object.assign(bench, next, { saved: true, sure: false });
-      await enterMaker();
+      run('make');
       if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
       tell(id === 'graphilator' ? ['グラフィレーター、全部ボクセル。', 'The Graphilator, all voxels.'] : [next.name, next.name]);
@@ -198,14 +216,15 @@
   }
 
   let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0 };
-  let world = null, walking = false, making = false; // Walking in a game, or building. Either fills the window
+  let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
+  const building = () => state.program === 'make' && !walking;
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
   const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 2, fog: 2, motion: 2, detail: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -231,11 +250,12 @@
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
-    if (making) $('rules').append(Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
+    if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
     const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
-    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || making ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
-    $('soft').toggleAttribute('inert', !walking && !making);
+    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
+    $('soft').toggleAttribute('inert', !walking && !big);
+    $('expand').hidden = !building() || big;
     drawTools();
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
     if (walking) $('mode').textContent = state.english ? 'World' : '世界';
@@ -249,13 +269,13 @@
   // The buttons of a full window. They belong to what is being done, not to the calculator.
   const extras = {
     turn: ['横', 'よこ', 'turn'], done: ['終わる', 'おわる', 'done'], undo: ['戻る', 'もどる', 'undo'], save: ['保存', 'ほぞん', 'save'],
-    draw: ['計測', 'けいそく', 'measure'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
+    draw: ['計測', 'けいそく', 'measure'], '÷': ['左右', 'さゆう', 'mirror'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
   };
   function drawTools() {
     const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
-    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : [])] : making ? ['undo', 'save', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
-    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: extras[n][state.english ? 2 : 0], onclick: () => press(n) }); b.setAttribute('aria-label', `${extras[n][0]}, ${extras[n][2]}`); return b; }));
-    if (!making) return $('paints').replaceChildren();
+    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : [])] : big ? ['undo', 'save', '÷', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: big && n === 'done' ? (state.english ? 'shrink' : '縮小') : extras[n][state.english ? 2 : 0], className: n === '÷' && maker.mirror ? 'on' : '', onclick: () => press(n) }); b.setAttribute('aria-label', `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    if (!big) return $('paints').replaceChildren();
     if ($('paints').children.length !== 22) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
   }
@@ -268,7 +288,7 @@
     view.height = p.height;
     view.setTree(engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
     useSettings();
-    if (rise && !making) grow(); else stop();
+    if (rise && !building()) grow(); else stop();
     keep();
     labels();
   }
@@ -299,7 +319,7 @@
   // The calculator only stands one way up. If the phone is turned, it lies on its side, as a real
   // one would. What is through the screen can use the whole width.
   function arrange() {
-    const W = innerWidth, H = innerHeight, full = walking || making, phone = W > H && H < 560;
+    const W = innerWidth, H = innerHeight, full = walking || big, phone = W > H && H < 560;
     angle = !full && phone ? (screen.orientation?.angle === 270 ? 90 : -90) : full && turned && H > W ? 90 : 0;
     const [w, h] = angle ? [H, W] : [W, H];
     Object.assign($('stage').style, { width: `${w}px`, height: `${h}px`, transform: angle === 90 ? `translate(${W}px,0) rotate(90deg)` : angle ? `translate(0,${H}px) rotate(-90deg)` : '' });
@@ -335,7 +355,7 @@
   }
   let dressed = '', plan = null;
   function dress(again) { // Builds the model from the layout, when that has changed
-    if (!shell || walking || making || inFlight) return;
+    if (!shell || walking || big || inFlight) return;
     const stage = $('stage'), key = [stage.clientWidth, stage.clientHeight, angle, state.english, devicePixelRatio].join();
     if (key === dressed && !again) return;
     dressed = key;
@@ -359,7 +379,7 @@
   // through it lies deeper, so it grows less as the camera comes closer.
   async function fly(open) {
     const glass = $('glass'), body = document.body.classList;
-    if (open) { dress(); body.add('playing'); body.toggle('making', making); }
+    if (open) { dress(); body.add('playing'); body.toggle('making', big); }
     if (!shell || still.matches || !plan) { finish(); return; }
     inFlight = true;
     body.remove('inside');
@@ -395,7 +415,7 @@
   }
   let tiltAt = null;
   main.addEventListener('pointerdown', e => { // Take hold of the body, not of a key, to turn it a little
-    if (!shell || walking || making || inFlight || e.target.closest('#lcd, button')) return;
+    if (!shell || walking || big || inFlight || e.target.closest('#lcd, button')) return;
     main.setPointerCapture(e.pointerId);
     tiltAt = [e.pointerId, ...unturn(e.clientX, e.clientY)];
   });
@@ -421,29 +441,14 @@
   addEventListener('resize', () => { arrange(); labels(); });
 
   const frames = n => new Promise(done => { const f = () => n-- > 0 ? requestAnimationFrame(f) : done(); f(); });
-  let calculatorProgram = 'cake'; // What to go back to after building
-  async function enterMaker() {
-    if (inFlight) return;
-    if (state.program !== 'make') calculatorProgram = state.program;
-    setting = false; typed = ''; making = true; turned = false;
-    state.program = 'make';
+  // The creator works inside the calculator, with all its keys, or fills the window.
+  async function grown(open) {
+    if (inFlight || big === open || !building()) return;
     openMenu(false);
-    view.home({});
-    show();
-    tell(['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.']);
-    await fly(true);
-  }
-  async function leaveMaker() {
-    if (!making || inFlight) return;
-    making = false;
+    big = open;
     turned = false;
     arrange();
-    const words_ = bench.saved ? ['ただいま。', 'Home again.'] : ['作りかけは残してあります。', "Your work is still there. It isn't on the shelf yet."];
-    await fly(false);
-    state.program = calculatorProgram;
-    view.home(poses[state.program]);
-    show();
-    tell(words_);
+    await fly(open);
   }
   async function enter() {
     if (inFlight) return;
@@ -530,12 +535,16 @@
   const pages = {
     main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'make', 'shelf', 'games', 'settings'] },
     games: { name: ['遊ぶ', 'Games'], items: ['world'] },
+    starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
+    morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
   const places = {
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
     world: ['世界', 'せかい', 'world'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
+  for (const k in STARTS) places[k] = STARTS[k][2];
+  for (const k in MORPHS) places[k] = MORPHS[k][1];
   let menuPage = 'main';
   const menuOpen = () => !$('menu').hidden;
   function openMenu(open, page = 'main') { $('menu').hidden = !open; if (open) { menuPage = page; drawMenu(); } }
@@ -544,7 +553,7 @@
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
       const b = document.createElement('button'), made = menuPage === 'shelf' && shelf.items.find(t => t.id === name);
-      const w = made ? [made.name, '', made.name] : programs[name]?.short ?? places[name];
+      const w = made ? [made.name, '', made.name] : (menuPage === 'main' && programs[name]?.short) || places[name];
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
       else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? icon.make}</svg>`;
@@ -555,12 +564,13 @@
   }
   function pickItem(name) {
     if (menuPage === 'shelf') return open(name);
+    if (menuPage === 'starts') return begin(name);
+    if (menuPage === 'morphs') { openMenu(false); return morph(name); }
     if (name === 'shelf' || name === 'games') return openMenu(true, name);
     run(name);
   }
   function run(name) {
     if (name === 'world') return enter();
-    if (name === 'make') return enterMaker();
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
@@ -569,7 +579,8 @@
     openMenu(false);
     view.home(poses[state.program]);
     show(true);
-    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : drawn());
+    if (name === 'make') frameIt();
+    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : name === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
   }
 
   function step(by) {
@@ -596,12 +607,12 @@
   }
 
   const actions = {
-    menu: () => { if (!walking && !making) openMenu(!menuOpen()); },
-    done: () => making ? leaveMaker() : leave(),
+    menu: () => { if (!walking && !big) openMenu(!menuOpen()); },
+    done: () => big ? grown(false) : leave(),
     turn() { turned = !turned; arrange(); labels(); view.draw(); },
     save,
     undo() {
-      if (menuOpen()) return openMenu(menuPage !== 'main');
+      if (menuOpen()) return openMenu(menuPage !== 'main' && !building());
       if (walking) return leave();
       if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
       if (state.program === 'make' && bench.roots.length) { engine._vox_restore(bench.roots.pop()); edited(); return tell(['戻りました。', 'Back.']); }
@@ -614,7 +625,7 @@
       show();
       tell(['戻りました。', 'Back.']);
     },
-    home() { stop(); view.home(poses[state.program]); tell(['全体です。', 'The whole of it.']); },
+    home() { stop(); if (building()) frameIt(); else view.home(poses[state.program]); tell(['全体です。', 'The whole of it.']); },
     words() { state.english = !state.english; keep(); labels(); },
     up: () => cut(1 / 64), down: () => cut(-1 / 64),
     left: () => { stop(); view.turn += 0.13; view.draw(); }, right: () => { stop(); view.turn -= 0.13; view.draw(); },
@@ -632,7 +643,9 @@
 
   function press(key) {
     if (!view || inFlight) return;
-    if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
+    if (/^f\d$/.test(key)) { const sub_ = menuOpen() && menuPage; openMenu(false);
+      if (building() && ((key === 'f3' && sub_ === 'morphs') || (key === 'f4' && sub_ === 'starts'))) return; // The same key closes it
+      typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
     if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
     if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
       if (key === 'draw') return outsideKey(5);
@@ -641,12 +654,13 @@
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }
       return;
     }
-    if (making) {
+    if (building() && !setting) {
       if (/^\d$/.test(key)) return choose(+key || 10);
       if (key === 'prev' || key === 'next') return choose(maker.material + (key === 'next' ? 1 : -1));
-      if (key === 'draw') return growOnce();
+      if (key === 'draw') return morph(maker.morph);
+      if (key === '÷') return mirror();
       if (key === 'del') return throwAway();
-      if (key === 'clear') return fresh();
+      if (key === 'clear') return openMenu(true, 'starts');
       if (key === 'up' || key === 'down') { view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + (key === 'up' ? 0.1 : -0.1))); return view.draw(); }
       if (key === 'turn' || key === 'done') return actions[key]();
       if (key === '+' || key === '−') { zoom(key === '+' ? 1.25 : 0.8); return view.draw(); }
@@ -674,10 +688,21 @@
   icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
   icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
+  const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;
+  const teal = ['#8fe0da', '#3fb6b0', '#176b7c'], faint = ['#d8dfc9', '#c3ccb2', '#b0ba9d'];
+  Object.assign(icon, {
+    cell: block(15, 23, 5, 5), cube: block(8, 15, 12, 13), slab: block(3, 22, 17, 5), whole: block(4, 12, 16, 18), bigslab: block(1, 20, 19, 6, teal), bigwhole: block(1, 10, 19, 20, teal), column: block(13, 8, 7, 24),
+    ball: '<circle cx="20" cy="20" r="14" fill="#e8779c"/><circle cx="16" cy="15" r="7" fill="#ffa9c0"/>',
+    swell: block(5, 14, 15, 15, faint) + block(11, 16, 9, 9), thin: block(5, 14, 15, 15) + block(12, 18, 8, 7, faint),
+    round: '<path d="M7 7h26v26H7z" fill="#c3ccb2"/><path d="M15 7h10a8 8 0 0 1 8 8v10a8 8 0 0 1-8 8H15a8 8 0 0 1-8-8V15a8 8 0 0 1 8-8z" fill="#e8779c"/>',
+    crumble: '<path d="M7 11h9v-4h6v5h5v7h5v14H7z" fill="#e8779c"/><path d="M27 6h4v4h-4zm6 6h4v4h-4zm-30-5h3v3H3z" fill="#b8365a"/>',
+    grow: '<path d="M17 17h6v6h-6z" fill="#e8394f"/><path d="M17 11h6v6h-6zm0 12h6v6h-6zm-6-6h6v6h-6zm12 0h6v6h-6z" fill="#f58a5b"/><path d="M17 5h6v6h-6zm0 24h6v6h-6zM5 17h6v6H5zm24 0h6v6h-6z" fill="#6f4aa8"/>'
+  });
   icon.shelf = '<path d="M3 17h34v3H3zm0 17h34v3H3z" fill="#6b4030"/><path d="M6 8h9v9H6z" fill="#ffa9c0"/><path d="M20 5h7v12h-7z" fill="#3fb6b0"/><path d="M30 11h5v6h-5z" fill="#f2a93b"/><path d="M9 25h12v9H9z" fill="#b8365a"/><path d="M26 23h8v11h-8z" fill="#ffd66b"/>';
   icon.games = '<path d="M5 13h30v14H5z" fill="#8e2453"/><path d="M9 18h8v3H9zm2.500-2.500h3v8h-3z" fill="#fff1ea"/><path d="M24 20h4v4h-4z" fill="#ffd66b"/><path d="M29 15h4v4h-4z" fill="#3fb6b0"/><path d="M5 27h7v5H5zm23 0h7v5h-7z" fill="#8e2453"/>';
   icon.graphilator = '<path d="M9 2h22v36H9z" fill="#ffa9c0"/><path d="M11 5h18v13H11z" fill="#3a1530"/><path d="M12 6h16v11H12z" fill="#e9f0dc"/><path d="M15 10h10v5H15z" fill="#b8365a"/><path d="M15 8h10v2H15z" fill="#ffa9c0"/><path d="M11 21h5v4h-5zm7 0h5v4h-5zm7 0h4v4h-4zm-14 6h5v4h-5zm7 0h5v4h-5zm-7 6h5v3h-5zm7 0h5v3h-5z" fill="#fff1ea"/><path d="M25 27h4v4h-4z" fill="#ffd66b"/><path d="M25 33h4v3h-4z" fill="#176b7c"/>';
 
+  $('expand').addEventListener('click', () => grown(true));
   $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
   $('apps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && view) pickItem(b.dataset.p); });
   // Holding a direction repeats it.
@@ -713,7 +738,7 @@
     stop();
     view.draw();
     if (fingers.size === 2) pinch = spread();
-    tap = fingers.size === 1 && making ? { x: e.offsetX, y: e.offsetY } : null;
+    tap = fingers.size === 1 && building() ? { x: e.offsetX, y: e.offsetY } : null;
   });
   canvas.addEventListener('pointermove', e => {
     const f = fingers.get(e.pointerId);
@@ -765,8 +790,6 @@
     if (!saved) try { saved = JSON.parse(localStorage.getItem('graphilator')); } catch { /* nothing saved */ }
     restore(saved);
     restoreBench();
-    const building = state.program === 'make';
-    if (building) state.program = 'cake';
     arrange();
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
@@ -778,8 +801,8 @@
       view = v;
       view.home(poses[state.program]);
       show(true);
-      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake']  : drawn());
-      if (building) enterMaker();
+      if (building()) frameIt();
+      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
     } catch (error) {
       console.error(error);
       tell(['起動できません。', `Couldn't start: ${error.message}`]);

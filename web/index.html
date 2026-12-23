@@ -54,6 +54,9 @@ canvas[hidden]{display:none}
 #stick[hidden]{display:none}
 #knob{width:52px;height:52px;border-radius:50%;background:#fffc}
 #tools,#paints{display:none}
+#expand{position:absolute;z-index:1;right:6px;top:6px;width:44px;height:44px;border-radius:9px;background:#26331fd9;display:grid;place-items:center}
+#expand[hidden]{display:none}
+#expand svg{width:22px;height:22px;fill:var(--lcd)}
 /* With the 3D model, the page's own keys are there to be pressed but not seen. */
 .solid main{background:none!important;box-shadow:none!important;touch-action:none;padding:19px 16px 15px}
 .solid header{padding:0 9px}
@@ -73,7 +76,10 @@ canvas[hidden]{display:none}
 .inside #keys,.inside header,.inside footer{visibility:hidden}
 .inside main{background:none;box-shadow:none}
 .playing #lcd button{border-radius:9px;background:#26331fd9;color:var(--lcd)}
-.playing #lcd button:active{background:#c9527f}
+.playing #lcd button:active,.playing #tools button.on{background:#c9527f}
+.playing #apps button{color:var(--lcdink);background:var(--lcd);max-width:130px}
+.playing #apps{justify-content:center;grid-template-columns:repeat(4,minmax(0,130px))}
+.playing #menu h2{padding:12px}
 .playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
 .playing #soft button{height:46px;line-height:46px;font-size:16px}
 .playing #tools{display:flex;position:absolute;z-index:1;right:8px;top:8px;gap:6px}
@@ -102,6 +108,7 @@ canvas[hidden]{display:none}
         <canvas id="gl" tabindex="0" role="img" aria-label="The drawing. Drag to turn it, pinch to zoom."></canvas>
         <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. The left thumb walks and the right one looks around."></canvas>
         <div id="stick" hidden><div id="knob"></div></div>
+        <button id="expand" hidden aria-label="拡大, full screen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8V2h6v2H4v4zm10-6h6v6h-2V4h-4zM2 12h2v4h4v2H2zm14 0h2v6h-6v-2h4z"/></svg></button>
         <div id="tools"></div>
         <div id="paints"></div>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>

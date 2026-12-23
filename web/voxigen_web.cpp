@@ -1,11 +1,14 @@
 // The small part of Voxigen that the web page calls. Built by build.sh.
 #include <emscripten/emscripten.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 
 #include "Voxigen/include/VoxGrowth.hpp"
 #include "Voxigen/include/VoxLand.hpp"
+#include "Voxigen/include/VoxSculpt.hpp"
 
 // The tree on show. Every program leaves its picture here, and the creator edits it in place.
 static voxigen::VoxDag g_tree{1};
@@ -48,14 +51,12 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_color(int material) { return material > 0 && material < voxigen::MaterialCount ? static_cast<int>(voxigen::MATERIAL_COLORS[material]) : -1; }
 
     // --- The creator
-    EMSCRIPTEN_KEEPALIVE void vox_blank(int levels, int material)
+    /// Starts again from a block (see VoxSculpt.hpp). At the same size this can be undone like any edit.
+    EMSCRIPTEN_KEEPALIVE void vox_start(int levels, int block, int material)
     {
-        if (g_tree.levels() == static_cast<uint32_t>(levels))
-            g_tree.restore(voxigen::EMPTY); // The same tree, so this can be undone like any edit
-        else
+        if (g_tree.levels() != static_cast<uint32_t>(levels))
             keep(voxigen::VoxDag{static_cast<uint32_t>(levels)});
-        const uint32_t middle = g_tree.size() / 2;
-        g_tree.set(middle, 0, middle, static_cast<uint32_t>(material)); // One cell, where everything starts
+        voxigen::startBlock(g_tree, static_cast<voxigen::StartBlock>(block), static_cast<uint32_t>(material));
     }
     EMSCRIPTEN_KEEPALIVE uint32_t *vox_incoming(int words)
     {
@@ -65,50 +66,33 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_load(int levels) { return g_tree.load(static_cast<uint32_t>(levels), g_incoming); }
     EMSCRIPTEN_KEEPALIVE uint32_t vox_root() { return g_tree.root(); }
     EMSCRIPTEN_KEEPALIVE void vox_restore(uint32_t root) { g_tree.restore(root); }
-    EMSCRIPTEN_KEEPALIVE int vox_grow() { return static_cast<int>(voxigen::growOnce(g_tree)); }
+    EMSCRIPTEN_KEEPALIVE int vox_morph(int how, int seed) { return static_cast<int>(voxigen::morph(g_tree, static_cast<voxigen::Morph>(how), static_cast<uint32_t>(seed))); }
 
-    /// Uses a tool where a ray lands. tool: 0 adds, 1 takes away, 2 paints. brush is the size of the
-    /// cube it works on. Returns how many voxels it covered, or 0 if the ray missed.
-    EMSCRIPTEN_KEEPALIVE int vox_touch(float x, float y, float z, float dx, float dy, float dz, int tool, int brush, int material, int mirror)
+    /// Uses a chisel where a ray lands. how: 0 adds, 1 takes away, 2 paints. Returns how many
+    /// blocks it worked on, or 0 if the ray missed.
+    EMSCRIPTEN_KEEPALIVE int vox_touch(float x, float y, float z, float dx, float dy, float dz, int how, int size, int count, int material, int mirror, int seed)
     {
-        const int size = static_cast<int>(g_tree.size());
-        int at[3];
+        const voxigen::Chisel chisel{static_cast<voxigen::VoxDag::Edit>(how), static_cast<uint32_t>(size), static_cast<uint32_t>(count), static_cast<uint32_t>(material), mirror != 0};
         if (auto hit = g_tree.trace({x, y, z}, {dx, dy, dz}))
-        {
-            at[0] = static_cast<int>(hit->x);
-            at[1] = static_cast<int>(hit->y);
-            at[2] = static_cast<int>(hit->z);
-            if (tool == 0) // On the outside of the face it touched
-                at[hit->face / 2] += hit->face % 2 ? -1 : 1;
-        }
-        else if (tool == 0 && dy < 0) // On the graph paper
-        {
-            at[0] = static_cast<int>(std::floor(x - dx * y / dy));
-            at[1] = 0;
-            at[2] = static_cast<int>(std::floor(z - dz * y / dy));
-        }
-        else
+            return static_cast<int>(voxigen::chisel(g_tree, static_cast<int>(hit->x), static_cast<int>(hit->y), static_cast<int>(hit->z), hit->face, chisel, static_cast<uint32_t>(seed)));
+        if (how != 0 || dy >= 0)
             return 0;
-        for (int k = 0; k < 3; ++k)
-        {
-            if (at[k] < 0 || at[k] >= size)
-                return 0;
-            at[k] = at[k] / brush * brush;
-        }
-        int changed{0};
-        for (int side = 0; side <= mirror; ++side)
-            for (int k = 0; k < brush; ++k)
-                for (int j = 0; j < brush; ++j)
-                    for (int i = 0; i < brush; ++i)
-                    {
-                        const uint32_t vx = side ? size - 1 - (at[0] + i) : at[0] + i, vy = at[1] + j, vz = at[2] + k;
-                        const bool full = g_tree.get(vx, vy, vz) != 0;
-                        if (tool == 0 ? full : !full)
-                            continue;
-                        g_tree.set(vx, vy, vz, tool == 1 ? 0u : static_cast<uint32_t>(material));
-                        ++changed;
-                    }
-        return changed;
+        // On the graph paper
+        return static_cast<int>(voxigen::chisel(g_tree, static_cast<int>(std::floor(x - dx * y / dy)), -1, static_cast<int>(std::floor(z - dz * y / dy)), 2, chisel, static_cast<uint32_t>(seed)));
+    }
+
+    /// How much of its box the tree reaches across, in thousandths: how wide from the middle, or how tall
+    EMSCRIPTEN_KEEPALIVE int vox_reach(int tall)
+    {
+        const std::vector<voxigen::Material> grid = g_tree.grid();
+        const int n = static_cast<int>(g_tree.size());
+        int most{0};
+        for (int z = 0, i = 0; z < n; ++z)
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x, ++i)
+                    if (grid[i])
+                        most = std::max(most, tall ? y + 1 : std::max(std::abs(2 * x + 1 - n), std::abs(2 * z + 1 - n)) + 1);
+        return most * 1000 / n;
     }
 
     // --- The land. Meshes are left in one place, to be copied out before asking for the next.

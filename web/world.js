@@ -70,6 +70,7 @@ flat in uint kind;
 uniform vec3 palette[32];
 uniform vec4 lamp;        // Colour of the lantern the walker carries, and how far it reaches
 uniform vec3 dim;         // Light from the whole sky
+uniform vec4 tint;        // The colour of the hour, and how far everything takes it on
 uniform mat4 fromSun;
 uniform vec4 shade;       // Middle of the shadow map on the ground, its reach, and whether to use it
 uniform float dot_;       // 1 when this is so far away that it is only a dark speck
@@ -107,8 +108,10 @@ void main() {
   vec3 toEye = eye - world;
   float far = length(toEye);
   light += lamp.rgb * max(dot(normal, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
-  vec3 color = base * light;
-  color = mix(color, vec3(0.012, 0.006, 0.012), dot_);
+  // In coloured light, things of other colours would turn black. They keep their brightness instead.
+  base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
+  vec3 color = base * light + dim * 0.05 * tint.a;
+  color = mix(color, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
 
   // 3. Water is one more fog, with a flat top. It eats red light first.
   if (world.y < water) {
@@ -178,9 +181,12 @@ void main() {}`;
   for (let i = 1, c; (c = engine._vox_color(i)) >= 0; ++i) PALETTE.set([c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), i * 3);
 
   const LIGHTS = {
-    day: { sun: [0.5, 0.72, 0.36], sunColor: [0.86, 0.79, 0.67], dim: [0.36, 0.39, 0.47], high: [0.16, 0.42, 0.75], low: [0.72, 0.80, 0.86], lamp: [0, 0, 0, 1] },
-    evening: { sun: [0.62, 0.24, 0.52], sunColor: [1.35, 0.66, 0.30], dim: [0.34, 0.28, 0.40], high: [0.10, 0.12, 0.32], low: [0.92, 0.42, 0.33], lamp: [0, 0, 0, 1] },
-    night: { sun: [-0.42, 0.62, 0.50], sunColor: [0.22, 0.28, 0.46], dim: [0.07, 0.08, 0.15], high: [0.003, 0.006, 0.025], low: [0.018, 0.022, 0.06], lamp: [1.5, 0.95, 0.5, 75] }
+    day: { sun: [0.5, 0.72, 0.36], sunColor: [0.86, 0.79, 0.67], dim: [0.36, 0.39, 0.47], high: [0.16, 0.42, 0.75], low: [0.72, 0.80, 0.86], lamp: [0, 0, 0, 1], filter: [1, 1, 1, 0] },
+    // Glasses that you see through can't show black, only add light. So these get darker by
+    // changing colour, as a film does with a filter, and never go below a glow.
+    dusk: { sun: [0.62, 0.24, 0.52], sunColor: [1.3, 0.46, 0.26], dim: [0.46, 0.20, 0.17], high: [0.30, 0.05, 0.09], low: [0.95, 0.30, 0.16], lamp: [0, 0, 0, 1], filter: [0.95, 0.42, 0.34, 0.35] },
+    purple: { sun: [0.70, 0.30, 0.30], sunColor: [0.46, 0.22, 0.62], dim: [0.30, 0.17, 0.48], high: [0.09, 0.025, 0.24], low: [0.42, 0.16, 0.52], lamp: [0.5, 0.25, 0.3, 60], filter: [0.66, 0.40, 1.0, 0.6] },
+    blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.06, 0.15, 0.46], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8] }
   };
   const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
   const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
@@ -571,6 +577,7 @@ void main() {}`;
     gl.uniform3fv(scene.at.palette, PALETTE);
     gl.uniform4f(scene.at.lamp, ...light.lamp);
     gl.uniform3f(scene.at.dim, ...light.dim);
+    gl.uniform4f(scene.at.tint, ...light.filter);
     gl.uniform1i(scene.at.shadows, 0);
     gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
     gl.activeTexture(gl.TEXTURE0);
