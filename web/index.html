@@ -31,16 +31,16 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #line{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;display:flex;justify-content:space-between;gap:10px;background:#e9f0dce0}
 #say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #soft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;background:var(--lcd)}
-#soft span{background:var(--lcdink);color:var(--lcd);text-align:center;font-size:14px;line-height:21px;height:21px;overflow:hidden;white-space:nowrap}
+#soft span{letter-spacing:-.02em;background:var(--lcdink);color:var(--lcd);text-align:center;font-size:14px;line-height:21px;height:21px;overflow:hidden;white-space:nowrap}
 #soft span.on{background:#c9527f;color:#fff}
 #soft span:empty{background:none}
 #menu{position:absolute;inset:0;z-index:2;background:var(--lcd);display:grid;grid-template-rows:auto 1fr;padding:0}
 #menu[hidden]{display:none}
 #menu h2{margin:0;font:inherit;background:var(--lcdink);color:var(--lcd);padding:3px 8px}
-#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;align-content:center}
+#apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px 6px;align-content:center}
 #apps button{background:none;border:2px solid var(--lcdink);padding:8px 2px 6px;display:grid;justify-items:center;gap:5px;line-height:1.15}
 #apps button:active{background:var(--lcdink);color:var(--lcd)}
-#apps svg{width:100%;max-width:66px;height:auto;display:block}
+#apps svg{width:100%;max-width:54px;height:auto;display:block}
 #apps small{font-size:13px}
 </style>
 <main>

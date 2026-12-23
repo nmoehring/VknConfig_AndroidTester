@@ -15,11 +15,20 @@
     prev: ['前', 'まえ', 'previous'], next: ['次', 'つぎ', 'next'], draw: ['描く', 'かく', 'draw']
   };
 
+  // How it is drawn. The first choice of shape and see-through is the original.
+  const settings = {
+    shape: [['立方体', 'りっぽうたい', 'cubes'], ['切頂八面体', 'せっちょうはちめんたい', 'truncated octahedra', '八面体', 'octa'], ['菱形十二面体', 'りょうけいじゅうにめんたい', 'rhombic dodecahedra', '十二面体', 'dodeca'], ['球', 'きゅう', 'spheres'], ['形なし', 'かたちなし', 'no shape']],
+    rays: [['光線 1', 'こうせん', '1 ray'], ['光線 9', 'こうせん', '9 rays'], ['角柱', 'かくちゅう', 'prism']],
+    clear: [['不透明', 'ふとうめい', 'opaque'], ['透明', 'とうめい', 'see-through']]
+  };
+
   // The three programs. rule() lists the numbers that decide the picture.
   const programs = {
     cake: {
       name: ['カオスケーキ', 'kaosu kēki', 'Chaos Cake'], short: ['ケーキ', 'kēki', 'cake'],
       height: 0.245, max: 255, palette: colors(['#f2a93b', '#ffd66b', '#b8365a', '#f0647a', '#176b7c', '#3fb6b0', '#fff1ea', '#ffa9c0', '#e8394f', '#cfdcf0']),
+      // Cells that are off turn to jelly, so the cells that are on show in the round.
+      jelly: [1, 0.03, 1, 0.03, 1, 0.03, 1, 0.05, 0.08, 1, 1, 1],
       soft: [['上段', 'じょうだん', 'top'], ['中段', 'ちゅうだん', 'middle'], ['下段', 'げだん', 'bottom'], ['食べる', 'たべる', 'eat'], ['種', 'たね', 'seed']],
       numbers: s => [s.top, s.middle, s.bottom],
       build: s => engine._vox_cake(s.top, s.middle, s.bottom, s.eaten, s.seed),
@@ -34,6 +43,7 @@
     crystal: {
       name: ['結晶', 'けっしょう', 'Crystal'], short: ['結晶', 'けっしょう', 'crystal'],
       height: 0.2, max: 1023, palette: colors(['#ffe08a', '#ffc05a', '#f58a5b', '#e85d75', '#b8478f', '#6f4aa8', '#2f7fa3']),
+      jelly: Array(12).fill(0.05),
       presets: [686, 942, 614, 452, 4],
       soft: [], numbers: s => [s.code], build: s => engine._vox_crystal(s.code),
       get: s => s.code, set: (s, n) => { s.code = n; }
@@ -41,6 +51,7 @@
     rule: {
       name: ['一次元', 'いちじげん', 'One dimension'], short: ['一次元', 'いちじげん', '1D rule'],
       height: 0.02, max: 255, palette: colors(['#fff1ea', '#f2a93b', '#f58a5b', '#e85d75', '#b8365a', '#6f4aa8', '#176b7c']),
+      jelly: [1, 0.15, ...Array(10).fill(0.45)],
       presets: [30, 90, 110, 73, 150],
       soft: [], numbers: s => [s.rule], build: s => engine._vox_rule(s.rule),
       get: s => s.rule, set: (s, n) => { s.rule = n; }
@@ -52,14 +63,14 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30 };
-  let typed = '', past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule'];
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0 };
+  let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -85,12 +96,14 @@
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
     $('rules').textContent = p.numbers(state).join(' ');
-    const on = p.on(state);
-    $('soft').replaceChildren(...p.soft.map((w, i) => Object.assign(document.createElement('span'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '' })));
-    p.soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
+    const on = setting ? -1 : p.on(state);
+    const soft = setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
+    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('span'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '' })));
+    if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
+    soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     $('menuname').textContent = state.english ? 'Menu' : 'メニュー';
     for (const b of $('apps').children) {
-      const q = programs[b.dataset.p];
+      const q = programs[b.dataset.p] ?? { short: ['設定', 'せってい', 'settings'] };
       b.querySelector('span').textContent = q.short[0];
       b.querySelector('small').textContent = small(q.short);
     }
@@ -104,10 +117,29 @@
     p.build(state);
     const start = engine._vox_words() >> 2;
     view.height = p.height;
-    view.setTree(engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), p.palette);
+    view.setTree(engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), p.palette, state.clear ? p.jelly : Array(12).fill(1));
+    useSettings();
     if (rise) grow(); else stop();
     save();
     labels();
+  }
+
+  // --- settings
+  function useSettings() { view.shape = state.shape; view.rays = [1, 3, 0][state.rays]; }
+  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF3で変えます。', 'F1 to F3 change these.']); labels(); }
+  function change(i) {
+    if (i > 2) { if (i === 4) { setting = false; tell(['設定しました。', 'Settings kept.']); } return; }
+    const k = Object.keys(settings)[i];
+    remember();
+    state[k] = (state[k] + 1) % settings[k].length;
+    show();
+    timed();
+  }
+  // Says what is on, and how long the still picture took. Only while the settings are open.
+  function timed() {
+    const time = took ? ` ${took < 10 ? took.toFixed(1) : Math.round(took)} ms` : '';
+    const now = Object.keys(settings).map(k => settings[k][state[k]]);
+    tell([now.map(w => w[0].replace(' ', '')).join('・') + time, now.map(w => w[2]).join(', ') + time]);
   }
 
   // --- movement
@@ -132,7 +164,7 @@
   // --- the keys
   const menuOpen = () => !$('menu').hidden;
   function openMenu(open) { $('menu').hidden = !open; }
-  function run(name) { remember(); state.program = name; typed = ''; openMenu(false); view.home(poses[state.program]); show(true); tell(drawn()); if (name === 'cake') tell(['カオスケーキ', 'Chaos Cake']); }
+  function run(name) { if (name === 'settings') return openSettings(); setting = false; remember(); state.program = name; typed = ''; openMenu(false); view.home(poses[state.program]); show(true); tell(drawn()); if (name === 'cake') tell(['カオスケーキ', 'Chaos Cake']); }
 
   function step(by) {
     const p = program();
@@ -161,6 +193,7 @@
     menu: () => openMenu(!menuOpen()),
     undo() {
       if (menuOpen()) return openMenu(false);
+      if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
       if (!past.length) return tell(['これ以上戻れません。', 'Nothing further back.']);
       const program = state.program, english = state.english;
       state = { ...JSON.parse(past.pop()), english };
@@ -187,8 +220,8 @@
 
   function press(key) {
     if (!view) return;
-    if (/^f\d$/.test(key)) { openMenu(false); typed = ''; program().press(+key[1], state); return labels(); }
-    if (menuOpen() && /^[1-3]$/.test(key)) return run(Object.keys(programs)[key - 1]);
+    if (/^f\d$/.test(key)) { openMenu(false); typed = ''; if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
+    if (menuOpen() && /^[1-4]$/.test(key)) return run([...Object.keys(programs), 'settings'][key - 1]);
     if (/^[\d+−×÷]$/.test(key)) { if (typed.length < 12) typed += key; return labels(); }
     actions[key]?.();
   }
@@ -210,7 +243,8 @@
       return out;
     })()
   };
-  $('apps').innerHTML = Object.keys(programs).map(p => `<button data-p="${p}"><svg viewBox="0 0 40 40" aria-hidden="true">${icon[p]}</svg><span></span><small></small></button>`).join('');
+  icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
+  $('apps').innerHTML = [...Object.keys(programs), 'settings'].map(p => `<button data-p="${p}"><svg viewBox="0 0 40 40" aria-hidden="true">${icon[p]}</svg><span></span><small></small></button>`).join('');
 
   $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
   $('apps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && view) run(b.dataset.p); });
@@ -258,7 +292,7 @@
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
     labels();
     try {
-      const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']));
+      const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; if (setting) timed(); });
       if (!v) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
       engine = await Voxigen();
       view = v;
