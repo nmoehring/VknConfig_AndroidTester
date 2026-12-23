@@ -45,3 +45,40 @@ jobs:
           name: voxigen-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  # Opens the app on an emulated phone and fails if it crashes or can't draw.
+  # The emulator has no real GPU, so its frame rate says nothing about a phone.
+  try-it:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voxigen-apk
+          path: apk
+
+      - run: sudo apt-get install -y -qq imagemagick > /dev/null
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash .github/try-app.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
