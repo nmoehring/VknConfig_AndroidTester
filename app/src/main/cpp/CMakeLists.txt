@@ -19,19 +19,12 @@ project("VknConfig" LANGUAGES CXX)
 # for GameActivity/NativeActivity derived applications, the same library name must be
 # used in the AndroidManifest.xml file.
 
+# The engine is a static library that ends up inside a shared one.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(ENABLE_TESTING OFF CACHE BOOL "The unit tests run on desktop" FORCE)
 
-#add_library(${CMAKE_PROJECT_NAME} SHARED
-#        # List C/C++ source files with relative paths to this CMakeLists.txt.
-#        native-lib.cpp)
+add_subdirectory(VknConfig_SubModule)
 
-
-
-# --- VknConfig Library ---
-# Add your VknConfig library as a subdirectory.
-# This assumes VknConfig/CMakeLists.txt defines a library target (e.g., VknConfigLib).
-add_subdirectory(VknConfig_SubModule) # Path relative to this CMakeLists.txt
-
-# --- Android System Libraries ---
-# For __android_log_print (logging)
-find_library(log-lib log android-lib android android-ndk-platform-lib)
-target_link_libraries(VknConfig PRIVATE ${log-lib} ${android-lib} ${android-ndk-platform-lib} ${android} ${log})
+# This name must match System.loadLibrary() in NativeBridge.kt.
+add_library(voxigen SHARED VknConfig_SubModule/VknConfig/native-lib.cpp)
+target_link_libraries(voxigen PRIVATE VknConfig VknConfig_args Vulkan::Vulkan android log)

@@ -84,13 +84,18 @@ android {
         viewBinding = true // Or false, depending on your preference for UI interaction
         compose = true
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.13" // Use a version compatible with your Kotlin and AGP version
-    }
     ndkVersion = "27.0.12077973"
     // If your NDK path is not automatically found, or you want to specify a particular version:
     // ndkVersion = "26.1.10909125" // Example NDK version from SDK Manager
 }
+
+// Package the engine's compiled shaders as assets, without its 3D models and textures.
+val copyShaders by tasks.registering(Copy::class) {
+    from("src/main/cpp/VknConfig_SubModule/minTest/resources/shaders") { include("*.spv") }
+    into(layout.buildDirectory.dir("generated/engineAssets/shaders"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/engineAssets"))
+tasks.named("preBuild") { dependsOn(copyShaders) }
 
 dependencies {
 
@@ -104,6 +109,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     // Jetpack Compose dependencies
+    implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
