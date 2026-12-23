@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Graphilator</title>
-<meta name="claude:search" content="Graphilator, also called 無値イズム: a pink graphing calculator with Japanese keys that draws cellular automata as voxels and declines to calculate. It opens on the Chaos Cake, a voxel cake whose three layers are elementary rules. People type rule numbers, eat slices, grow crystals, and turn the drawing by touch, or walk through an endless land of cake with hopping creatures.">
+<meta name="claude:search" content="Graphilator, also called 無値イズム: a pink graphing calculator with Japanese keys that draws cellular automata as voxels and declines to calculate. It opens on the Chaos Cake, a voxel cake whose three layers are elementary rules. People type rule numbers, eat slices, grow crystals, and turn the drawing by touch, build with voxels and keep them on a shelf, or play in an endless land of cake where the saved things stand.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
@@ -32,17 +32,36 @@ canvas[hidden]{display:none}
 #line{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;display:flex;justify-content:space-between;gap:10px;background:#e9f0dce0}
 #say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #soft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;background:var(--lcd)}
-#soft span{letter-spacing:-.02em;background:var(--lcdink);color:var(--lcd);text-align:center;font-size:14px;line-height:21px;height:21px;overflow:hidden;white-space:nowrap}
-#soft span.on{background:#c9527f;color:#fff}
-#soft span:empty{background:none}
+#soft button{padding:0;border-radius:0;font:inherit;letter-spacing:-.02em;background:var(--lcdink);color:var(--lcd);text-align:center;font-size:14px;line-height:21px;height:21px;overflow:hidden;white-space:nowrap}
+#soft button.on{background:#c9527f;color:#fff}
+#soft button:empty{background:none}
 #menu{position:absolute;inset:0;z-index:2;background:var(--lcd);display:grid;grid-template-rows:auto 1fr;padding:0}
 #menu[hidden]{display:none}
 #menu h2{margin:0;font:inherit;background:var(--lcdink);color:var(--lcd);padding:3px 8px}
-#apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;align-content:center}
+#apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:7px;align-content:center}
 #apps button{background:none;border:2px solid var(--lcdink);padding:8px 2px 6px;display:grid;justify-items:center;gap:5px;line-height:1.15}
 #apps button:active{background:var(--lcdink);color:var(--lcd)}
 #apps svg{width:100%;max-width:46px;height:auto;display:block}
-#apps small{font-size:13px}
+#apps small{font-size:13px;max-width:100%;overflow:hidden;white-space:nowrap}
+#apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#apps img{width:100%;max-width:56px;aspect-ratio:1;display:block}
+#menu{overflow:auto}
+#rules{display:flex;align-items:center;gap:6px}
+#rules i{width:22px;height:16px;border:1px solid var(--lcd)}
+#stick,#tools{position:absolute;z-index:1}
+#stick{width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid #fff9;border-radius:50%;pointer-events:none;display:grid;place-items:center}
+#stick[hidden]{display:none}
+#knob{width:52px;height:52px;border-radius:50%;background:#fffc}
+#tools{display:none;right:10px;top:10px;gap:8px}
+#tools button{width:46px;height:46px;border-radius:12px;background:#26331fcc;color:var(--lcd);font:20px/1 DotGothic16,monospace}
+#glass.zooming{position:relative;z-index:5;transform-origin:0 0}
+.playing #keys{margin-top:auto}
+.playing #glass{position:fixed;z-index:5;transform-origin:0 0;inset:0;padding:0;border-radius:0}
+.playing #lcd{border-radius:0}
+.playing #tools{display:flex}
+.playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
+.playing #soft button{height:46px;line-height:46px;font-size:16px;border-radius:9px}
+.playing #soft button:active{background:#c9527f}
 </style>
 <main>
   <header><h1>Graphilator</h1><p lang="ja">無値イズム</p></header>
@@ -51,10 +70,12 @@ canvas[hidden]{display:none}
       <div id="bar"><span id="mode">カオスケーキ</span><span id="rules">30 90 170</span></div>
       <div id="view">
         <canvas id="gl" tabindex="0" role="img" aria-label="The drawing. Drag to turn it, pinch to zoom."></canvas>
-        <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. Drag to look around, hold the arrows to walk."></canvas>
+        <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. The left thumb walks and the right one looks around."></canvas>
+        <div id="stick" hidden><div id="knob"></div></div>
+        <div id="tools"><button data-g="draw" aria-label="計測, measure">計</button><button data-g="−" aria-label="Telescope out">−</button><button data-g="+" aria-label="Telescope in">+</button></div>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
-      <div id="soft" aria-hidden="true"></div>
+      <div id="soft"></div>
       <div id="menu" hidden><h2 id="menuname">メニュー</h2><div id="apps"></div></div>
     </div>
   </div>
@@ -102,6 +123,7 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 <script src="voxigen.js"></script>
 <script src="view.js"></script>
 <script src="world.js"></script>
+<script src="shelf.js"></script>
 <script src="calculator.js"></script>
 </body>
 </html>

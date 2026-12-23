@@ -174,10 +174,8 @@ void main() { outColor = vec4(sqrt(sky(normalize(way))), 1.0); }`;
 precision mediump float;
 void main() {}`;
 
-  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
   const PALETTE = new Float32Array(32 * 3);
-  ['', '#f2a93b', '#ffd66b', '#b8365a', '#f0647a', '#176b7c', '#3fb6b0', '#fff1ea', '#ffa9c0', '#e8394f', '#cfdcf0', '#3a1530', '', '', '', '',
-    '#ffe08a', '#ffc05a', '#f58a5b', '#e85d75', '#b8478f', '#6f4aa8', '#2f7fa3'].forEach((c, i) => { if (c) PALETTE.set(hex(c), i * 3); });
+  for (let i = 1, c; (c = engine._vox_color(i)) >= 0; ++i) PALETTE.set([c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), i * 3);
 
   const LIGHTS = {
     day: { sun: [0.5, 0.72, 0.36], sunColor: [0.86, 0.79, 0.67], dim: [0.36, 0.39, 0.47], high: [0.16, 0.42, 0.75], low: [0.72, 0.80, 0.86], lamp: [0, 0, 0, 1] },
@@ -316,7 +314,30 @@ void main() {}`;
     }
     Object.assign(c, { x: walker.x + 9999, z: walker.z, y: 0, toX: walker.x + 9999, toZ: walker.z, toY: 0, kind: 0, way: 0, from: 0, start: -1 });
   }
+  // What people have made stands in a ring round the first cake, each a tree like any other.
+  let own = [];
+  function setOwn(list) {
+    for (const [name, mesh] of shapes) if (name.startsWith('own')) { drop(mesh); shapes.delete(name); }
+    own = [];
+    const reach = [0.5, 0.5]; // How far round the ring is taken, on either side of the way in
+    for (const made of list) {
+      const half = (1 << made.levels) / 2, r = half > 32 ? 82 + half : 112, wide = Math.asin(Math.min(0.9, (half + 7) / r));
+      const side = reach[0] <= reach[1] ? 0 : 1;
+      if (reach[side] + wide * 2 > 3.1) continue;
+      const a = Math.PI / 4 + (side ? 1 : -1) * (reach[side] + wide);
+      reach[side] += wide * 2;
+      const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+      own.push({ ...made, x, z, y: engine._vox_land_height(x, z), half, way: a - Math.PI / 2 });
+    }
+    changed = true;
+  }
+  function meshOwn(made, step) {
+    const at = engine._vox_incoming(made.words.length) >> 2;
+    engine.HEAPU32.set(made.words, at);
+    engine._vox_incoming_mesh(made.levels, step);
+  }
   function blocked(x, z, wide) {
+    if (own.some(t => Math.hypot(t.x - x, t.z - z) < wide + t.half * 0.7)) return true;
     const px = Math.floor(x / PIECE), pz = Math.floor(z / PIECE);
     for (let j = -1; j <= 1; ++j) for (let i = -1; i <= 1; ++i)
       for (const t of pieces.get((px + i) + ',' + (pz + j))?.things ?? [])
@@ -385,10 +406,10 @@ void main() {}`;
       const way = c.from + (c.way - c.from) * turning;
       const step = detailFor(far, 8), dot = world.detail === 'blocky' && far > see * 0.72;
       const pose = smooth ? (drawing === FLOAT || drawing === LEAP || drawing === FALL ? FLOAT : REST) : drawing;
-      const tall = smooth ? tallAt(c, t) : 1;
+      const high = smooth ? tallAt(c, t) : 1;
       const size = dot ? 4 : step, half = dot ? 1 : 16 / step;
       const thing = { mesh: dot ? shape('dot', () => engine._vox_hop_mesh(0, 0, 32)) : shape(`hop${c.kind},${pose},${step}`, () => engine._vox_hop_mesh(c.kind, pose, step)),
-        x, y, z, size, pivot: [half, 0, half], way, tall, dot: +dot, r: 22 };
+        x, y, z, size, pivot: [half, 0, half], way, tall: high, dot: +dot, r: 22 };
       out.push(thing);
       if (far < REACH * 1.5 && (c.seen !== drawing || (!held && c.air && t > c.wait))) stirred = true;
       c.seen = drawing;
@@ -415,22 +436,23 @@ void main() {}`;
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
-    const across = canvas.clientHeight / 1.2 / Math.max(far, 1); // One voxel, in screen units
+    const across = canvas.clientHeight / 2 / tall / Math.max(far, 1); // One voxel, in screen units
     let step = 1;
-    while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.2) * (now > step ? 1.1 : 1)) step *= 2;
+    while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.4 * coarse) * (now > step ? 1.1 : 1)) step *= 2;
     return step;
   }
 
   // --- the walker
   const walker = { x: 106, z: 106, y: 50, turn: Math.PI * 1.25, tilt: -0.06 };
   let eye = [0, 0, 0];
-  const held = new Set();
+  const held = new Set(), push = { x: 0, y: 0 }; // Arrow keys, and a thumb
   function walk(dt) {
     const speed = 62 * dt;
     if (held.has('left')) walker.turn -= 1.7 * dt;
     if (held.has('right')) walker.turn += 1.7 * dt;
     const on = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
-    const dx = Math.cos(walker.turn) * speed * on, dz = Math.sin(walker.turn) * speed * on;
+    const ahead = Math.min(1, Math.max(-1, on - push.y)) * speed, aside = push.x * speed;
+    const dx = Math.cos(walker.turn) * ahead - Math.sin(walker.turn) * aside, dz = Math.sin(walker.turn) * ahead + Math.cos(walker.turn) * aside;
     const stuck = blocked(walker.x, walker.z, 4);
     if (dx && (stuck || !blocked(walker.x + dx, walker.z, 4))) walker.x += dx;
     if (dz && (stuck || !blocked(walker.x, walker.z + dz, 4))) walker.z += dz;
@@ -468,6 +490,12 @@ void main() {}`;
         const half = t.kind ? 16 : 64;
         list.push({ mesh, x: t.x, y: t.y, z: t.z, size: 1, pivot: [half, 0, half], way: 0, cx: t.x, cy: t.y + half * 0.7, cz: t.z, r: half * 1.5 });
       }
+    }
+    for (const t of own) {
+      const far = Math.hypot(t.x - eye[0], t.z - eye[2]);
+      if (far > FOGS[world.fog][0] + t.half) continue;
+      const step = Math.min(detailFor(Math.max(1, far - t.half), 2), t.half); // Any coarser and small colours are lost
+      list.push({ mesh: shape(`own${t.id},${step}`, () => meshOwn(t, step)), x: t.x, y: t.y, z: t.z, size: 1, pivot: [t.half, 0, t.half], way: t.way, cx: t.x, cy: t.y + t.half, cz: t.z, r: t.half * 1.75 });
     }
     return list;
   }
@@ -518,7 +546,7 @@ void main() {}`;
     gl.uniform1f(at.water, WATER);
   }
 
-  let sharp = 1;
+  let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
   function paint(now, list, castNow, blurs) {
     const light = LIGHTS[world.light], fog = FOGS[world.fog];
     const scale = Math.min(devicePixelRatio || 1, 2) * sharp;
@@ -531,6 +559,7 @@ void main() {}`;
     const on = [a * c, s, b * c], right = [-b, 0, a], up = cross(right, on);
     const camera = times(new Float32Array([1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0]), looking(eye, right, up, on.map(v => -v)));
 
+    tall = ty * world.zoom; // The telescope is for looking closer at what is there
     gl.viewport(0, 0, w, h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     triangles = 0;
@@ -598,13 +627,13 @@ void main() {}`;
     if (cast) { changed = stirred = false; shade.light = world.light; }
     paint(now, list, cast, blurs);
 
-    // If the phone can't keep up, draw fewer pixels.
+    // If the phone can't keep up, draw simpler distant things first, and then fewer pixels.
     ++frames;
     if (stamp - since > 1000) {
       const fps = frames * 1000 / (stamp - since);
       if (since && frames > 1) {
         slow = fps < 40 ? slow + 1 : fps > 56 ? slow - 1 : 0;
-        if (slow > 1) { sharp = Math.max(0.4, sharp * 0.85); slow = 0; }
+        if (slow > 1) { if (coarse < 2.2) coarse *= 1.5; else sharp = Math.max(0.4, sharp * 0.85); slow = 0; }
         if (slow < -6) { sharp = Math.min(1, sharp * 1.1); slow = 0; }
         tell({ fps, triangles, sharp, kilobytes: engine._vox_land_bytes() / 1024, pieces: engine._vox_land_pieces() });
       }
@@ -626,9 +655,9 @@ void main() {}`;
   }
 
   const world = {
-    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, creatures, measure,
+    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure,
     info: () => ({ pieces: engine._vox_land_pieces(), kilobytes: Math.round(engine._vox_land_bytes() / 1024), heap: engine.HEAPU8.length >> 20 }),
-    start(rules) {
+    start(rules, made) {
       if (rules.join() !== recipe.join() || !pieces.size) {
         recipe = rules;
         engine._vox_land(...recipe);
@@ -637,15 +666,17 @@ void main() {}`;
         for (const [name, mesh] of shapes) if (name.startsWith('cake')) { drop(mesh); shapes.delete(name); }
         world.home();
         tend(150);
+        setOwn(made);
         creatures.length = 0;
         for (let i = 0; i < 44; ++i) { const c = {}; settle(c, true); creatures.push(c); }
       }
+      else setOwn(made);
       held.clear();
       last = since = frames = 0;
       changed = true;
       if (!running) running = requestAnimationFrame(frame);
     },
-    stop() { cancelAnimationFrame(running); running = 0; held.clear(); },
+    stop() { cancelAnimationFrame(running); running = 0; held.clear(); push.x = push.y = 0; },
     home() { world.zoom = 1; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
   };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); world.lost = true; });
