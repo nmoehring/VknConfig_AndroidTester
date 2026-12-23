@@ -41,5 +41,4 @@ check Voxels 4-after-leaving
 
 echo "== log"
 adb logcat -d | grep -E 'VknConfigTestJNI|AndroidRuntime|DEBUG  *:|Fatal signal' | tail -40
-for f in shots/1-voxels.png shots/2-triangle.png shots/4-after-leaving.png; do echo "B64 $f $(convert "$f" -resize 270x -quality 70 jpg:- | base64 -w0)"; done
 exit $failed
