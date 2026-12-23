@@ -9,8 +9,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // IMPORTANT: Change this to your unique application ID
-        applicationId = "com.nathanielmoehring.vknconfigtester"
+        // Permanent once uploaded to Google Play.
+        applicationId = "com.chaoscake.voxigen"
         minSdk = 29 // Vulkan 1.1 core features are available from API 29.
         // Android Baseline Profile 2022 guarantees Vulkan 1.1.
         targetSdk = 35

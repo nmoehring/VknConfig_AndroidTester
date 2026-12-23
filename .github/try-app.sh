@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the app on the connected device, switches scenes, leaves and returns.
 set -u
-APP=com.nathanielmoehring.vknconfigtester.debug
+APP=com.chaoscake.voxigen.debug
 mkdir -p shots
 adb install -r apk/*.apk || exit 1
 adb logcat -c
