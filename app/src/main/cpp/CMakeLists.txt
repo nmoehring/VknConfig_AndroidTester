@@ -27,4 +27,7 @@ add_subdirectory(VknConfig_SubModule)
 
 # This name must match System.loadLibrary() in NativeBridge.kt.
 add_library(voxigen SHARED VknConfig_SubModule/VknConfig/native-lib.cpp)
+# Newer phones use 16 KB memory pages, and Google Play requires support for them.
+# NDK 28 and later do this by default.
+target_link_options(voxigen PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 target_link_libraries(voxigen PRIVATE VknConfig VknConfig_args Vulkan::Vulkan android log)

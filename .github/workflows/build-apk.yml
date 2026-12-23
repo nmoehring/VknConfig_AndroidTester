@@ -1,6 +1,8 @@
-# Builds an installable debug APK. No Android Studio needed.
-# To get it: open the run in the Actions tab and download "voxigen-apk" at the bottom.
-name: Build APK
+# Builds the app without Android Studio. Open a run in the Actions tab to download:
+#   graphilator-apk   a test build to install directly
+#   graphilator-play  a signed bundle to upload to Google Play (needs the signing secrets,
+#                     which .github/make-upload-key.sh sets up once)
+name: Build app
 
 on:
   push:
@@ -35,15 +37,51 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "ndk;27.0.12077973" "cmake;3.22.1"
+          "$SDKMANAGER" "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Build
-        run: ./gradlew assembleDebug --stacktrace
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          UPLOAD_KEY_BASE64: ${{ secrets.UPLOAD_KEY_BASE64 }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_KEY_BASE64" ]; then
+            export UPLOAD_KEY_FILE="$RUNNER_TEMP/upload.p12"
+            printf %s "$UPLOAD_KEY_BASE64" | base64 -d > "$UPLOAD_KEY_FILE"
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No signing key yet, so there is no bundle for Google Play."
+          fi
+          ./gradlew assembleDebug bundleRelease --stacktrace
+          rm -f "$RUNNER_TEMP/upload.p12"
+
+      - name: Check that native code supports 16 KB pages
+        run: |
+          OBJDUMP="$ANDROID_HOME/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
+          unzip -q app/build/outputs/bundle/release/app-release.aab 'base/lib/*' -d "$RUNNER_TEMP/aab"
+          bad=0
+          for lib in $(find "$RUNNER_TEMP/aab" -name '*.so'); do
+            align=$("$OBJDUMP" -p "$lib" | awk '/LOAD/ { sub(/2\*\*/, "", $NF); print $NF }' | sort -n | head -1)
+            echo "2^$align ${lib#"$RUNNER_TEMP/aab/"}"
+            [ "$align" -ge 14 ] || bad=1
+          done
+          exit $bad
 
       - uses: actions/upload-artifact@v4
         with:
-          name: voxigen-apk
+          name: graphilator-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Check the signature
+        if: env.SIGNED == 'yes'
+        run: jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q 'jar verified'
+
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'yes'
+        with:
+          name: graphilator-play
+          path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
   # Opens the app on an emulated phone and fails if it crashes or can't draw.
@@ -57,7 +95,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: voxigen-apk
+          name: graphilator-apk
           path: apk
 
       - name: Allow hardware acceleration

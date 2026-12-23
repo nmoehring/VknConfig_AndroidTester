@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -64,9 +65,15 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
+            Text(
+                "Powered by Voxigen",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
+            )
             Text(status, modifier = Modifier.padding(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 48.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Button(onClick = { show(voxels) }, modifier = Modifier.weight(1f)) { Text("Voxels") }

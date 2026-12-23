@@ -6,16 +6,17 @@ plugins {
 
 android {
     namespace = "com.nathanielmoehring.vknconfig"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Permanent once uploaded to Google Play.
-        applicationId = "com.chaoscake.voxigen"
+        applicationId = "com.chaoscake.graphilator"
         minSdk = 29 // Vulkan 1.1 core features are available from API 29.
         // Android Baseline Profile 2022 guarantees Vulkan 1.1.
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36 // Google Play requires at least this for new apps
+        // Play needs a higher number on every upload, so GitHub passes its build number.
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = "0.1.$versionCode"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -41,8 +42,21 @@ android {
         }
     }
 
+    // The key is never in the repository. GitHub supplies it from the repository's secrets;
+    // without it the release bundle is still built, but unsigned.
+    val uploadKey = System.getenv("UPLOAD_KEY_FILE")
+    if (uploadKey != null) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKey)
+            storePassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            keyAlias = "upload"
+            keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = false // Set to true for production releases if desired
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             externalNativeBuild {
