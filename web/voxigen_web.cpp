@@ -11,6 +11,8 @@
 #include "Voxigen/include/VoxGrowth.hpp"
 #include "Voxigen/include/VoxLand.hpp"
 #include "Voxigen/include/VoxSculpt.hpp"
+#include "Voxigen/include/VoxPerson.hpp"
+#include "Voxigen/include/VoxShop.hpp"
 #include "Voxigen/include/VoxWalker.hpp"
 
 // The tree on show. Every program leaves its picture here, and the creator edits it in place.
@@ -217,8 +219,12 @@ extern "C"
             k = {x, z, g_land->height(x, z)};
         return k.high;
     }
+    static double g_floor = -1; // Indoors everything stands at this height
+    EMSCRIPTEN_KEEPALIVE void vox_indoors(float floor) { g_floor = floor; }
     static double ground(double x, double z)
     {
+        if (g_floor >= 0)
+            return g_floor;
         x -= 0.5, z -= 0.5;
         const int ix = static_cast<int>(std::floor(x)), iz = static_cast<int>(std::floor(z));
         const double u = x - ix, v = z - iz;
@@ -257,6 +263,53 @@ extern "C"
             *o++ = static_cast<float>(v);
         return out.data();
     }
+    // --- People on two legs (see VoxPerson.hpp), and the shop they are in
+    static std::vector<std::unique_ptr<voxigen::Person>> g_people;
+    EMSCRIPTEN_KEEPALIVE void vox_people(int count)
+    {
+        g_people.clear();
+        for (int i = 0; i < count; ++i)
+            g_people.push_back(std::make_unique<voxigen::Person>(ground, static_cast<voxigen::Person::Look>(i % voxigen::Person::Looks)));
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_person_place(int i, float x, float z, float way) { g_people[i]->place(x, z, way); }
+    EMSCRIPTEN_KEEPALIVE void vox_person_order(int i, float forward, float turn, float look) { g_people[i]->order(forward, turn), g_people[i]->look(look); }
+    EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above) { g_people[i]->push({x, y, z}, above); }
+    /// As vox_walker_step, for ten parts, and then: whether they have fallen, their way, the share
+    /// of their weight on the left foot and on the right, and whether they are stepping.
+    EMSCRIPTEN_KEEPALIVE const float *vox_person_step(int i, int frames)
+    {
+        static std::array<float, voxigen::Person::PARTS * 10 + 5> out;
+        voxigen::Person &p = *g_people[i];
+        for (; frames > 0; --frames)
+            p.step();
+        float *o = out.data();
+        for (int part = 0; part < voxigen::Person::PARTS; ++part)
+        {
+            const auto pose = p.pose(part);
+            const auto c = p.center(part);
+            for (double v : {pose.at.x, pose.at.y, pose.at.z, pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w, c.x, c.y, c.z})
+                *o++ = static_cast<float>(v);
+        }
+        for (double v : {p.fallen() ? 1.0 : 0.0, p.way(), p.weightOn(0), p.weightOn(1), p.stepping() ? 1.0 : 0.0})
+            *o++ = static_cast<float>(v);
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_person_mesh(int part, int look) { g_mesh = voxigen::meshTree(voxigen::Person::growPart(part, static_cast<voxigen::Person::Look>(look)), 1); }
+    EMSCRIPTEN_KEEPALIVE void vox_shop_mesh(int seed) { g_mesh = voxigen::meshTree(voxigen::Shop::grow(static_cast<uint32_t>(seed)), 1); }
+    /// A patty, done: 0 raw to 3 burnt on its lower and upper half
+    EMSCRIPTEN_KEEPALIVE void vox_patty_mesh(int lower, int upper)
+    {
+        using namespace voxigen;
+        static constexpr std::array<Material, 4> DONE{MiddleLight, TopDark, Chocolate, Ink};
+        VoxDag tree{3};
+        tree.build([&](uint32_t x, uint32_t y, uint32_t z) -> Material
+        {
+            const int u = 2 * static_cast<int>(x) - 6, v = 2 * static_cast<int>(z) - 6;
+            return y < 2 && u * u + v * v < 46 ? DONE[static_cast<size_t>(y ? upper : lower)] : 0u;
+        });
+        g_mesh = meshTree(tree, 1);
+    }
+
     EMSCRIPTEN_KEEPALIVE void vox_walker_mesh(int part, int load, int step)
     {
         g_mesh = voxigen::meshTree(voxigen::Walker::growPart(part, static_cast<voxigen::Walker::Load>(load)), static_cast<uint32_t>(step));

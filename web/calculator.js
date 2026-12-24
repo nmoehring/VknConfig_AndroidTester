@@ -360,7 +360,7 @@
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
+    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && game === 'shop' && world.people.length ? shopKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
@@ -681,6 +681,15 @@
     if (i === 2) { const a = world.walker.turn + (Math.random() < 0.5 ? 1.57 : -1.57); world.shove(l, Math.cos(a), Math.sin(a)); }
     if (i === 3) world.load(l, (l.load + 1) % 3);
   }
+  // In the shop you only have your grill. The manager is the one who can be told and shoved.
+  const shopKeys = () => [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push'], ['肉', 'にく', 'patty'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  function shopKey(i) {
+    const p = world.people[0];
+    if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
+    if (i === 1) { const a = Math.random() < 0.5 ? 1.57 : -1.57; world.shove(p, Math.cos(a), Math.sin(a)); }
+    if (i === 2) world.patty();
+    if (i === 3) { state.light = (state.light + 1) % outside.light.length; useOutside(); keep(); }
+  }
   async function enter(which = 'world') {
     if (inFlight) return;
     game = which;
@@ -692,9 +701,9 @@
     useOutside();
     tell(['生地を焼いています。', 'Baking the ground.']);
     // Whatever is on the shelf stands in the world. Until there is something, the Graphilator does.
-    const made = [];
-    for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
-    if (!made.length) {
+    const made = [], shop = which === 'shop';
+    if (!shop) for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
+    if (!shop && !made.length) {
       const kept = readOut(), levels = engine._vox_levels();
       engine._vox_graphilator();
       made.push({ id: 'graphilator', levels: 7, words: readOut() });
@@ -705,7 +714,7 @@
     walking = true;
     $('land').hidden = false;
     document.body.classList.add('playing');
-    world.start([state.top, state.middle, state.bottom, state.seed], made);
+    world.start([state.top, state.middle, state.bottom, state.seed], made, shop);
     labels();
     await fly(true);
   }
@@ -728,12 +737,14 @@
   function report(r) {
     if (!walking || performance.now() < quiet) return;
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
+    if (game === 'shop') { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
     const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
     tell([`${Math.round(r.fps)} fps${sharp}・三角 ${r.triangles.toLocaleString('en')}`, `${Math.round(r.fps)} fps${sharp}, ${r.triangles.toLocaleString('en')} triangles`]);
   }
   function outsideKey(i) {
     if (i === 4) return leave();
     if (game === 'legs' && i < 4) return legKey(i);
+    if (game === 'shop' && i < 4) return shopKey(i);
     if (i === 5) {
       const m = world.measure(), ms = n => n < 10 ? n.toFixed(1) : Math.round(n);
       quiet = performance.now() + 8000;
@@ -768,14 +779,14 @@
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
     main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'graph', 'make', 'shelf', 'games', 'settings'] },
-    games: { name: ['遊ぶ', 'Games'], items: ['world', 'legs'] },
+    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'world', 'legs'] },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
   const places = {
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
-    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
+    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -807,7 +818,7 @@
   function run(name) {
     chosen = lastRewrite = null;
     caret = 0;
-    if (name === 'world' || name === 'legs') return enter(name);
+    if (name === 'world' || name === 'legs' || name === 'shop') return enter(name);
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
@@ -976,6 +987,7 @@
   };
   icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
   icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
+  icon.shop = '<path d="M6 15a13 9 0 0 1 26 0z" fill="#f2a93b"/><path d="M5 16h28v3H5z" fill="#8fbf5a"/><path d="M6 19h26v5H6z" fill="#6b4030"/><path d="M7 25h24v2a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#f2a93b"/><path d="M13 10h2v1h-2zm5-2h2v1h-2zm5 2h2v1h-2z" fill="#fff1ea"/>';
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
   const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;
@@ -1057,7 +1069,7 @@
   const land = $('land'), fingersOnLand = new Map(), STICK = 52;
   land.addEventListener('pointerdown', e => {
     land.setPointerCapture(e.pointerId);
-    const walks = e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
+    const walks = game !== 'shop' && e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
     fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY, fromX: e.offsetX, fromY: e.offsetY, when: e.timeStamp });
     if (walks) { Object.assign($('stick').style, { left: `${e.offsetX}px`, top: `${e.offsetY}px` }); $('stick').hidden = false; $('knob').style.transform = ''; }
   });
