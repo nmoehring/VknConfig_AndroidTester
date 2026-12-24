@@ -625,10 +625,11 @@
       view?.draw();
     }
   }
-  // Android's browser inside apps loses a picture that was drawn before what was hidden is really
-  // shown, and a slow phone can take seconds over that. So it is drawn a few times more.
+  // Android's browser inside apps goes on showing nothing for a canvas that was hidden, however
+  // often it is drawn, until its size changes. drawNow() is less sharp than draw(), so together
+  // they change it.
   function again() {
-    for (const wait of [120, 700, 2500, 6000]) setTimeout(() => { if (!walking && !big && !inFlight) { shell?.draw(); view?.draw(); } }, wait);
+    for (const wait of [120, 900]) setTimeout(() => { if (!walking && !big && !inFlight) { shell?.drawNow(); shell?.draw(); view?.draw(); } }, wait);
   }
   addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
   let tiltAt = null;
