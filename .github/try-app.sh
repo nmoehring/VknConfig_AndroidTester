@@ -7,6 +7,8 @@ mkdir -p shots
 adb install -r apk/*.apk || exit 1
 # Android explains full screen once, over the app, and that takes the first press of back
 adb shell settings put secure immersive_mode_confirmations confirmed
+# This emulated phone is slow enough that its own home screen can be reported as stuck, over the app
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 # Prints the text the app shows on screen
