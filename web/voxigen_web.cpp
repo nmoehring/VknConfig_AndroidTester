@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <string>
 
+#include "Voxigen/include/VoxAlgebra.hpp"
 #include "Voxigen/include/VoxGrowth.hpp"
 #include "Voxigen/include/VoxLand.hpp"
 #include "Voxigen/include/VoxSculpt.hpp"
@@ -93,6 +95,57 @@ extern "C"
                     if (grid[i])
                         most = std::max(most, tall ? y + 1 : std::max(std::abs(2 * x + 1 - n), std::abs(2 * z + 1 - n)) + 1);
         return most * 1000 / n;
+    }
+
+    // --- Expressions. Text goes in and comes out as plain characters, in the language of VoxAlgebra.hpp.
+    static std::string g_text;
+    EMSCRIPTEN_KEEPALIVE char *vox_text(int length)
+    {
+        if (length >= 0)
+            g_text.assign(static_cast<size_t>(length), ' ');
+        return g_text.data();
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_text_length() { return static_cast<int>(g_text.size()); }
+
+    /// Rewrites the text. how: 0 only tidies it, 1 is the derivative and 2 the integral, by 'x' or 'z'.
+    /// Returns 0 if it isn't an expression, 1 if it worked, 2 if part of an integral is left undone,
+    /// and 3 if the numbers got too big. With 0 and 3 the text stays as it was.
+    EMSCRIPTEN_KEEPALIVE int vox_algebra(int how, int by)
+    {
+        const auto f = voxigen::Algebra::read(g_text);
+        if (!f)
+            return 0;
+        try
+        {
+            const voxigen::Algebra out = how == 1 ? f->derivative(static_cast<char>(by)) : how == 2 ? f->integral(static_cast<char>(by)) : *f;
+            const std::string text = out.write();
+            if (!voxigen::Algebra::read(text)) // Too long to read again
+                return 3;
+            g_text = text;
+            return out.unfinished() ? 2 : 1;
+        }
+        catch (const std::exception &)
+        {
+            return 3;
+        }
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_uses(int variable)
+    {
+        const auto f = voxigen::Algebra::read(g_text);
+        return f && f->has(static_cast<char>(variable));
+    }
+    EMSCRIPTEN_KEEPALIVE double vox_at(double x, double z)
+    {
+        const auto f = voxigen::Algebra::read(g_text);
+        return f ? f->at(x, z) : 0;
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_graph(int reach, int filled)
+    {
+        const auto f = voxigen::Algebra::read(g_text);
+        if (!f)
+            return 0;
+        keep(voxigen::growGraph(7, *f, reach, filled != 0));
+        return 1;
     }
 
     // --- The land. Meshes are left in one place, to be copied out before asking for the next.

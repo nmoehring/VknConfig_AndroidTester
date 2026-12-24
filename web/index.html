@@ -40,6 +40,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 canvas[hidden]{display:none}
 #line{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;display:flex;justify-content:space-between;gap:10px;background:#e9f0dce0}
 #say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#formula{cursor:text;position:absolute;left:0;right:0;top:0;max-height:62%;overflow:auto;padding:5px 9px 7px;font-size:21px;line-height:1.4;overflow-wrap:anywhere;background:linear-gradient(#e9f0dcf2,#e9f0dccc)}
+#formula[hidden]{display:none}
+#formula sup{font-size:.72em;line-height:0;vertical-align:.62em}
+#formula.typing{background:#e9f0dc}
+#formula span{cursor:pointer;padding:3px 0}
+#formula .chosen{background:#ffa9c0;box-shadow:0 0 0 1px #ffa9c0}
+#formula .caret{border-left:2px solid #c9527f;margin:0 1px}
 #soft{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;background:var(--lcd)}
 #soft button{padding:0;border-radius:0;font:inherit;letter-spacing:-.02em;background:var(--lcdink);color:var(--lcd);text-align:center;font-size:14px;line-height:21px;height:21px;overflow:hidden;white-space:nowrap}
 #soft button.on{background:#c9527f;color:#fff}
@@ -48,9 +55,9 @@ canvas[hidden]{display:none}
 #menu[hidden]{display:none}
 #menu h2{margin:0;font:inherit;background:var(--lcdink);color:var(--lcd);padding:3px 8px}
 #apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:7px;align-content:center}
-#apps button{background:none;border:2px solid var(--lcdink);padding:8px 2px 6px;display:grid;justify-items:center;gap:5px;line-height:1.15}
+#apps button{background:none;border:2px solid var(--lcdink);padding:6px 2px 4px;display:grid;justify-items:center;gap:3px;line-height:1.12}
 #apps button:active{background:var(--lcdink);color:var(--lcd)}
-#apps svg{width:100%;max-width:46px;height:auto;display:block}
+#apps svg{width:100%;max-width:36px;height:auto;display:block}
 #apps small{font-size:13px;max-width:100%;overflow:hidden;white-space:nowrap}
 #apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #apps img{width:100%;max-width:56px;aspect-ratio:1;display:block}
@@ -137,6 +144,7 @@ body:not(.arriving) #splash{opacity:0}
         <button id="expand" hidden aria-label="拡大, full screen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8V2h6v2H4v4zm10-6h6v6h-2V4h-4zM2 12h2v4h4v2H2zm14 0h2v6h-6v-2h4z"/></svg></button>
         <div id="tools"></div>
         <div id="paints"></div>
+        <div id="formula" hidden></div>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
       <div id="soft"></div>
@@ -144,12 +152,15 @@ body:not(.arriving) #splash{opacity:0}
     </div>
   </div>
 <style>
-#keys{display:grid;gap:8px}
-.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
-.k{height:clamp(38px,5.7cqh,50px);border-radius:11px;background:var(--key);box-shadow:inset 0 -4px 0 #eab7ca,0 2px 0 #b8416d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:16px;line-height:1.05;padding-bottom:3px;white-space:nowrap}
-.k small{font-size:13px;font-weight:500;line-height:1;margin-top:1px}
+#keys{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 7px}
+.k{height:clamp(35px,5.2cqh,48px);border-radius:11px;background:var(--key);box-shadow:inset 0 -4px 0 #eab7ca,0 2px 0 #b8416d;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:16px;line-height:1.05;padding-bottom:3px;white-space:nowrap}
+.k small{font-size:12px;font-weight:500;line-height:1;margin-top:1px}
+.k sup{font-size:.68em;line-height:0;vertical-align:.5em}
 .k:active,.k.hit{transform:translateY(2px);box-shadow:inset 0 -2px 0 #eab7ca}
 .k.num{font-size:22px}
+.k.big{font-size:22px;line-height:1}
+.k.o[data-k=flip]{font-size:16px}
 .k.f{height:30px;background:var(--fn);color:#fff;box-shadow:inset 0 -3px 0 #651338,0 2px 0 #b8416d;font-size:14px;border-radius:8px}
 .k.d{background:var(--fn);color:#fff;box-shadow:inset 0 -4px 0 #651338,0 2px 0 #b8416d}
 .k.o{background:#ffd66b;box-shadow:inset 0 -4px 0 #e0a52f,0 2px 0 #b8416d;font-size:21px}
@@ -165,7 +176,7 @@ body:not(.arriving) #splash{opacity:0}
 #left{left:0;border-radius:14px 0 0 14px}#right{right:0;border-radius:0 14px 14px 0}
 #left svg{margin-right:36%}#right svg{margin-left:36%}#up svg{margin-bottom:20%}#down svg{margin-top:20%}
 footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
-@container(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:36px}#pad{height:79px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
+@container(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:31px}.k small{font-size:11px;margin:0}#pad{height:70px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
 </style>
   <div id="keys">
     <div class="row" id="fkeys"></div>
