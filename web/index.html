@@ -135,6 +135,25 @@ body:not(.arriving) #splash{opacity:0}
 .wide.making #paints button{width:44px;height:36px}
 .wide.making #line{left:112px;right:120px;background:none}
 </style>
+<style>
+/* A recipe being written. It has the whole page, less what the keyboard takes. */
+#recipe{position:fixed;left:0;top:0;width:100%;height:100%;z-index:20;background:var(--key);color:var(--ink);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+#recipe[hidden]{display:none}
+#recipe header{display:flex;align-items:center;background:var(--fn);color:#fff;padding-left:14px}
+#recipe h2{flex:1;margin:0;font:800 17px/1.2 "M PLUS Rounded 1c",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recipeclose{width:52px;height:46px;display:grid;place-items:center;background:none}
+#recipeclose svg{width:17px;height:17px;fill:#fff}
+#words{flex:1;min-height:0;width:100%;resize:none;border:0;border-radius:0;outline:0;margin:0;padding:10px 12px;background:var(--lcd);color:var(--lcdink);font:13px/1.5 ui-monospace,"Roboto Mono",monospace;white-space:pre;overflow:auto;user-select:text;-webkit-user-select:text}
+#verdict{border:0;background:var(--lcdink);color:var(--lcd);text-align:left;padding:7px 12px;font-size:14px;line-height:1.3;min-height:33px}
+#recipe.wrong #verdict{background:#a3203f;color:#fff}
+#recipe footer{display:flex;gap:7px;padding:8px 10px max(8px,env(safe-area-inset-bottom));background:var(--key)}
+#recipe footer button{flex:1;height:44px;border-radius:11px;color:var(--ink);background:#fff;box-shadow:inset 0 -4px 0 #eab7ca;font-weight:800;font-size:15px;white-space:nowrap}
+#recipe footer #growit{flex:1.5;background:var(--draw);color:#fff;box-shadow:inset 0 -4px 0 #0c4652}
+#recipe footer button:disabled{opacity:.45}
+#recipe footer button:active{transform:scale(.95)}
+#recipe footer [hidden]{display:none}
+</style>
+<section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
 <p id="splash" lang="ja" aria-hidden="true">カオスケーキ</p>
 <div id="stage">
 <main>
@@ -205,6 +224,7 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 <script src="voxigen.js"></script>
 <script src="view.js"></script>
 <script src="world.js"></script>
+<script src="recipes.js"></script>
 <script src="shelf.js"></script>
 <script src="shell.js"></script>
 <script src="editor.js"></script>

@@ -227,7 +227,7 @@ void main() {}`;
     blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.06, 0.15, 0.46], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8], dark: 0.80 }
   };
   LIGHTS.plain = { ...LIGHTS.day, dark: null }; // Where shade is only less light
-  // In the shop the sun comes from over your shoulder, or all you see would be in the shade
+  // Indoors the sun comes from over your shoulder, or all you see would be in the shade
   const INSIDE = Object.fromEntries(Object.entries(LIGHTS).map(([k, l]) => [k, { ...l, sun: [-Math.abs(l.sun[0]) - 0.1, Math.max(0.62, l.sun[1]), l.sun[2] * 0.45] }]));
   const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
   const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
@@ -572,7 +572,7 @@ void main() {}`;
     const way = unit([a * c - b * sx - a * s * sy, s + c * sy, b * c + a * sx - b * s * sy]);
     let best = null, most = indoors ? 130 : 90;
     if (indoors) for (const p of patties) { // Or flips a patty
-      const d = [p.x - eye[0], GRILL[1] - eye[1], p.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
+      const d = [p.x - eye[0], p.y - eye[1], p.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
       if (!p.flip && Math.hypot(...d.map((v, i) => v - way[i] * along)) < 4) { p.flip = performance.now() / 1000; return true; }
     }
     for (const l of indoors ? people : legs) {
@@ -583,50 +583,80 @@ void main() {}`;
     return !!best;
   }
 
-  // --- the burger shop. You stand at its grill and never leave it. The floor is at a height that
-  // clears the water, and the people are moved by physics, like the ones with four legs.
-  let indoors = false, seed = 1;
-  const SHOP_Y = 20, FLOOR = SHOP_Y + 4, GRILL = [23, FLOOR + 15, 65];
+  // --- places grown from a recipe: the burger shop, the town, and whatever anyone writes. They
+  // are lifted clear of the water. They build themselves while you watch, and then the people
+  // come, who are moved by physics like the ones with four legs.
+  let indoors = false, place = null;
+  const LIFT = 20, TALL_AS = 26;
   const people = [], patties = [];
   const KINDS = [0, 1, 2, 3, 1, 2, 3, 7, 7, 9]; // Left and right limbs are the same shape
-  const ROOMS = [[36, 43, 18, 110], [68, 97, 27, 99], [68, 97, 27, 99]]; // Where each may walk: x from, to, z from, to
-  function open() {
-    indoors = true;
-    seed = Math.floor(wild() * 1e6); // Grown again every time
-    const old = shapes.get('shop'); if (old) { drop(old); shapes.delete('shop'); }
-    engine._vox_indoors(FLOOR);
-    engine._vox_people(3);
+  function dropPlace() { for (const [name, mesh] of shapes) if (name.startsWith('place')) { drop(mesh); shapes.delete(name); } }
+  function open(text, seed = Math.floor(wild() * 1e6)) { // Grown again every time
+    const read = () => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); return engine._vox_place(seed); };
+    if (read() < 0) throw new Error('This recipe can\'t be read.');
+    dropPlace();
+    // Once all at once, to know the ground, and then again from nothing
+    engine._vox_place_grow(1e6);
+    engine._vox_place_ground(LIFT);
+    const at = engine._vox_place_about() >> 2, all = engine.HEAPU32.slice(at, at + 67), [n, x, y, z, degrees, walks, grill, gx, gy, gz, count] = Int32Array.from(all);
+    engine._vox_people();
     people.length = patties.length = 0;
-    [[40, 64, Math.PI], [72, 50, Math.PI], [84, 86, Math.PI]].forEach(([x, z, way], i) => {
-      const p = { i, person: true, does: 'roam', x, z, way, falls: 0, down: 0, goal: null, think: 2 + i, face: null, left: 0.5, right: 0.5 };
-      engine._vox_person_place(i, x, z, way);
-      people.push(p);
-    });
-    for (let i = 0; i < 4; ++i) patties.push({ x: GRILL[0] + (i & 2 ? 2.7 : -4.3), z: GRILL[2] + (i & 1 ? 3 : -5.5), down: 0, up: 0, flip: 0, turned: 0 });
-    Object.assign(walker, { x: 4, z: 64, y: FLOOR + 30, turn: 0, tilt: -0.2 });
+    const turn = degrees * Math.PI / 180;
+    Object.assign(walker, { x, z, y: walks ? engine._vox_ground(x, z) + TALL_AS : LIFT + y, turn, tilt: walks ? -0.05 : -0.2 });
     eye = [walker.x, walker.y, walker.z];
+    for (let i = 0; i < count; ++i) {
+      const [look, px, pz, x0, x1, z0, z1] = Int32Array.from(all.subarray(11 + i * 7, 18 + i * 7)), way = Math.atan2(z - pz, x - px);
+      people.push({ i, look, person: true, room: [x0, x1, z0, z1], does: 'roam', x: px, z: pz, way, falls: 0, down: 0, goal: null, think: 2 + i, face: null, left: 0.5, right: 0.5 });
+      engine._vox_person_place(i, px, pz, way);
+    }
+    if (grill) for (let i = 0; i < 4; ++i) patties.push({ x: gx + (i & 2 ? 2.7 : -4.3), y: LIFT + gy + 1, z: gz + (i & 1 ? 3 : -5.5), down: 0, up: 0, flip: 0, turned: 0 });
+    // The ground it stands on goes on around it, as far as you can see
+    const under = Math.round(walker.y - TALL_AS) - 1 - LIFT;
+    if (walks) for (const step of [1, Math.min(4, n / 4)]) { engine._vox_place_around(under, step); shapes.set('place around' + step, take()); }
+    const steps = read();
+    // Over your shoulder, or all you see indoors would be in the shade,
+    // or would look into the sun
+    const light = k => { const l = INSIDE[k], c = Math.cos(turn), s = Math.sin(turn), [a, b, d] = l.sun; return { ...l, sun: [a * c - d * s, b, a * s + d * c] }; };
+    place = { text, name: '', n, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
+    indoors = true;
     owed = 0;
+    changed = true;
+  }
+  function build(now) { // A few more steps of the recipe, about ten times a second
+    if (place.done >= place.steps || now < place.next) return;
+    place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / 18)));
+    place.next = now + 0.085;
+    const old = shapes.get('place');
+    engine._vox_place_grow(place.done);
+    shapes.set('place', take());
+    drop(old);
+    changed = true;
   }
   const burning = () => patties.some(p => p.down > 26);
   function wish(p, now) { // About once a second or two: where to go, and what to look at
     if (now < p.think) return;
     p.think = now + 1 + wild() * 1.5;
-    const [x0, x1, z0, z1] = ROOMS[p.i], me = p.i === 0;
+    const [x0, x1, z0, z1] = p.room, me = place.grill && p.i === 0;
     const near = p.goal && Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) < 6;
     if (p.does === 'stand') p.goal = null;
     else if (me && p.does === 'roam' && burning() && Math.abs(p.z - 64) > 8) p.goal = [40, 64]; // He smells it
     else if (near || !p.goal) {
       if (near && p.does === 'roam' && wild() < 0.75) { p.goal = null; p.think = now + 4 + wild() * 7; }
       else p.goal = [x0 + wild() * (x1 - x0), z0 + wild() * (z1 - z0)];
-      if (p.i && wild() < 0.4 && p.goal) p.goal = [68, 25 + wild() * 60]; // To the counter
+      if (place.grill && p.i && wild() < 0.4 && p.goal) p.goal = [68, 25 + wild() * 60]; // To the counter
     }
-    p.face = !p.goal && (me || p.x < 72) ? [me && !burning() && wild() < 0.4 ? 90 : walker.x, walker.z] : null;
+    p.face = !p.goal && (me || Math.hypot(p.x - walker.x, p.z - walker.z) < 70) ? [me && !burning() && wild() < 0.4 ? 90 : walker.x, walker.z] : null;
   }
   function serve(now, dt, out) {
     owed = Math.min(owed + dt * 60, 4);
     const steps = Math.floor(owed);
     owed -= steps;
-    out.push({ mesh: shape('shop', () => engine._vox_shop_mesh(seed)), x: 0, y: SHOP_Y, z: 0, size: 1, pivot: [0, 0, 0], way: 0, cx: 64, cy: 50, cz: 64, r: 120 });
+    build(now);
+    const n = place.n, piece = (mesh, i, j, y, r) => out.push({ mesh, x: i * n, y, z: j * n, size: 1, pivot: [0, 0, 0], way: 0, cx: (i + 0.5) * n, cy: LIFT + (r > n ? n / 2 : 0), cz: (j + 0.5) * n, r });
+    if (shapes.has('place')) piece(shapes.get('place'), 0, 0, LIFT, n * 1.01);
+    if (place.walks) for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j)
+      if (i || j) piece(shapes.get('place around' + (Math.abs(i) < 2 && Math.abs(j) < 2 ? 1 : Math.min(4, n / 4))), i, j, LIFT + place.under - (Math.abs(i) < 2 && Math.abs(j) < 2 ? 0 : Math.min(4, n / 4) - 1), n * 0.72);
+    if (place.done < place.steps) return;
     for (const p of people) {
       if (steps && !p.down) {
         wish(p, now);
@@ -635,15 +665,18 @@ void main() {}`;
         let forward = 0, turn = 0, look = 0;
         if (to) {
           const off = turnTo(...to);
-          turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-1, Math.min(1, off * 1.3));
-          if (p.goal) forward = Math.abs(off) > 1 ? 0 : 0.6 * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
+          turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.25, Math.min(0.25, off * 1.3));
+          if (p.goal) forward = Math.abs(off) > 1 ? 0 : (0.5 - 2 * turn * turn) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
           look = Math.max(-1, Math.min(1, off));
         }
-        engine._vox_person_order(p.i, forward, turn, look);
+        // Turning is where they lose their balance most. Eased into, and slowly, they fall a third as often.
+        const ease = (a, b) => a + Math.max(-0.01 * steps, Math.min(0.01 * steps, b - a));
+        p.forward = ease(p.forward ?? 0, forward); p.turning = ease(p.turning ?? 0, turn);
+        engine._vox_person_order(p.i, p.forward, p.turning, look);
         // Room between people, and between them and the furniture
         let dx = 0, dz = 0;
-        for (const o of people) { const x = p.x - o.x, z = p.z - o.z, d = Math.hypot(x, z); if (o !== p && d > 0.1 && d < 13) { dx += x / d * (13 - d); dz += z / d * (13 - d); } }
-        const [x0, x1, z0, z1] = ROOMS[p.i];
+        for (const o of place.walks ? [...people, walker] : people) { const x = p.x - o.x, z = p.z - o.z, d = Math.hypot(x, z); if (o !== p && d > 0.1 && d < 13) { dx += x / d * (13 - d); dz += z / d * (13 - d); } }
+        const [x0, x1, z0, z1] = p.room;
         dx += Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1); dz += Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
         if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.2 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.2 * steps, 0);
       }
@@ -651,15 +684,15 @@ void main() {}`;
       Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[101], left: p.left + (v_[102] - p.left) * 0.1, right: p.right + (v_[103] - p.right) * 0.1 });
       if (v_[100] && !p.down) { p.down = now; ++p.falls; engine._vox_person_order(p.i, 0, 0, 0); }
       if (p.down && now - p.down > 2) {
-        const [x0, x1, z0, z1] = ROOMS[p.i];
+        const [x0, x1, z0, z1] = p.room;
         engine._vox_person_place(p.i, Math.max(x0, Math.min(x1, p.x)), Math.max(z0, Math.min(z1, p.z)), p.way);
-        Object.assign(p, { down: 0, goal: null, think: now + 1 });
+        Object.assign(p, { down: 0, goal: null, think: now + 1, forward: 0, turning: 0 });
       }
       if (world.motion !== 'held' || !p.shown || now - p.when > 0.125) { p.shown = v_.slice(0, 100); p.when = now; stirred = true; }
       const v = p.shown;
       for (let k = 0; k < 10; ++k) {
         const o = k * 10, kind = KINDS[k];
-        out.push({ mesh: shape(`person${p.i},${kind}`, () => engine._vox_person_mesh(kind, p.i)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: 1, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
+        out.push({ mesh: shape(`person${p.look},${kind}`, () => engine._vox_person_mesh(kind, p.look)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: 1, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -670,7 +703,7 @@ void main() {}`;
         const t = (now - p.flip) / 0.55;
         if (t >= 1) { p.flip = 0; [p.down, p.up] = [p.up, p.down]; } else { high = 34 * t * (1 - t); spin = t * Math.PI; stirred = true; }
       } else p.down += dt;
-      out.push({ mesh: shape(`patty${done(p.down)},${done(p.up)}`, () => engine._vox_patty_mesh(done(p.down), done(p.up))), x: p.x, y: GRILL[1] + 1 + high, z: p.z, turn: [0, 0, Math.sin(spin / 2), Math.cos(spin / 2)], size: 1, pivot: [3.5, 1, 3.5], r: 6 });
+      out.push({ mesh: shape(`patty${done(p.down)},${done(p.up)}`, () => engine._vox_patty_mesh(done(p.down), done(p.up))), x: p.x, y: p.y + high, z: p.z, turn: [0, 0, Math.sin(spin / 2), Math.cos(spin / 2)], size: 1, pivot: [3.5, 1, 3.5], r: 6 });
     }
   }
 
@@ -687,22 +720,35 @@ void main() {}`;
   const walker = { x: 106, z: 106, y: 50, turn: Math.PI * 1.25, tilt: -0.06 };
   let eye = [0, 0, 0];
   const held = new Set(), push = { x: 0, y: 0 }; // Arrow keys, and a thumb
+  function going(speed, dt) { // Where the keys and the thumb want to go
+    if (held.has('left')) walker.turn -= 1.7 * dt;
+    if (held.has('right')) walker.turn += 1.7 * dt;
+    const on = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
+    const ahead = Math.min(1, Math.max(-1, on - push.y)) * speed, aside = push.x * speed;
+    return [Math.cos(walker.turn) * ahead - Math.sin(walker.turn) * aside, Math.sin(walker.turn) * ahead + Math.cos(walker.turn) * aside];
+  }
+  // On the ground of a place: as wide as shoulders, up steps of three voxels, and not off the edge
+  function stroll(dt) {
+    const [dx, dz] = going(38 * dt, dt), at = engine._vox_ground(walker.x, walker.z);
+    const free = (x, z) => x > 3 && z > 3 && x < place.n - 3 && z < place.n - 3 && [[-3, -3], [3, -3], [-3, 3], [3, 3]].every(([i, j]) => { const y = engine._vox_ground(x + i, z + j); return y > LIFT && y - at < 3.5; });
+    const stuck = !free(walker.x, walker.z), inside = v => Math.max(3, Math.min(place.n - 3, v));
+    if (dx && (stuck || free(walker.x + dx, walker.z))) walker.x = inside(walker.x + dx);
+    if (dz && (stuck || free(walker.x, walker.z + dz))) walker.z = inside(walker.z + dz);
+    walker.y += (engine._vox_ground(walker.x, walker.z) + TALL_AS - walker.y) * (1 - Math.exp(-dt * 9));
+    eye = [walker.x, walker.y, walker.z];
+  }
   function walk(dt) {
+    if (indoors && place.walks) return stroll(dt);
     if (indoors) { // Only the head turns
       if (held.has('left')) walker.turn -= 1.2 * dt;
       if (held.has('right')) walker.turn += 1.2 * dt;
       if (held.has('up')) walker.tilt += 0.8 * dt;
       if (held.has('down')) walker.tilt -= 0.8 * dt;
-      walker.turn = Math.max(-1.1, Math.min(1.1, walker.turn));
+      walker.turn = Math.max(place.turn - 1.1, Math.min(place.turn + 1.1, walker.turn));
       walker.tilt = Math.max(-0.9, Math.min(0.5, walker.tilt));
       return;
     }
-    const speed = 62 * dt;
-    if (held.has('left')) walker.turn -= 1.7 * dt;
-    if (held.has('right')) walker.turn += 1.7 * dt;
-    const on = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
-    const ahead = Math.min(1, Math.max(-1, on - push.y)) * speed, aside = push.x * speed;
-    const dx = Math.cos(walker.turn) * ahead - Math.sin(walker.turn) * aside, dz = Math.sin(walker.turn) * ahead + Math.cos(walker.turn) * aside;
+    const [dx, dz] = going(62 * dt, dt);
     const stuck = blocked(walker.x, walker.z, 4);
     if (dx && (stuck || !blocked(walker.x + dx, walker.z, 4))) walker.x += dx;
     if (dz && (stuck || !blocked(walker.x, walker.z + dz, 4))) walker.z += dz;
@@ -799,7 +845,7 @@ void main() {}`;
 
   let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
   function paint(now, list, castNow, blurs) {
-    const light = (indoors ? INSIDE : LIGHTS)[world.light], fog = FOGS[world.fog];
+    const light = (indoors ? place.lights : LIGHTS)[world.light], fog = FOGS[world.fog];
     const scale = Math.min(devicePixelRatio || 1, 2) * sharp;
     const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -919,10 +965,12 @@ void main() {}`;
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },
     info: () => ({ pieces: engine._vox_land_pieces(), kilobytes: Math.round(engine._vox_land_bytes() / 1024), heap: engine.HEAPU8.length >> 20 }),
-    start(rules, made, shop) {
-      if (shop) open();
-      else if (indoors) { indoors = false; engine._vox_indoors(-1); if (pieces.size) world.home(); }
-      if (shop) { /* nothing outside is needed */ }
+    again() { open(place.text); }, // From another seed
+    get place() { return indoors ? place : null; },
+    start(rules, made, text) {
+      if (text) open(text);
+      else if (indoors) { indoors = false; dropPlace(); engine._vox_place_ground(-1); if (pieces.size) world.home(); }
+      if (text) { /* nothing outside is needed */ }
       else if (rules.join() !== recipe.join() || !pieces.size) {
         recipe = rules;
         engine._vox_land(...recipe);
@@ -936,17 +984,17 @@ void main() {}`;
         for (let i = 0; i < 44; ++i) { const c = {}; settle(c, true); creatures.push(c); }
       }
       else setOwn(made);
-      if (!shop) bring();
+      if (!text) bring();
       held.clear();
       last = since = frames = 0;
       changed = true;
       if (!running) running = requestAnimationFrame(frame);
     },
     stop() { cancelAnimationFrame(running); running = 0; held.clear(); push.x = push.y = 0; },
-    home() { world.zoom = 1; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
+    home() { world.zoom = 1; if (indoors) return; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
   };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); world.lost = true; });
-  canvas.addEventListener('webglcontextrestored', () => { world.lost = false; pieces.clear(); shapes.clear(); setUp(); changed = true; });
+  canvas.addEventListener('webglcontextrestored', () => { world.lost = false; pieces.clear(); shapes.clear(); setUp(); if (indoors) open(place.text); changed = true; });
   setUp();
   return world;
 }

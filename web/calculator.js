@@ -357,16 +357,16 @@
     }
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
-    $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
+    $('rules').textContent = walking && world.place ? '' : (walking ? programs.cake : p).numbers(state).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && game === 'shop' && world.people.length ? shopKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
+    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
     drawTools();
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
-    if (walking) $('mode').textContent = places[game][state.english ? 2 : 0].replace(/^./, c => c.toUpperCase());
+    if (walking && !places[game]) $('mode').textContent = world.place?.name ?? ''; else if (walking) $('mode').textContent = places[game][state.english ? 2 : 0].replace(/^./, c => c.toUpperCase());
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     if (menuOpen()) drawMenu();
     // An expression is written large across the top. A rule's number is small, in the corner.
@@ -688,17 +688,21 @@
     if (i === 2) { const a = world.walker.turn + (Math.random() < 0.5 ? 1.57 : -1.57); world.shove(l, Math.cos(a), Math.sin(a)); }
     if (i === 3) world.load(l, (l.load + 1) % 3);
   }
-  // In the shop you only have your grill. The manager is the one who can be told and shoved.
-  const shopKeys = () => [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push'], ['肉', 'にく', 'patty'], outside.light[state.light], ['終わる', 'おわる', 'done']];
-  function shopKey(i) {
+  // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
+  // there is no grill to put a patty on, the place can be grown again.
+  const placeKeys = () => [...(world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  function placeKey(i) {
     const p = world.people[0];
+    if (i < 2 && !p) return;
     if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
     if (i === 1) { const a = Math.random() < 0.5 ? 1.57 : -1.57; world.shove(p, Math.cos(a), Math.sin(a)); }
-    if (i === 2) world.patty();
+    if (i === 2) { if (world.place.grill) world.patty(); else world.again(); }
     if (i === 3) { state.light = (state.light + 1) % outside.light.length; useOutside(); keep(); }
   }
-  async function enter(which = 'world') {
+  async function enter(which = 'world', text = RECIPES[which]) {
     if (inFlight) return;
+    const known = text && check(text);
+    if (known?.wrong) return tell(['レシピが読めません。', 'This recipe can\'t be read.']);
     game = which;
     try { world ??= makeWorld($('land'), engine, report); } catch (error) { console.error(error); return tell(['世界を開けません。', `Couldn't open the world: ${error.message}`]); }
     if (!world) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
@@ -708,9 +712,9 @@
     useOutside();
     tell(['生地を焼いています。', 'Baking the ground.']);
     // Whatever is on the shelf stands in the world. Until there is something, the Graphilator does.
-    const made = [], shop = which === 'shop';
-    if (!shop) for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
-    if (!shop && !made.length) {
+    const made = [];
+    if (!text) for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
+    if (!text && !made.length) {
       const kept = readOut(), levels = engine._vox_levels();
       engine._vox_graphilator();
       made.push({ id: 'graphilator', levels: 7, words: readOut() });
@@ -721,7 +725,8 @@
     walking = true;
     $('land').hidden = false;
     document.body.classList.add('playing');
-    world.start([state.top, state.middle, state.bottom, state.seed], made, shop);
+    world.start([state.top, state.middle, state.bottom, state.seed], made, text);
+    if (text) world.place.name = known.name;
     labels();
     await fly(true);
   }
@@ -738,20 +743,113 @@
     tell(['ただいま。', 'Home again.']);
     labels();
     view.draw();
+    if (trying) openRecipe(trying); // Back to where it was being written
   }
+  // --- recipes: places written down as text (the guide is recipes/LANGUAGE.md in the engine).
+  // The ones that come with it can't be spoiled: changing one makes a copy.
+  const NOTES = 'graphilator-recipes';
+  let written_ = [], reading = null, trying = null; // Which one is open, and which one is being tried out
+  try { written_ = (JSON.parse(localStorage.getItem(NOTES)) ?? []).filter(r => typeof r?.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string'); } catch { /* none kept */ }
+  const keepNotes = () => { try { localStorage.setItem(NOTES, JSON.stringify(written_)); return true; } catch { return false; } };
+  const BLANK = 'name My place\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\nball 44 8 32 17 pick(y%4<2, rose, cream)\n\nwalk 6 32\n';
+  function check(text) { // Whether it can be read, and if not, what is wrong and where
+    const bytes = new TextEncoder().encode(text);
+    engine.HEAPU8.set(bytes, engine._vox_text(bytes.length));
+    const steps = engine._vox_place(1), at = engine._vox_text(-1), said = new TextDecoder().decode(engine.HEAPU8.slice(at, at + engine._vox_text_length()));
+    return steps < 0 ? { wrong: said, line: -1 - steps } : { steps, name: said };
+  }
+  function judge() {
+    const r = check($('words').value), n = $('words').value.length.toLocaleString('en');
+    $('recipe').classList.toggle('wrong', !!r.wrong);
+    $('verdict').dataset.line = r.line ?? 0;
+    $('verdict').textContent = r.wrong ? (r.line ? `${state.english ? 'Line ' : ''}${r.line}${state.english ? '' : '行目'}: ` : '') + r.wrong : state.english ? `${r.steps} steps, ${n} characters` : `${r.steps} 手順・${n} 文字`;
+    $('growit').disabled = !!r.wrong;
+    if (!r.wrong) $('recipename').textContent = r.name;
+    return r;
+  }
+  function openRecipe(id) {
+    reading = id;
+    openMenu(false);
+    $('words').value = RECIPES[id] ?? written_.find(r => r.id === id)?.text ?? BLANK;
+    $('recipe').hidden = false;
+    $('binit').hidden = !written_.some(r => r.id === id);
+    binning = 0;
+    for (const [k, w] of Object.entries({ growit: ['育てる', 'Grow'], copyit: ['写す', 'Copy'], askit: ['AIに頼む', 'For an AI'], binit: ['捨てる', 'Delete'] })) $(k).textContent = pick(w);
+    $('recipename').textContent = '';
+    judge();
+    $('words').scrollTop = 0;
+    room();
+  }
+  function closeRecipe() { $('words').blur(); $('recipe').hidden = true; trying = null; openMenu(true, 'recipes'); }
+  let binning = 0;
+  async function copy(text, said) {
+    let done = false;
+    try { await navigator.clipboard.writeText(text); done = true; } catch { /* not allowed here: the old way */ }
+    if (!done) {
+      const t = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+      t.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+      document.body.append(t);
+      t.select();
+      try { done = document.execCommand('copy'); } catch { /* neither */ }
+      t.remove();
+    }
+    $('verdict').textContent = done ? pick(said) : pick(['写せませんでした。', 'It couldn\'t be copied.']);
+  }
+  // The keyboard takes half the screen away
+  function room() { const v = window.visualViewport; if (v && !$('recipe').hidden) { $('recipe').style.height = `${v.height}px`; $('recipe').style.top = `${v.offsetTop}px`; } }
+  window.visualViewport?.addEventListener('resize', room);
+  window.visualViewport?.addEventListener('scroll', room);
+  let soon = 0;
+  $('words').addEventListener('input', () => {
+    if (!written_.some(r => r.id === reading)) { written_.push({ id: `r${Date.now().toString(36)}`, name: '', text: '' }); reading = written_.at(-1).id; $('binit').hidden = false; }
+    clearTimeout(soon);
+    soon = setTimeout(() => {
+      const r = judge(), mine = written_.find(w => w.id === reading);
+      if (!mine) return;
+      mine.text = $('words').value;
+      mine.name = r.name || mine.name || (/^\s*name\s+(.+)$/im.exec(mine.text)?.[1] ?? '?').slice(0, 40);
+      if (!keepNotes()) $('verdict').textContent = pick(['保存できませんでした。', 'It couldn\'t be kept.']);
+    }, 250);
+  });
+  $('verdict').addEventListener('click', () => { // To the line that is wrong
+    const line = +$('verdict').dataset.line, t = $('words'), lines = t.value.split('\n');
+    if (!line) return;
+    const from = lines.slice(0, line - 1).join('\n').length + (line > 1);
+    t.focus();
+    t.setSelectionRange(from, from + lines[line - 1].length);
+  });
+  $('growit').addEventListener('click', () => {
+    const text = $('words').value;
+    if (judge().wrong) return;
+    $('words').blur();
+    $('recipe').hidden = true;
+    trying = reading;
+    enter(RECIPES[reading] ? reading : 'own', text);
+  });
+  $('copyit').addEventListener('click', () => copy($('words').value, ['写しました。', 'Copied.']));
+  $('askit').addEventListener('click', () => copy(`${GUIDE}\n---\n\nHere is a recipe in that language:\n\n${$('words').value}\n\n---\n\nWrite me a new one, or change this one. Answer with the whole recipe and nothing else. What I would like: `, ['説明書とレシピを写しました。どのAIにも貼れます。', 'Copied, with the guide. Paste it to any AI and say what you want.']));
+  $('binit').addEventListener('click', () => { // Asks once
+    if (!binning++) { $('binit').textContent = pick(['本当に？', 'Sure?']); return; }
+    clearTimeout(soon);
+    written_ = written_.filter(r => r.id !== reading);
+    keepNotes();
+    closeRecipe();
+  });
+  $('recipeclose').addEventListener('click', closeRecipe);
   function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; }
   let quiet = 0;
   function report(r) {
     if (!walking || performance.now() < quiet) return;
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
-    if (game === 'shop') { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
+    if (world.place && world.place.done < world.place.steps) return;
+    if (world.place?.grill && world.people.length) { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
     const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
     tell([`${Math.round(r.fps)} fps${sharp}・三角 ${r.triangles.toLocaleString('en')}`, `${Math.round(r.fps)} fps${sharp}, ${r.triangles.toLocaleString('en')} triangles`]);
   }
   function outsideKey(i) {
     if (i === 4) return leave();
     if (game === 'legs' && i < 4) return legKey(i);
-    if (game === 'shop' && i < 4) return shopKey(i);
+    if (world.place && i < 4) return placeKey(i);
     if (i === 5) {
       const m = world.measure(), ms = n => n < 10 ? n.toFixed(1) : Math.round(n);
       quiet = performance.now() + 8000;
@@ -786,14 +884,15 @@
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
     main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'graph', 'make', 'shelf', 'games', 'settings'] },
-    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'world', 'legs'] },
+    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'town', 'world', 'legs', 'recipes'] },
+    recipes: { name: ['レシピ', 'Recipes'], get items() { return [...Object.keys(RECIPES), ...written_.map(r => r.id), 'blank']; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
   const places = {
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
-    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
+    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], recipes: ['レシピ', 'レシピ', 'recipes'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -805,10 +904,10 @@
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
       const b = document.createElement('button'), made = menuPage === 'shelf' && shelf.items.find(t => t.id === name);
-      const w = made ? [made.name, '', made.name] : (menuPage === 'main' && programs[name]?.short) || places[name];
+      const own = menuPage === 'recipes' && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own ? [own.name, 'レシピ', 'recipe'] : (menuPage === 'main' && programs[name]?.short) || places[name];
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
-      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? icon.make}</svg>`;
+      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own ? icon.recipes : icon.make)}</svg>`;
       b.append(Object.assign(document.createElement('span'), { textContent: w[0] }));
       if (!made) b.append(Object.assign(document.createElement('small'), { textContent: state.english ? w[2] : w[1] }));
       return b;
@@ -819,13 +918,15 @@
     if (menuPage === 'shelf') return open(name);
     if (menuPage === 'starts') return begin(name);
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
-    if (name === 'shelf' || name === 'games') return openMenu(true, name);
+    if (menuPage === 'recipes') return openRecipe(name);
+    if (name === 'shelf' || name === 'games' || name === 'recipes') return openMenu(true, name);
+    trying = null;
     run(name);
   }
   function run(name) {
     chosen = lastRewrite = null;
     caret = 0;
-    if (name === 'world' || name === 'legs' || name === 'shop') return enter(name);
+    if (name === 'world' || name === 'legs' || RECIPES[name]) return enter(name);
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
@@ -995,6 +1096,9 @@
   icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
   icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
   icon.shop = '<path d="M6 15a13 9 0 0 1 26 0z" fill="#f2a93b"/><path d="M5 16h28v3H5z" fill="#8fbf5a"/><path d="M6 19h26v5H6z" fill="#6b4030"/><path d="M7 25h24v2a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#f2a93b"/><path d="M13 10h2v1h-2zm5-2h2v1h-2zm5 2h2v1h-2z" fill="#fff1ea"/>';
+  icon.town = '<path d="M3 12h13v20H3zm20 4h14v16H23z" fill="#b8365a"/><path d="M1 8h17v5H1zm20 4h18v5H21z" fill="#6b4030"/><path d="M7 20h5v12H7zm20 3h6v9h-6z" fill="#3a1530"/><path d="M0 32h40v4H0z" fill="#ffd66b"/><path d="M19 22h2v10h-2zm-3 2h3v2h-3z" fill="#6f9a45"/>';
+  icon.recipes = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M12 13h12v2H12zm0 5h16v2H12zm3 5h12v2H15zm0 5h8v2h-8z" fill="#4a1230"/>';
+  icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
   const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;
@@ -1029,7 +1133,7 @@
   for (const x of ['pointerup', 'pointercancel', 'blur']) addEventListener(x, release);
 
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !$('recipe').hidden) return;
     const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Backspace: 'del', Delete: 'clear', Escape: 'undo', '-': 'flip', '*': '×', '^': 'pow', '(': 'par', ')': 'par', x: 'x', z: 'z', d: '∂', s: '∫', m: 'menu' }[e.key]
       ?? (/^[\d+]$/.test(e.key) ? e.key : /^F[1-5]$/.test(e.key) ? `f${e.key[1] - 1}` : e.key === 'Enter' && !e.target.closest('button') ? 'draw' : null);
     if (k) { e.preventDefault(); if (walking && /^(up|down|left|right)$/.test(k)) world.held.add(k); else press(k); }
@@ -1076,7 +1180,7 @@
   const land = $('land'), fingersOnLand = new Map(), STICK = 52;
   land.addEventListener('pointerdown', e => {
     land.setPointerCapture(e.pointerId);
-    const walks = game !== 'shop' && e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
+    const walks = (!world.place || world.place.walks) && e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
     fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY, fromX: e.offsetX, fromY: e.offsetY, when: e.timeStamp });
     if (walks) { Object.assign($('stick').style, { left: `${e.offsetX}px`, top: `${e.offsetY}px` }); $('stick').hidden = false; $('knob').style.transform = ''; }
   });
@@ -1161,6 +1265,7 @@
   // For the app around the page: the phone's back button. Says whether there was somewhere to go back to.
   window.graphilator = { back() {
     if (inFlight) return true;
+    if (!$('recipe').hidden) { closeRecipe(); return true; }
     if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
     if (walking) { leave(); return true; }
     if (big) { grown(false); return true; }

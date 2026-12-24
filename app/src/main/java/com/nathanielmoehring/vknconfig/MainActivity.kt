@@ -37,10 +37,11 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(0xf5, 0xc3, 0xd3)) }
         setContentView(frame)
-        // The whole screen, but clear of the camera
+        // The whole screen, but clear of the camera, and of the keyboard while a recipe is written
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
             val camera = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(camera.left, camera.top, camera.right, camera.bottom)
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(camera.left, camera.top, camera.right, maxOf(camera.bottom, keyboard.bottom))
             WindowInsetsCompat.CONSUMED
         }
         open()

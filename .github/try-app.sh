@@ -61,7 +61,8 @@ front && { echo "FAILED: back at the calculator did not leave the app"; failed=1
 adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" > /dev/null
 sleep 12
 adb exec-out screencap -p > shots/0-return.png
-page "words menu 7 2" 'World \|.*triangles' 0-world
+page "words menu 7 2" 'Town \|.*triangles' 0-town
+page "words menu 7 3" 'World \|.*triangles' 0-world
 adb shell am force-stop "$APP"
 
 adb root > /dev/null; sleep 3; adb wait-for-device
