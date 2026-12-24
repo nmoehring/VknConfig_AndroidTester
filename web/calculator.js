@@ -360,13 +360,13 @@
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
+    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
     drawTools();
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
-    if (walking) $('mode').textContent = state.english ? 'World' : '世界';
+    if (walking) $('mode').textContent = places[game][state.english ? 2 : 0].replace(/^./, c => c.toUpperCase());
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     if (menuOpen()) drawMenu();
     // An expression is written large across the top. A rule's number is small, in the corner.
@@ -669,8 +669,21 @@
     arrange();
     await fly(open);
   }
-  async function enter() {
+  // The second game is about one creature with weight. These are its keys.
+  let game = 'world';
+  const DOES = [['気まま', 'きまま', 'roam', 'roam'], ['立つ', 'たつ', 'stand', 'stand'], ['歩く', 'あるく', 'walk', 'walk']];
+  const LOADS = [['丸ごと', 'まるごと', 'whole'], ['一口', 'ひとくち', 'bitten'], ['石', 'いし', 'stone']];
+  const legKeys = () => { const l = world.legs[0]; return [DOES.find(d => d[3] === l.does), ['跳ぶ', 'とぶ', 'jump'], ['押す', 'おす', 'push'], LOADS[l.load], ['終わる', 'おわる', 'done']]; };
+  function legKey(i) {
+    const l = world.legs[0];
+    if (i === 0) { l.does = DOES[(DOES.findIndex(d => d[3] === l.does) + 1) % 3][3]; l.goal = null; l.think = 0; }
+    if (i === 1) world.leap(l);
+    if (i === 2) { const a = world.walker.turn + (Math.random() < 0.5 ? 1.57 : -1.57); world.shove(l, Math.cos(a), Math.sin(a)); }
+    if (i === 3) world.load(l, (l.load + 1) % 3);
+  }
+  async function enter(which = 'world') {
     if (inFlight) return;
+    game = which;
     try { world ??= makeWorld($('land'), engine, report); } catch (error) { console.error(error); return tell(['世界を開けません。', `Couldn't open the world: ${error.message}`]); }
     if (!world) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
     stop();
@@ -714,11 +727,13 @@
   let quiet = 0;
   function report(r) {
     if (!walking || performance.now() < quiet) return;
+    if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
     const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
     tell([`${Math.round(r.fps)} fps${sharp}・三角 ${r.triangles.toLocaleString('en')}`, `${Math.round(r.fps)} fps${sharp}, ${r.triangles.toLocaleString('en')} triangles`]);
   }
   function outsideKey(i) {
     if (i === 4) return leave();
+    if (game === 'legs' && i < 4) return legKey(i);
     if (i === 5) {
       const m = world.measure(), ms = n => n < 10 ? n.toFixed(1) : Math.round(n);
       quiet = performance.now() + 8000;
@@ -753,14 +768,14 @@
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
     main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'graph', 'make', 'shelf', 'games', 'settings'] },
-    games: { name: ['遊ぶ', 'Games'], items: ['world'] },
+    games: { name: ['遊ぶ', 'Games'], items: ['world', 'legs'] },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
   const places = {
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
-    world: ['世界', 'せかい', 'world'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
+    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -792,7 +807,7 @@
   function run(name) {
     chosen = lastRewrite = null;
     caret = 0;
-    if (name === 'world') return enter();
+    if (name === 'world' || name === 'legs') return enter(name);
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
@@ -961,6 +976,7 @@
   };
   icon.settings = '<path d="M20 3 35 11.500v17L20 37 5 28.500v-17z" fill="#176b7c"/><path d="M20 3 35 11.500 20 20 5 11.500z" fill="#3fb6b0"/><path d="M20 20 35 11.500v17L20 37z" fill="#0c4652"/>';
   icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
+  icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
   const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;
   const teal = ['#8fe0da', '#3fb6b0', '#176b7c'], faint = ['#d8dfc9', '#c3ccb2', '#b0ba9d'];
@@ -1042,7 +1058,7 @@
   land.addEventListener('pointerdown', e => {
     land.setPointerCapture(e.pointerId);
     const walks = e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
-    fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY });
+    fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY, fromX: e.offsetX, fromY: e.offsetY, when: e.timeStamp });
     if (walks) { Object.assign($('stick').style, { left: `${e.offsetX}px`, top: `${e.offsetY}px` }); $('stick').hidden = false; $('knob').style.transform = ''; }
   });
   land.addEventListener('pointermove', e => {
@@ -1062,7 +1078,9 @@
     f.x = e.offsetX; f.y = e.offsetY;
   });
   for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, e => {
-    if (fingersOnLand.get(e.pointerId)?.walks) { world.push.x = world.push.y = 0; $('stick').hidden = true; }
+    const tapped = fingersOnLand.get(e.pointerId);
+    if (x === 'pointerup' && tapped && e.timeStamp - tapped.when < 300 && Math.hypot(e.offsetX - tapped.fromX, e.offsetY - tapped.fromY) < 12 && world.poke(e.offsetX, e.offsetY)) buzz('soft');
+    if (tapped?.walks) { world.push.x = world.push.y = 0; $('stick').hidden = true; }
     fingersOnLand.delete(e.pointerId);
   });
 

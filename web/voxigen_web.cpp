@@ -11,6 +11,7 @@
 #include "Voxigen/include/VoxGrowth.hpp"
 #include "Voxigen/include/VoxLand.hpp"
 #include "Voxigen/include/VoxSculpt.hpp"
+#include "Voxigen/include/VoxWalker.hpp"
 
 // The tree on show. Every program leaves its picture here, and the creator edits it in place.
 static voxigen::VoxDag g_tree{1};
@@ -201,6 +202,66 @@ extern "C"
     }
 
     /// Four corners of eight bytes for each rectangle, as in VoxMesh.hpp.
+    // --- Creatures with weight and balance (see VoxWalker.hpp), walking on the land
+    static std::vector<std::unique_ptr<voxigen::Walker>> g_walkers;
+
+    static double column(int x, int z) // The land's height, remembered, because every foot asks for it all the time
+    {
+        struct Known { int x, z, high; };
+        static std::vector<Known> known(1 << 14);
+        static const voxigen::Land *of = nullptr;
+        if (of != g_land.get())
+            known.assign(known.size(), {1 << 30, 0, 0}), of = g_land.get();
+        Known &k = known[static_cast<size_t>((x & 127) << 7 | (z & 127))];
+        if (k.x != x || k.z != z)
+            k = {x, z, g_land->height(x, z)};
+        return k.high;
+    }
+    static double ground(double x, double z)
+    {
+        x -= 0.5, z -= 0.5;
+        const int ix = static_cast<int>(std::floor(x)), iz = static_cast<int>(std::floor(z));
+        const double u = x - ix, v = z - iz;
+        return (column(ix, iz) * (1 - u) + column(ix + 1, iz) * u) * (1 - v) + (column(ix, iz + 1) * (1 - u) + column(ix + 1, iz + 1) * u) * v;
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_walkers(int count)
+    {
+        g_walkers.clear();
+        for (int i = 0; i < count; ++i)
+            g_walkers.push_back(std::make_unique<voxigen::Walker>(ground));
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_place(int i, float x, float z, float way) { g_walkers[i]->place(x, z, way); }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_load(int i, int load) { g_walkers[i]->setLoad(static_cast<voxigen::Walker::Load>(load)); }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_order(int i, float forward, float turn) { g_walkers[i]->order(forward, turn); }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_jump(int i) { g_walkers[i]->jump(); }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_push(int i, float x, float y, float z, float above) { g_walkers[i]->push({x, y, z}, above); }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_reflexes(int i, int on) { g_walkers[i]->reflexes = on; }
+    /// Moves one on by some sixtieths of a second, and leaves how it is: for each of its nine parts
+    /// where it balances (3), its turn (x, y, z, w) and that place in its tree (3), and then its
+    /// mass, whether it has fallen, its way, its effort, and whether it is jumping.
+    EMSCRIPTEN_KEEPALIVE const float *vox_walker_step(int i, int frames)
+    {
+        static std::array<float, voxigen::Walker::PARTS * 10 + 5> out;
+        voxigen::Walker &w = *g_walkers[i];
+        for (; frames > 0; --frames)
+            w.step();
+        float *o = out.data();
+        for (int p = 0; p < voxigen::Walker::PARTS; ++p)
+        {
+            const auto pose = w.pose(p);
+            const auto c = w.center(p);
+            for (double v : {pose.at.x, pose.at.y, pose.at.z, pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w, c.x, c.y, c.z})
+                *o++ = static_cast<float>(v);
+        }
+        for (double v : {w.mass(), w.fallen() ? 1.0 : 0.0, w.way(), w.effort(), w.jumping() ? 1.0 : 0.0})
+            *o++ = static_cast<float>(v);
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_walker_mesh(int part, int load, int step)
+    {
+        g_mesh = voxigen::meshTree(voxigen::Walker::growPart(part, static_cast<voxigen::Walker::Load>(load)), static_cast<uint32_t>(step));
+    }
+
     EMSCRIPTEN_KEEPALIVE const voxigen::MeshVertex *vox_mesh() { return g_mesh.data(); }
     EMSCRIPTEN_KEEPALIVE int vox_mesh_rectangles() { return static_cast<int>(g_mesh.size() / 4); }
 }

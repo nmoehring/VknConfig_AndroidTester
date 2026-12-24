@@ -7,7 +7,7 @@ layout(location = 1) in uint material;
 uniform mat4 camera;
 uniform vec4 place;   // Where the object's pivot is, and its size
 uniform vec3 pivot;
-uniform vec2 turn;    // cos and sin of the way it faces
+uniform vec4 turn;    // How it is turned, as a quaternion
 uniform vec2 stretch; // Across, and up
 uniform float grow;
 out vec3 world;
@@ -15,7 +15,7 @@ out vec3 local;
 flat out vec3 normal;
 flat out uint kind;
 const vec3 FACES[6] = vec3[](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
-vec3 spin(vec3 p) { return vec3(p.x * turn.x - p.z * turn.y, p.y, p.x * turn.y + p.z * turn.x); }
+vec3 spin(vec3 p) { return p + 2.0 * cross(turn.xyz, cross(turn.xyz, p) + turn.w * p); }
 void main() {
   local = vec3(corner.xyz);
   world = spin((local - pivot) * stretch.xyx) * place.w + place.xyz;
@@ -143,7 +143,7 @@ void main() {
   vec3 color;
   if (coloured) {
     float d = (1.0 - min(lit / clamp(sun.y * 0.95, 0.2, 0.38), 1.0)) * (0.90 - 0.10 * normal.y);
-    if (normal.y > 0.5) d /= 0.80; // The ground under something gets darkest of all
+    d /= mix(1.0, 0.80, smoothstep(0.3, 0.8, normal.y)); // The ground under something gets darkest of all
     d = mix(dark.x, 1.0, d) - 0.6 * near_ * step(0.01, lamp.r);
     color = mix(darken(base, clamp(d, 0.0, 1.0)), darken(vec3(0.02), 0.95), dot_);
   } else {
@@ -397,7 +397,7 @@ void main() {}`;
     for (let i = 0; i < 6; ++i) {
       const way = c.way + (wild() - 0.5) * (i ? 2.5 * i : 0.7), far = 15 + wild() * 12;
       const x = c.x + Math.cos(way) * far, z = c.z + Math.sin(way) * far, y = engine._vox_land_height(Math.floor(x), Math.floor(z));
-      if (y > WATER && Math.abs(y - c.y) < 15 && Math.hypot(x - walker.x, z - walker.z) > 20 && !blocked(x, z, 6)) {
+      if (y > WATER && Math.abs(y - c.y) < 15 && Math.hypot(x - walker.x, z - walker.z) > 20 && !blocked(x, z, 6) && !legs.some(l => Math.hypot(l.x - x, l.z - z) < 18)) {
         Object.assign(c, { way, toX: x, toY: y, toZ: z, air: AIR_TIME });
         break;
       }
@@ -478,6 +478,102 @@ void main() {}`;
       }
     }
   }
+  // --- the ones with weight. Voxigen moves their parts by physics, and their legs share one tiny
+  // network. What they want to do is decided here, about once a second: a place to go, or a rest.
+  const LEGS = 3, legs = []; // The first is the one that takes orders
+  let owed = 0;
+  function level(x, z, r) { // How uneven the ground is
+    let low = 99, high = 0;
+    for (const [i, j] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const y = engine._vox_land_height(Math.floor(x + i), Math.floor(z + j)); low = Math.min(low, y); high = Math.max(high, y); }
+    return low <= WATER ? 99 : high - low;
+  }
+  const good = (x, z) => level(x, z, 7) <= 3 && !blocked(x, z, 12);
+  function spot(ahead, wide, near, deep) { // A place to stand, in front of the walker
+    for (let i = 0; i < 40; ++i) {
+      const a = walker.turn + ahead + (wild() - 0.5) * (wide + i * 0.1), d = near + wild() * deep, x = walker.x + Math.cos(a) * d, z = walker.z + Math.sin(a) * d;
+      if (good(x, z)) return [x, z];
+    }
+    return null;
+  }
+  function standUp(l, at) {
+    if (at) { l.x = at[0]; l.z = at[1]; }
+    engine._vox_walker_place(l.i, l.x, l.z, l.way);
+    if (!at) engine._vox_walker_push(l.i, 0, 14, 0, 0); // Up again, with a little spring
+    Object.assign(l, { down: 0, goal: null, think: 0 });
+  }
+  function bring() {
+    engine._vox_walkers(LEGS);
+    legs.length = 0;
+    for (let i = 0; i < LEGS; ++i) {
+      const l = { i, load: 0, does: 'roam', way: walker.turn + Math.PI * (i ? wild() * 2 : 0.8), forward: 0, turn: 0, falls: 0 };
+      legs.push(l);
+      standUp(l, spot(i ? (i === 1 ? -0.45 : 0.45) : 0, 0.1, i ? 48 : 30, i ? 14 : 2) ?? [walker.x + 30, walker.z + 30 + i * 20]);
+    }
+    owed = 0;
+  }
+  function decide(l, now) {
+    if (now < l.think) return;
+    l.think = now + 0.7 + wild() * 0.8;
+    const there = l.goal && Math.hypot(l.goal[0] - l.x, l.goal[1] - l.z) < 9;
+    const ahead = [l.x + Math.cos(l.way) * 12, l.z + Math.sin(l.way) * 12];
+    const barred = l.forward > 0.1 && !good(...ahead);
+    if (l.does === 'stand') { l.goal = null; return; }
+    if (there && l.does === 'roam' && wild() < 0.6) { l.goal = null; l.think = now + 1.5 + wild() * 2.5; return; }
+    if (!l.goal || there || barred) l.goal = spot([0, -0.55, 0.55][l.i], 0.7, 28, 40);
+    else if (l.does === 'roam' && wild() < 0.12) engine._vox_walker_jump(l.i);
+  }
+  function steer(l) { // Towards the goal, slower while it is not in front
+    if (!l.goal) { l.forward = l.turn = 0; }
+    else {
+      let off = Math.atan2(l.goal[1] - l.z, l.goal[0] - l.x) - l.way;
+      off -= Math.round(off / (2 * Math.PI)) * 2 * Math.PI;
+      l.turn = Math.max(-1, Math.min(1, off * 1.4));
+      l.forward = Math.max(0.15, Math.cos(off)) * (0.75 + 0.1 * l.i);
+    }
+    engine._vox_walker_order(l.i, l.forward, l.turn);
+  }
+  function balance(now, dt, out) {
+    owed = Math.min(owed + dt * 60, 4);
+    const steps = Math.floor(owed);
+    owed -= steps;
+    for (const l of legs) {
+      const far = Math.hypot(l.x - eye[0], l.z - eye[2]);
+      if (far > 210) { const at = spot(0, 3, 60, 50); if (at) standUp(l, at); }
+      if (steps && !l.down) { decide(l, now); steer(l); }
+      // They lean away from each other, and from the walker, before they touch
+      if (steps) for (const o of [...legs, walker]) {
+        const dx = l.x - o.x, dz = l.z - o.z, d = Math.hypot(dx, dz);
+        if (o !== l && d > 0.1 && d < 17) { const k = (17 - d) * 0.09 * steps / d; engine._vox_walker_push(l.i, dx * k, 0, dz * k, 0); if (o === l.met) continue; l.met = o; l.goal = null; l.think = 0; }
+      }
+      const at = engine._vox_walker_step(l.i, steps) >> 2, now_ = engine.HEAPF32.subarray(at, at + 95);
+      l.x = now_[0]; l.y = now_[1]; l.z = now_[2]; l.way = now_[92]; l.mass = now_[90]; l.effort = now_[93];
+      if (now_[91] && !l.down) { l.down = now; ++l.falls; engine._vox_walker_order(l.i, 0, 0); }
+      if (l.down && now - l.down > 1.6) standUp(l, blocked(l.x, l.z, 8) || level(l.x, l.z, 4) > 6 ? spot(0, 1, 30, 30) : null);
+      // Drawn from life, or, where movement is held, eight times a second like the others
+      if (world.motion !== 'held' || !l.shown || now - l.when > 0.125) { l.shown = now_.slice(0, 90); l.when = now; if (far < REACH * 1.5) stirred = true; }
+      if (far > FOGS[world.fog][0]) continue;
+      const step = detailFor(far, 2), v = l.shown;
+      for (let p = 0; p < 9; ++p) {
+        const k = p * 10, kind = p ? 2 - (p & 1) : 0;
+        out.push({ mesh: shape(`legs${kind},${kind ? 0 : l.load},${step}`, () => engine._vox_walker_mesh(kind, kind ? 0 : l.load, step)),
+          x: v[k], y: v[k + 1], z: v[k + 2], turn: v.subarray(k + 3, k + 7), size: step, pivot: [v[k + 7] / step, v[k + 8] / step, v[k + 9] / step], r: 14 });
+      }
+    }
+  }
+  function shove(l, x, z, fast = 17) { engine._vox_walker_push(l.i, x * fast, 0, z * fast, 2); l.think = 0; }
+  function poke(px, py) { // Pushes whichever is under a finger, away from the walker
+    const w = canvas.clientWidth, h = canvas.clientHeight, sx = (px / w * 2 - 1) * tall / world.zoom * w / h, sy = (1 - py / h * 2) * tall / world.zoom;
+    const c = Math.cos(walker.tilt), s = Math.sin(walker.tilt), a = Math.cos(walker.turn), b = Math.sin(walker.turn);
+    const way = unit([a * c - b * sx - a * s * sy, s + c * sy, b * c + a * sx - b * s * sy]);
+    let best = null, most = 90;
+    for (const l of legs) {
+      const d = [l.x - eye[0], l.y - eye[1], l.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
+      if (along > 0 && along < most && Math.hypot(...d.map((v, i) => v - way[i] * along)) < 10) { best = l; most = along; }
+    }
+    if (best) { const n = Math.hypot(best.x - eye[0], best.z - eye[2]); shove(best, (best.x - eye[0]) / n, (best.z - eye[2]) / n); }
+    return !!best;
+  }
+
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
@@ -550,7 +646,7 @@ void main() {}`;
       if (!o.mesh.rectangles || !sees(planes, o.cx ?? o.x, o.cy ?? o.y + 5, o.cz ?? o.z, o.r)) continue;
       gl.uniform4f(at.place, o.x, o.y, o.z, o.size);
       gl.uniform3f(at.pivot, ...o.pivot);
-      gl.uniform2f(at.turn, Math.cos(o.way), Math.sin(o.way));
+      if (o.turn) gl.uniform4f(at.turn, ...o.turn); else gl.uniform4f(at.turn, 0, -Math.sin(o.way / 2), 0, Math.cos(o.way / 2));
       gl.uniform2f(at.stretch, 1 / Math.sqrt(o.tall ?? 1), o.tall ?? 1);
       if (at.solid) gl.uniform1f(at.solid, o.solid ?? 1);
       if (at.dot_) gl.uniform1f(at.dot_, o.dot ?? 0);
@@ -667,6 +763,7 @@ void main() {}`;
     tend(pieces.size < 12 ? 60 : 5);
     const now = stamp / 1000, list = gather(), blurs = [];
     live(now, list, blurs);
+    balance(now, Math.min(gap, 100) / 1000, list);
     // Shadows are only drawn again when something has moved, and at most on every other frame
     const wx = eye[0] + Math.cos(walker.turn) * REACH * 0.62, wz = eye[2] + Math.sin(walker.turn) * REACH * 0.62;
     odd = !odd;
@@ -693,6 +790,7 @@ void main() {}`;
   function measure() {
     const now = performance.now() / 1000, list = gather(), blurs = [], pixel = new Uint8Array(4), kept = sharp;
     live(now, list, blurs);
+    balance(now, 0, list);
     sharp = 1;
     const time = (n, cast) => { paint(now, list, cast, blurs); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); const began = performance.now(); for (let i = 0; i < n; ++i) { paint(now, list, cast, blurs); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); } return (performance.now() - began) / n; };
     const one = time(1, false), n = Math.max(2, Math.min(40, Math.round(400 / one)));
@@ -702,7 +800,9 @@ void main() {}`;
   }
 
   const world = {
-    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure,
+    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, shove, poke,
+    load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
+    leap(l) { engine._vox_walker_jump(l.i); },
     info: () => ({ pieces: engine._vox_land_pieces(), kilobytes: Math.round(engine._vox_land_bytes() / 1024), heap: engine.HEAPU8.length >> 20 }),
     start(rules, made) {
       if (rules.join() !== recipe.join() || !pieces.size) {
@@ -718,6 +818,7 @@ void main() {}`;
         for (let i = 0; i < 44; ++i) { const c = {}; settle(c, true); creatures.push(c); }
       }
       else setOwn(made);
+      bring();
       held.clear();
       last = since = frames = 0;
       changed = true;
