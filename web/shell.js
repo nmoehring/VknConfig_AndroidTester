@@ -142,7 +142,7 @@ void main() {
   const rounded = (r, round, low = round) => outline([[r.x, r.y, round], [r.x + r.w, r.y, round], [r.x + r.w, r.y + r.h, low], [r.x, r.y + r.h, low]]);
 
   // Drags a side view round an outline. Each step of it: how far in, how high, and which way it
-  // looks (outwards, and up). The last one is filled in, if there is to be a lid.
+  // looks (outwards, and up). The last one is filled in, if there is to be a lid: 1 facing front, -1 back.
   function sweep(edge, side, lid) {
     const v = [], index = [], n = edge.length;
     for (const [inward, z, out_, up] of side) for (const [x, y, ux, uy] of edge) v.push(x - ux * inward, y - uy * inward, z, ux * out_, uy * out_, up);
@@ -154,8 +154,8 @@ void main() {
       const [inward, z] = side[side.length - 1], first = v.length / 6;
       let mx = 0, my = 0;
       for (const [x, y] of edge) { mx += x / n; my += y / n; }
-      for (const [x, y, ux, uy] of edge) v.push(x - ux * inward, y - uy * inward, z, 0, 0, 1);
-      v.push(mx, my, z, 0, 0, 1);
+      for (const [x, y, ux, uy] of edge) v.push(x - ux * inward, y - uy * inward, z, 0, 0, Math.sign(+lid));
+      v.push(mx, my, z, 0, 0, Math.sign(+lid));
       for (let i = 0; i < n; ++i) index.push(first + i, first + (i + 1) % n, first + n);
     }
     return { v: new Float32Array(v), index: new Uint32Array(index) };
@@ -191,6 +191,14 @@ void main() {
     const { body, glass, lcd } = plan;
     add(sweep(rounded(body, 30, 40), [[7, -44, 0, -1], [2, -42, 0.7, -0.7], [0, -37, 1, 0], ...rise(-36, FACE, 13, 0).slice(1)], true),
       { color: hex('#f79fc0'), rect: middle(body), hole: middle(glass), holeRound: 17, rough: 0.3 });
+    // The back, for when it turns round: a lid for the batteries it doesn't need, a thumb rest
+    // to open it by, and four rubber feet
+    add(sweep(rounded(body, 30, 40), [[7, -44, 0, -1]], -1), { color: hex('#f79fc0'), rect: middle(body), kind: 3, rough: 0.35, back: true });
+    const raise = (low, high, round) => { const side = [[0, low, 1, 0]]; for (let k = 0; k <= 5; ++k) { const t = k / 5 * Math.PI / 2; side.push([round * (1 - Math.cos(t)), high + round - round * Math.sin(t), Math.cos(t), -Math.sin(t)]); } return side; };
+    const back = (x, y, w_, h_, round, high, color, rough) => { const r = { x: body.x + body.w * x, y: body.y + body.h * y, w: body.w * w_, h: h_ ? body.h * h_ : body.w * w_ }; add(sweep(rounded(r, Math.min(round, r.w / 2 - 0.1, r.h / 2 - 0.1)), raise(-43, -44 - high, Math.min(2, high)), -1), { color: hex(color), rect: middle(r), kind: 3, rough, back: true }); };
+    back(0.17, 0.42, 0.66, 0.38, 18, 2.5, '#e888ae', 0.45);
+    back(0.42, 0.455, 0.16, 0.022, 9, 4.5, '#8e2453', 0.4);
+    for (const x of [0.09, 0.82]) for (const y of [0.06, 0.885]) back(x, y, 0.09, 0, 99, 5, '#4a1a35', 0.8);
     // The rim of the screen: over the edge and down
     const rim = [];
     for (let k = 0; k <= 8; ++k) { const t = k / 8 * Math.PI / 2; rim.push([-3.500 + 4.500 * Math.sin(t), FACE + 0.6 - 4.500 * (1 - Math.cos(t)), -Math.sin(t), Math.cos(t)]); }
@@ -245,7 +253,8 @@ void main() {
   // --- the camera
   // At rest it is straight in front, just far enough for the page's pixels to match the model's.
   // near is how many times closer it has come. focus is what it looks at, and it puts that at `to`.
-  const view = { near: 1, focus: null, to: null, tiltX: 0, tiltY: 0 };
+  const view = { near: 1, // Smaller than 1 is further away
+    focus: null, to: null, tiltX: 0, tiltY: 0 };
   const FAR = 1150;
   const times = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; ++c) for (let r = 0; r < 4; ++r) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
   function look() {
@@ -277,7 +286,9 @@ void main() {
     gl.uniform2f(at.size, frame.w, frame.h);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, printed); gl.uniform1i(at.print, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shaded); gl.uniform1i(at.shade, 1);
+    const behind = !shell.facing; // From in front, the back would show through the screen's opening
     for (const p of parts) {
+      if (p.back && !behind) continue;
       gl.uniform4f(at.part, ...p.rect);
       gl.uniform3f(at.press, p.down * (p.deep ?? 0), ...p.lean);
       gl.uniform3f(at.color, ...p.color);
@@ -323,6 +334,7 @@ void main() {
   const shell = {
     view, build,
     get ready() { return !!frame; },
+    get facing() { return Math.cos(view.tiltX) * Math.cos(view.tiltY) > 0.05; }, // Whether its front can be seen
     draw() { if (!running) { last = performance.now(); running = requestAnimationFrame(step); } },
     drawNow() { render(Math.min(devicePixelRatio || 1, 2)); },
     press(name, down) {

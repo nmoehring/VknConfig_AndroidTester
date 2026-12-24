@@ -392,8 +392,41 @@
     lay();
   }
   function lay() { // The live screen lies on the model's glass, however that is turned
-    const { x, y } = plan.lcd;
-    $('lcd').style.transform = shell.view.tiltX || shell.view.tiltY ? `translate(${-x}px,${-y}px) ${shell.lay(x, y)}` : '';
+    const { x, y } = plan.lcd, { tiltX, tiltY, near } = shell.view;
+    $('lcd').style.transform = tiltX || tiltY || near !== 1 ? `translate(${-x}px,${-y}px) ${shell.lay(x, y)}` : '';
+    $('lcd').style.visibility = shell.facing ? '' : 'hidden'; // Not from behind
+  }
+
+  // Switching on: it comes from far off, turning round once, until it fills the window.
+  // Touching the screen skips it.
+  async function arrive() {
+    const body = document.body.classList;
+    if (!shell || !plan || still.matches || document.hidden) return body.remove('arriving');
+    inFlight = true;
+    const long = 2100;
+    let began = 0, skip = false;
+    const hurry = () => { skip = true; };
+    addEventListener('pointerdown', hurry, true);
+    await new Promise(done => {
+      const step = now => {
+        began ||= now;
+        const t = skip ? 1 : Math.min(1, (now - began) / long), slow = 1 - (1 - t) ** 3;
+        // It settles a hair past straight, and comes back
+        const over = Math.sin(Math.min(1, Math.max(0, (t - 0.72) / 0.28)) * Math.PI) * 0.05;
+        Object.assign(shell.view, { near: 0.1 * 10 ** slow, tiltY: t < 1 ? Math.PI * 2 * (slow - 1) + over : 0, tiltX: t < 1 ? 0.55 * (1 - slow) : 0 });
+        shell.drawNow();
+        lay();
+        body.remove('arriving');
+        if (t < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+    removeEventListener('pointerdown', hurry, true);
+    shell.view.near = 1;
+    inFlight = false;
+    lay();
+    shell.draw();
+    labels();
   }
 
   // Flies in through the screen, or back out. The calculator is a frame around the hole. What is
@@ -809,6 +842,8 @@
 
   // --- switching on
   async function start(kept) {
+    const first = !kept?.state; // Not when the page is only being updated
+    if (first && !still.matches) document.body.classList.add('arriving');
     let saved = kept?.state;
     if (!saved) try { saved = JSON.parse(localStorage.getItem('graphilator')); } catch { /* nothing saved */ }
     restore(saved);
@@ -819,14 +854,25 @@
     try {
       labels();
       const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; if (setting) timed(); });
-      if (!v) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
+      if (!v) { document.body.classList.remove('arriving'); return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']); }
       engine = await Voxigen();
       view = v;
       view.home(poses[state.program]);
-      show(true);
+      show(!first);
       if (building()) frameIt();
+      if (first) {
+        const rises = !building() && state.program !== 'rule' && !still.matches;
+        if (rises) { view.cut = 1 / 128; view.draw(); } // Bare graph paper, until it has landed
+        await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
+        dress(true);
+        await frames(2);
+        await arrive();
+        if (rises) grow();
+      }
       tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
     } catch (error) {
+      document.body.classList.remove('arriving');
+      inFlight = false;
       console.error(error);
       tell(['起動できません。', `Couldn't start: ${error.message}`]);
     }
