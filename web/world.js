@@ -73,6 +73,7 @@ uniform vec3 dim;         // Light from the whole sky
 uniform vec4 tint;        // The colour of the hour, and how far everything takes it on
 uniform mat4 fromSun;
 uniform vec4 shade;       // Middle of the shadow map on the ground, its reach, and whether to use it
+uniform vec2 dark;        // How dark the hour is, and whether darkness is a colour
 uniform float dot_;       // 1 when this is so far away that it is only a dark speck
 uniform float solid;      // Less than 1 for the blur behind something moving
 uniform sampler2DShadow shadows;
@@ -93,6 +94,34 @@ float sunlight() {
   sum += texture(shadows, q + vec3(-px, px, 0)) + texture(shadows, q + vec3(px, px, 0));
   return mix(sum * 0.25, 1.0, smoothstep(0.8, 1.0, edge));
 }
+// Darkness is never black, which glasses that you see through can't show. It is a colour, and the
+// darker, the further it goes from the thing's own colour to red, to purple, to blue. Less of it
+// is lit as well, so that in the room around you more shows through.
+vec3 darken(vec3 base, float d) {
+  vec3 hue = d < 0.64 ? mix(vec3(1.0, 0.13, 0.10), vec3(0.40, 0.07, 0.62), smoothstep(0.32, 0.64, d))
+                      : mix(vec3(0.40, 0.07, 0.62), vec3(0.03, 0.10, 0.66), smoothstep(0.64, 0.96, d));
+  float bright = 0.10 + 1.25 * dot(base, vec3(0.30, 0.55, 0.15));
+  return mix(base, bright * hue, 0.88 * smoothstep(0.02, 0.34, d)) * mix(1.15, 0.42, d);
+}
+// How much of the sun gets here, over a circle on this face as wide as a few voxels. The edge of a
+// shadow is then wide enough to go through every colour, and a small thing's shadow never gets
+// as dark as a big one's.
+float softSunlight() {
+  vec2 out_ = abs(world.xz - shade.xy) / shade.z;
+  float edge = max(out_.x, out_.y);
+  if (shade.w < 0.5 || edge > 1.0) return 1.0;
+  vec3 a = abs(normal.y) > 0.5 ? vec3(1, 0, 0) : vec3(0, 1, 0), b = cross(normal, a);
+  vec3 p = (fromSun * vec4(world + normal * 0.35, 1.0)).xyz * 0.5 + 0.5;
+  vec3 pa = mat3(fromSun) * a * 0.5, pb = mat3(fromSun) * b * 0.5;
+  if (any(greaterThan(abs(p - 0.5), vec3(0.49)))) return 1.0;
+  p.z -= 0.0006;
+  float turned = 0.5 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))), sum = 0.0;
+  for (int i = 0; i < 16; ++i) {
+    float r = 3.8 * sqrt((float(i) + 0.5) / 16.0), t = turned + float(i) * 2.39996;
+    sum += texture(shadows, p + pa * r * cos(t) + pb * r * sin(t));
+  }
+  return mix(sum / 16.0, 1.0, smoothstep(0.8, 1.0, edge));
+}
 void main() {
   vec3 base = palette[kind & 31u];
   base *= base;
@@ -103,15 +132,24 @@ void main() {
   base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z));
 
   float facing = max(dot(normal, sun), 0.0);
-  float lit = facing > 0.0 ? facing * sunlight() : 0.0;
+  bool coloured = dark.y > 0.5;
+  float lit = facing > 0.0 ? facing * (coloured ? softSunlight() : sunlight()) : 0.0;
   vec3 light = dim * (0.72 + 0.28 * normal.y + 0.08 * abs(normal.x)) + sunColor * lit;
   vec3 toEye = eye - world;
   float far = length(toEye);
-  light += lamp.rgb * max(dot(normal, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
+  float near_ = max(dot(normal, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
+  light += lamp.rgb * near_;
   // In coloured light, things of other colours would turn black. They keep their brightness instead.
-  base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
-  vec3 color = base * light + dim * 0.05 * tint.a;
-  color = mix(color, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
+  vec3 color;
+  if (coloured) {
+    float d = (1.0 - min(lit / clamp(sun.y * 0.95, 0.2, 0.38), 1.0)) * (0.90 - 0.10 * normal.y);
+    if (normal.y > 0.5) d /= 0.80; // The ground under something gets darkest of all
+    d = mix(dark.x, 1.0, d) - 0.6 * near_ * step(0.01, lamp.r);
+    color = mix(darken(base, clamp(d, 0.0, 1.0)), darken(vec3(0.02), 0.95), dot_);
+  } else {
+    base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
+    color = mix(base * light + dim * 0.05 * tint.a, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
+  }
 
   // 3. Water is one more fog, with a flat top. It eats red light first.
   if (world.y < water) {
@@ -181,13 +219,14 @@ void main() {}`;
   for (let i = 1, c; (c = engine._vox_color(i)) >= 0; ++i) PALETTE.set([c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), i * 3);
 
   const LIGHTS = {
-    day: { sun: [0.5, 0.72, 0.36], sunColor: [0.86, 0.79, 0.67], dim: [0.36, 0.39, 0.47], high: [0.16, 0.42, 0.75], low: [0.72, 0.80, 0.86], lamp: [0, 0, 0, 1], filter: [1, 1, 1, 0] },
+    day: { sun: [0.5, 0.72, 0.36], sunColor: [0.86, 0.79, 0.67], dim: [0.36, 0.39, 0.47], high: [0.16, 0.42, 0.75], low: [0.72, 0.80, 0.86], lamp: [0, 0, 0, 1], filter: [1, 1, 1, 0], dark: 0 },
     // Glasses that you see through can't show black, only add light. So these get darker by
     // changing colour, as a film does with a filter, and never go below a glow.
-    dusk: { sun: [0.62, 0.24, 0.52], sunColor: [1.3, 0.46, 0.26], dim: [0.46, 0.20, 0.17], high: [0.30, 0.05, 0.09], low: [0.95, 0.30, 0.16], lamp: [0, 0, 0, 1], filter: [0.95, 0.42, 0.34, 0.35] },
-    purple: { sun: [0.70, 0.30, 0.30], sunColor: [0.46, 0.22, 0.62], dim: [0.30, 0.17, 0.48], high: [0.09, 0.025, 0.24], low: [0.42, 0.16, 0.52], lamp: [0.5, 0.25, 0.3, 60], filter: [0.66, 0.40, 1.0, 0.6] },
-    blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.06, 0.15, 0.46], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8] }
+    dusk: { sun: [0.62, 0.24, 0.52], sunColor: [1.3, 0.46, 0.26], dim: [0.46, 0.20, 0.17], high: [0.30, 0.05, 0.09], low: [0.95, 0.30, 0.16], lamp: [0, 0, 0, 1], filter: [0.95, 0.42, 0.34, 0.35], dark: 0.28 },
+    purple: { sun: [0.70, 0.30, 0.30], sunColor: [0.46, 0.22, 0.62], dim: [0.30, 0.17, 0.48], high: [0.09, 0.025, 0.24], low: [0.42, 0.16, 0.52], lamp: [0.5, 0.25, 0.3, 60], filter: [0.66, 0.40, 1.0, 0.6], dark: 0.55 },
+    blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.06, 0.15, 0.46], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8], dark: 0.80 }
   };
+  LIGHTS.plain = { ...LIGHTS.day, dark: null }; // Where shade is only less light
   const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
   const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
 
@@ -578,6 +617,7 @@ void main() {}`;
     gl.uniform4f(scene.at.lamp, ...light.lamp);
     gl.uniform3f(scene.at.dim, ...light.dim);
     gl.uniform4f(scene.at.tint, ...light.filter);
+    gl.uniform2f(scene.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
     gl.uniform1i(scene.at.shadows, 0);
     gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
     gl.activeTexture(gl.TEXTURE0);

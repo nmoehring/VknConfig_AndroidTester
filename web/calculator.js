@@ -28,7 +28,7 @@
 
   // Walking through the land. Each choice is a name in world.js.
   const outside = {
-    light: [['昼', 'ひる', 'day', 'day'], ['夕焼け', 'ゆうやけ', 'red dusk', 'dusk'], ['宵', 'よい', 'purple', 'purple'], ['闇夜', 'やみよ', 'blue night', 'blue']],
+    light: [['昼', 'ひる', 'day', 'day'], ['夕焼け', 'ゆうやけ', 'red', 'dusk'], ['宵', 'よい', 'purple', 'purple'], ['闇夜', 'やみよ', 'blue', 'blue'], ['普通の昼', 'ふつう', 'plain', 'plain']],
     fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist']],
     motion: [['滑る', 'すべる', 'glide', 'glide'], ['止める', 'とめる', 'held', 'held'], ['60コマ', 'ろくじゅうこま', '60 fps', 'smooth']],
     detail: [['自然', 'しぜん', 'natural', 'natural'], ['8ビット', 'はちビット', '8-bit', 'blocky']]
@@ -316,7 +316,7 @@
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, by: 1, reach: 4, filled: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, by: 1, reach: 4, filled: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
