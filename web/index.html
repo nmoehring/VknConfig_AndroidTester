@@ -39,10 +39,15 @@ header p{margin:0;font-weight:800;font-size:15px}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 canvas[hidden]{display:none}
 #line{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;display:flex;justify-content:space-between;gap:10px;background:#e9f0dce0}
+#say.sign{font-size:25px;line-height:1.1;font-weight:800;color:#b8365a;padding:0 4px;white-space:pre}
 #say{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #formula{cursor:text;position:absolute;left:0;right:0;top:0;max-height:62%;overflow:auto;padding:5px 9px 7px;font-size:21px;line-height:1.4;overflow-wrap:anywhere;background:linear-gradient(#e9f0dcf2,#e9f0dccc)}
 #formula[hidden]{display:none}
-#formula sup{font-size:.72em;line-height:0;vertical-align:.62em}
+#formula sup{font-size:max(.74em,11px);line-height:0;vertical-align:.62em}
+#formula .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:max(.88em,11px);line-height:1.12;padding:0;margin:0 2px}
+#formula .frac>span{padding:0 3px;min-width:.8em;text-align:center}
+#formula .frac>span+span{border-top:1.5px solid}
+#formula .hole{opacity:.45}
 #formula.typing{background:#e9f0dc}
 #formula span{cursor:pointer;padding:3px 0}
 #formula .chosen{background:#ffa9c0;box-shadow:0 0 0 1px #ffa9c0}
@@ -202,6 +207,7 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 <script src="world.js"></script>
 <script src="shelf.js"></script>
 <script src="shell.js"></script>
+<script src="editor.js"></script>
 <script src="calculator.js"></script>
 </body>
 </html>

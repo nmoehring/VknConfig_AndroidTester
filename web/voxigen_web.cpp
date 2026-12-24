@@ -118,7 +118,7 @@ extern "C"
         try
         {
             const voxigen::Algebra out = how == 1 ? f->derivative(static_cast<char>(by)) : how == 2 ? f->integral(static_cast<char>(by)) : *f;
-            const std::string text = out.write();
+            const std::string text = out.show();
             if (!voxigen::Algebra::read(text)) // Too long to read again
                 return 3;
             g_text = text;

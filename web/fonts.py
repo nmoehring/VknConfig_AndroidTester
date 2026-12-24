@@ -6,7 +6,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 here = os.path.dirname(os.path.abspath(__file__))
-text = ''.join(open(os.path.join(here, f), encoding='utf8').read() for f in ('index.html', 'calculator.js'))
+text = ''.join(open(os.path.join(here, f), encoding='utf8').read() for f in ('index.html', 'calculator.js', 'editor.js'))
 text += ''.join(map(chr, range(0x20, 0x7F))) + 'āīūēō“”‘’…·×÷−'
 wanted = {ord(c) for c in text if ord(c) >= 0x20}
 for name, out in (('dotgothic16-{}-400', 'dot'), ('m-plus-rounded-1c-{}-500', 'round-500'), ('m-plus-rounded-1c-{}-800', 'round-800')):

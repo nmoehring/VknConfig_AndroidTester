@@ -69,127 +69,61 @@
   // Graphs. An expression is plain text, in the language of VoxAlgebra.hpp: brackets, exponents,
   // multiplication and addition. Nothing is taken away or divided, and nothing is worked out for you.
   const REACH = [2, 4, 8, 16, 32];
-  const EXAMPLES = ['4^-1(x^2+z^2)', '8^-1(x^3+-3x*z^2)', 'x^2', '4(1+x^2+z^2)^-1', '3^-1x^3+-x', '(x^2+z^2)^(2^-1)', '2^x', 'x^-1', '2^-1x*z', '(16+-x^2+-z^2)^(2^-1)'];
+  // Exponents are always in brackets, and in them [1|2] is a fraction. See editor.js.
+  const EXAMPLES = ['4^(-1)(x^(2)+z^(2))', '8^(-1)(x^(3)+-3x*z^(2))', 'x^(2)', '4(1+x^(2)+z^(2))^(-1)', '3^(-1)x^(3)+-x', '(x^(2)+z^(2))^([1|2])', '2^(x)', 'x^(-1)', '2^(-1)x*z', '(16+-x^(2)+-z^(2))^([1|2])', '2x^([2|3])'];
   const algebra = { // Talks to the engine
     put(text) { const at = engine._vox_text(text.length); for (let i = 0; i < text.length; ++i) engine.HEAPU8[at + i] = text.charCodeAt(i); },
     get() { const at = engine._vox_text(-1); return String.fromCharCode(...engine.HEAPU8.subarray(at, at + engine._vox_text_length())); },
     run(text, how, by = 'x') { this.put(text); const said = engine._vox_algebra(how, by.charCodeAt(0)); return { said, text: this.get() }; },
     uses(text, v) { this.put(text); return !!engine._vox_uses(v.charCodeAt(0)); }
   };
-  // The parts of an expression, each knowing where it starts and ends, so that they can be
-  // touched. Unlike the engine, this accepts one that is only half typed.
-  function parts(text) {
-    let i = 0;
-    const make = (k, s, kids = []) => ({ k, s, e: i, kids });
-    const sum = () => { const s = i, all = [product()]; while (text[i] === '+') { ++i; all.push(product()); } return all.length > 1 ? make('sum', s, all) : all[0]; };
-    const product = () => { const s = i, all = [power()]; while (i < text.length && !/[+)^]/.test(text[i])) { if (text[i] === '*') ++i; all.push(power()); } return all.length > 1 ? make('product', s, all) : all[0]; };
-    const power = () => {
-      const s = i;
-      if (text[i] === '-') { ++i; const inside = power(); return make('neg', s, [inside]); }
-      const base = atom();
-      if (text[i] !== '^') return base;
-      ++i;
-      const up = power();
-      return make('pow', s, [base, up]);
-    };
-    const atom = () => {
-      const s = i;
-      if (/\d/.test(text[i])) { while (/\d/.test(text[i])) ++i; return make('number', s); }
-      if (/[xz]/.test(text[i])) { ++i; return make('letter', s); }
-      const k = text[i] === '(' ? 'group' : text.startsWith('log(', i) ? 'log' : text[i] === 'S' ? 'integral' : 'hole';
-      if (k === 'hole') { if (i < text.length && !/[+*)^]/.test(text[i])) ++i; return make(k, s); }
-      i += { group: 1, log: 4, integral: 3 }[k];
-      const inside = sum();
-      if (text[i] === ')') ++i;
-      return make(k, s, [inside]);
-    };
-    const all = sum();
-    return all.e < text.length ? { k: 'sum', s: 0, e: text.length, kids: [all] } : all;
-  }
-  // From the smallest part that has a place in it, out to the whole. What is directly inside
-  // brackets counts as the brackets.
-  function around(text, at) {
-    const path = [];
-    for (let n = parts(text); n; n = n.kids.find(k => k.s <= at && at < k.e)) path.unshift(n);
-    return path.filter((n, i) => n.e > n.s && path[i + 1]?.k !== 'group');
-  }
-  const lineage = (text, s, e) => { const path = []; for (let n = parts(text); n; n = n.kids.find(k => k.s <= s && e <= k.e && k.e > k.s)) { path.unshift(n); if (n.s === s && n.e === e && !n.kids.some(k => k.s === s && k.e === e)) break; } return path[0]?.s === s && path[0].e === e ? path : null; };
-
-  // Turns one part into its inverse, whatever that is where it stands: something added becomes
-  // its negative, something multiplied goes to the power -1, a power becomes a root, and an
-  // integral becomes a derivative. Doing it twice changes it back.
-  function flipped(text, path) {
-    let [n, up] = path, at = 0;
-    if (up?.k === 'pow' && up.kids[0] === n) { n = up; up = path[++at + 1]; } // What is raised goes with its power
-    if (up?.k === 'neg' && path[at + 2]?.k !== 'product') { n = up; up = path[++at + 1]; }
-    const t = text.slice(n.s, n.e), of = k => text.slice(k.s, k.e);
-    const put = (r, kind, from = n) => ({ text: text.slice(0, from.s) + r + text.slice(from.e), s: from.s, e: from.s + r.length, kind });
-    if (n.k === 'integral') { const { said, text: r } = algebra.run(of(n.kids[0]), 1, text[n.s + 1]); return said && said !== 3 ? put(up && !/^([\dxz]+|\(.*\))$/.test(r) ? `(${r})` : r, 'derivative') : null; }
-    if (up?.k === 'pow') { // It is the exponent
-      if (t === '-1') return put(of(up.kids[0]), 'power', up);
-      const inside = n.k === 'group' && n.kids[0].k === 'pow' && of(n.kids[0].kids[1]) === '-1' ? n.kids[0].kids[0] : null;
-      return put(inside ? of(inside) : `(${t}^-1)`, 'power');
-    }
-    if (up?.k === 'product' || up?.k === 'neg') {
-      const turn = m => {
-        if (m.k === 'neg') return '-' + turn(m.kids[0]);
-        if (m.k !== 'pow') return of(m) + '^-1';
-        const [base, e] = m.kids.map(of);
-        return e === '-1' ? base : base + '^' + (e[0] === '-' ? e.slice(1) : '-' + e);
-      };
-      return put(turn(n), 'product');
-    }
-    if (t[0] === '-') { const bare = n.k === 'neg' && n.kids[0].k === 'group' && of(n.kids[0]).endsWith(')') ? of(n.kids[0].kids[0]) : t.slice(1); return put(up?.k === 'sum' || !up ? bare : t.slice(1), 'sum'); }
-    return put('-' + (n.k === 'sum' ? `(${t})` : t), 'sum');
-  }
-
-  // As people write it. Exponents go up where they belong, without their brackets. Every
-  // character remembers its place, so that it can be touched.
+  // As people write it. Exponents go up where they belong, without their brackets, and a fraction
+  // is one number over another. Every character remembers its place, so that it can be touched.
   function written(text, chosen, caret = -1) {
     let placed = false;
-    const endOf = i => { // Where the exponent that starts here ends
-      if (text[i] === '-') ++i;
-      const n = /^(\d+|log\(|S[xz]?\(?|\(|.)?/.exec(text.slice(i))[0];
-      let k = i + n.length;
-      if (n.endsWith('(')) for (let deep = 1; deep && k < text.length; ++k) deep += text[k] === '(' ? 1 : text[k] === ')' ? -1 : 0;
-      return text[k] === '^' ? endOf(k + 1) : k;
-    };
-    const closes = (i, end) => { let deep = 0; for (let k = i; k < end; ++k) { deep += text[k] === '(' ? 1 : text[k] === ')' ? -1 : 0; if (!deep) return k === end - 1; } return true; };
-    const letter = (to, i, show) => { const e = document.createElement('span'); e.textContent = show; e.dataset.i = i; if (chosen && i >= chosen[0] && i < chosen[1]) e.className = 'chosen'; to.append(e); };
-    const mark = to => { placed = true; to.append(Object.assign(document.createElement('b'), { className: 'caret' })); };
-    const fill = (to, i, end) => {
-      while (i < end) {
-        if (i === caret && !placed) mark(to);
-        const c = text[i];
-        if (c === '^') {
-          const up = document.createElement('sup'), stop = Math.min(end, endOf(i + 1));
-          const bare = text[i + 1] === '(' && closes(i + 1, stop), last = bare && text[stop - 1] === ')' && stop - i > 2;
-          if (stop === i + 1) { if (caret === stop) mark(up); up.append('\u25a1'); } else fill(up, i + 1 + bare, stop - last);
-          to.append(up);
-          i = stop;
-        } else if (c === 'S') { letter(to, i, '∫'); i += 2; to.lastChild.after(''); const v = text[i - 1]; let k = i, deep = 0; do { deep += text[k] === '(' ? 1 : text[k] === ')' ? -1 : 0; ++k; } while (deep && k < end); fill(to, i, k); letter(to, i - 2, `d${v}`); i = k; }
-        else { letter(to, i, { '*': '×', '-': '−' }[c] ?? c); ++i; }
+    const within = (s, e) => chosen && s >= chosen[0] && e <= chosen[1] ? 'chosen' : '';
+    const box = (to, tag, n, kind = '') => { const e = document.createElement(tag); e.className = `${kind} ${within(n.s, n.e)}`; e.dataset.i = n.s; to.append(e); return e; };
+    const letter = (to, i, show) => { const e = document.createElement('span'); e.textContent = show; e.dataset.i = i; e.className = within(i, i + 1); to.append(e); };
+    const mark = (to, at) => { if (at === caret && !placed) { placed = true; to.append(Object.assign(document.createElement('b'), { className: 'caret' })); } };
+    const draw = (to, n) => {
+      if (n.k === 'hole') { // Something is missing here
+        const here = n.s === caret;
+        mark(to, n.s);
+        if (!here || /[([|]/.test(text[n.s - 1] ?? '')) { const e = document.createElement('span'); e.textContent = '\u25a1'; e.className = 'hole'; e.dataset.at = n.s; to.append(e); }
+        return;
       }
-      if (caret === end && !placed) mark(to);
+      if (n.k === 'up') { const up = box(to, 'sup', n); draw(up, n.kids[0]); return mark(up, n.e - 1); }
+      if (n.k === 'frac') { const f = box(to, 'span', n, 'frac'); for (const half of n.kids) { const h = box(f, 'span', half); draw(h, half.kids[0]); mark(h, half.e); } return; }
+      if (n.k === 'integral') { letter(to, n.s, '∫'); draw(to, n.kids[0]); mark(to, n.e - 1); return letter(to, n.s, ` d${text[n.s + 1]}`); }
+      for (let i = n.s; i < n.e;) {
+        mark(to, i);
+        const kid = n.kids.find(k => k.s === i && (k.e > i || k.k === 'hole') && !k.done);
+        if (kid) { kid.done = true; draw(to, kid); i = kid.e; continue; }
+        if (!(n.k === 'pow' && text[i] === '^')) letter(to, i, { '*': '×', '-': '−' }[text[i]] ?? text[i]);
+        ++i;
+      }
+      const end = n.kids.at(-1);
+      if (end?.k === 'hole' && !end.done) draw(to, end);
     };
     const out = document.createDocumentFragment();
-    fill(out, 0, text.length);
+    draw(out, Editor.parse(text));
+    mark(out, text.length);
     return out;
   }
   const UP = { '-': '⁻', x: 'ˣ', z: 'ᶻ' };
-  const inLine = text => text.replace(/\^(-?(?:\d+|[xz]))/g, (_, n) => [...n].map(c => UP[c] ?? '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')).replaceAll('*', '×').replaceAll('-', '−'); // For names, which have no raised letters
+  const inLine = text => text.replace(/\^\((-?(?:\d+|[xz]))\)/g, (_, n) => [...n].map(c => UP[c] ?? '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')).replaceAll('*', '×').replaceAll('-', '−').replaceAll('|', '/').replace(/[[\]]/g, ''); // For names, which have no raised letters
   programs.graph = {
     name: ['グラフ', 'gurafu', 'Graph'], short: ['グラフ', 'gurafu', 'graph'], height: 0.57, jelly: jelly({ ...crystal(0.07) }),
     get soft() { const r = REACH[state.reach]; return [state.by ? ['z で', 'ぜっと', 'by z'] : ['x で', 'えっくす', 'by x'], [`±${r}`, '', `±${r}`], state.filled ? ['中まで', 'なかまで', 'filled'] : ['面', 'めん', 'surface'], ['例', 'れい', 'example'], ['+C', 'ていすう', '+C']]; },
     on: () => -1, numbers: () => [], get: () => 0, set() {},
     build(s) { algebra.put(s.f); if (!engine._vox_graph(REACH[s.reach], s.filled)) { s.f = EXAMPLES[0]; algebra.put(s.f); engine._vox_graph(REACH[s.reach], s.filled); } },
     press(i, s) {
-      if (i === 0) { s.by ^= 1; keep(); return tell(s.by ? ['z で微分、積分します。', 'Derivatives and integrals go by z.'] : ['x で微分、積分します。', 'Derivatives and integrals go by x.']); }
+      if (i === 0) { s.by ^= 1; return keep(); }
       remember();
-      if (i === 1) { s.reach = (s.reach + 1) % REACH.length; show(); tell([`−${REACH[s.reach]} から ${REACH[s.reach]} まで。`, `From −${REACH[s.reach]} to ${REACH[s.reach]}.`]); }
-      if (i === 2) { s.filled ^= 1; show(); tell(s.filled ? ['y = 0 まで詰めました。', 'Filled in to y = 0.'] : ['表面だけです。', 'Only the surface.']); }
-      if (i === 3) graphOf(EXAMPLES[(EXAMPLES.indexOf(s.f) + 1) % EXAMPLES.length], ['例です。', 'An example.'], true);
-      if (i === 4) { const r = algebra.run(`${s.f}+1`, 0); if (r.said === 1 || r.said === 2) graphOf(r.text, ['C は何でもいいので、1 上げました。', 'C could be anything, so up by 1.'], true); }
+      if (i === 1) { s.reach = (s.reach + 1) % REACH.length; show(); }
+      if (i === 2) { s.filled ^= 1; show(); }
+      if (i === 3) graphOf(EXAMPLES[(EXAMPLES.indexOf(s.f) + 1) % EXAMPLES.length], true);
+      if (i === 4) { const r = algebra.run(`${s.f}+1`, 0); if (r.said === 1 || r.said === 2) graphOf(r.text, true); } // It could be anything
     }
   };
   function graphPose() { // One in x alone is seen from the front, and a surface from a corner
@@ -197,7 +131,7 @@
     return flat ? { turn: Math.PI / 2 - 0.3, tilt: 0.2, zoom: 0.98 } : { turn: Math.PI / 2 - 0.62, tilt: 0.5, zoom: 0.8 };
   }
   // Shows a new graph. If the view fitted the old one, it may need to move.
-  function graphOf(text, said, remembered) {
+  function graphOf(text, remembered) {
     if (!remembered) remember();
     const was = state.program === 'graph' && algebra.uses(state.f, 'z');
     const moved = state.program !== 'graph' || was !== algebra.uses(text, 'z');
@@ -208,16 +142,16 @@
     setting = false;
     if (moved) view.home(graphPose());
     show(moved);
-    tell(said);
   }
   function change2(how) { // The derivative, 1, or the integral, 2, of what is typed or of what is drawn
-    const by = state.by ? 'z' : 'x', from = typed && !/^\d+$/.test(typed) || state.program !== 'graph' && typed ? typed : state.f;
+    const by = state.by ? 'z' : 'x', from = Editor.tidy(typed && !/^\d+$/.test(typed) || state.program !== 'graph' && typed ? typed : state.f);
     if (state.program !== 'graph' && !typed) return run('graph');
     const { said, text } = algebra.run(from, how, by);
     if (!said) { buzz('no'); return tell(['まだ式になっていません。', "That isn't an expression yet."]); }
     if (said === 3) { buzz('no'); return tell(['数が大きすぎます。', 'The numbers got too big.']); }
-    graphOf(text, how === 1 ? [`${by} で微分しました。`, `The derivative, by ${by}.`] : said === 2 ? ['式では書けない積分ですが、描けます。', 'No formula, but it can be drawn.'] : [`${by} で積分しました。+C`, `The integral, by ${by}. +C`]);
+    graphOf(text);
     lastRewrite = { how, from };
+    labels();
   }
 
   // The creator. It edits the tree in Voxigen's memory, so build() only puts one there.
@@ -385,7 +319,7 @@
     const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, by: 1, reach: 4, filled: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
-    if (typeof saved.f === 'string' && /^[\dxzSlog()+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
+    if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
     state.program = saved.program;
     state.english = !!saved.english;
   }
@@ -396,8 +330,20 @@
   const pick = label => label[state.english ? 1 : 0];
   const words3 = (label, ja, en) => [`${label[0]} ${ja}`, `${label[2]}: ${en}`];
   const program = () => programs[state.program];
-  const drawn = () => { if (state.program === 'graph') return ['描きました。', 'Drawn.']; const n = program().get(state); return [`ルール ${n} を描きました。`, `Rule ${n}, drawn.`]; };
-  function tell(m) { message = m; $('say').textContent = pick(m); }
+  const drawn = () => { const n = program().get(state); return [`ルール ${n} を描きました。`, `Rule ${n}, drawn.`]; };
+  // What is being worked on in a formula is shown by its operator. A message takes its place until
+  // the next key.
+  let spoken = false;
+  const algebraic = () => !!typed && (state.program === 'graph' || !/^\d+$/.test(typed));
+  const formulaic = () => !walking && !setting && !big && (algebraic() || (state.program === 'graph' && !!engine));
+  const SIGNS = { '+': 'adding', '(−)': 'negative', '×': 'multiplying', '÷': 'dividing', 'xⁿ': 'power', 'ⁿ√': 'root', '∂': 'derivative', '∫': 'integral' };
+  function say() {
+    const sign = formulaic() && !spoken;
+    $('say').textContent = !sign ? pick(message) : lastRewrite && !typed && !chosen ? ' ∂∫'[lastRewrite.how] : Editor.sign(typed || chosen ? formulaNow() : { text: state.f, at: 0, sel: [0, state.f.length] });
+    $('say').classList.toggle('sign', sign);
+    if (sign) $('say').setAttribute('aria-label', SIGNS[$('say').textContent]); else $('say').removeAttribute('aria-label');
+  }
+  function tell(m) { message = m; spoken = true; say(); }
 
   function labels() {
     const small = w => state.english ? w[2] : w[1];
@@ -424,12 +370,16 @@
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     if (menuOpen()) drawMenu();
     // An expression is written large across the top. A rule's number is small, in the corner.
-    const algebraic = typed && (state.program === 'graph' || !/^\d+$/.test(typed));
-    $('typed').textContent = typed && !algebraic ? typed + '_' : '';
-    const formula = $('formula'), shows = !walking && !setting && (algebraic || (state.program === 'graph' && engine));
-    formula.hidden = !shows;
-    if (shows) { formula.replaceChildren('y = ', written(algebraic ? typed : state.f, chosen, algebraic && !chosen ? caret : -1)); formula.classList.toggle('typing', !!algebraic); if (algebraic && caret === typed.length) formula.scrollTop = formula.scrollHeight; }
-    $('say').textContent = pick(message);
+    $('typed').textContent = typed && !algebraic() ? typed + '_' : '';
+    const formula = $('formula');
+    formula.hidden = !formulaic();
+    if (formulaic()) {
+      formula.replaceChildren('y = ', written(algebraic() ? typed : state.f, chosen, algebraic() && !chosen ? caret : -1));
+      formula.classList.toggle('typing', algebraic());
+      const at = formula.querySelector('.caret, .chosen'); // Kept in sight
+      if (at) { const a = at.getBoundingClientRect(), b = formula.getBoundingClientRect(), k = b.height / formula.offsetHeight || 1; if (a.bottom > b.bottom || a.top < b.top) formula.scrollTop += (a.bottom - b.bottom) / k + 12; }
+    }
+    say();
     dress();
   }
 
@@ -832,6 +782,7 @@
     }));
   }
   function pickItem(name) {
+    spoken = false;
     if (menuPage === 'shelf') return open(name);
     if (menuPage === 'starts') return begin(name);
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
@@ -851,7 +802,8 @@
     view.home(poses[state.program]);
     show(true);
     if (name === 'make') frameIt();
-    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : name === 'graph' ? ['式を打って「描く」。', 'Type something, then draw.'] : name === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+    if (name === 'graph') { spoken = false; return labels(); }
+    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : name === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
   }
 
   function step(by) {
@@ -866,13 +818,13 @@
 
   function draw() {
     const p = program();
-    if (!typed) { show(true); return tell(drawn()); }
+    if (!typed) { show(true); if (state.program !== 'graph') tell(drawn()); return; }
     if (state.program === 'graph' || /\D/.test(typed)) {
-      const { said } = algebra.run(typed, 0), text = typed;
+      const text = Editor.tidy(typed), { said } = algebra.run(text, 0);
       if (!said) { buzz('no'); return tell(['まだ式になっていません。', "That isn't an expression yet."]); }
       const still_ = !/[xz]/.test(text);
-      if (still_) { algebra.put(text); const high = Math.abs(engine._vox_at(0, 0)), fits = REACH.findIndex(r => high < r * 0.8); if (fits > state.reach || high * 8 < REACH[state.reach]) { remember(); state.reach = fits < 0 ? REACH.length - 1 : fits; } } // Nothing is worked out. 2+2 is 2+2, and that is where it is drawn.
-      return graphOf(text, still_ && /[+*^]/.test(text) ? [`${inLine(text)} は ${inLine(text)} です。`, `${inLine(text)} is ${inLine(text)}.`] : ['描きました。項に触れます。', 'Drawn. Touch a term to pick it.']);
+      if (still_) { algebra.put(text); const high = Math.abs(engine._vox_at(0, 0)), fits = REACH.findIndex(r => high < r * 0.8); if (fits > state.reach || high * 8 < REACH[state.reach]) { remember(); state.reach = fits < 0 ? REACH.length - 1 : fits; } } // Nothing is worked out. It only has to be in sight.
+      return graphOf(text);
     }
     const n = Number(typed);
     typed = '';
@@ -907,7 +859,7 @@
     words() { state.english = !state.english; keep(); labels(); },
     up: () => cut(1 / 64), down: () => cut(-1 / 64),
     left: () => { stop(); view.turn += 0.13; view.draw(); }, right: () => { stop(); view.turn -= 0.13; view.draw(); },
-    del() { rubOut(); labels(); }, clear() { typed = ''; caret = 0; chosen = null; labels(); tell(['消しました。', 'Cleared.']); },
+    del() { typed = typed.slice(0, -1); caret = typed.length; labels(); }, clear() { typed = ''; caret = 0; chosen = null; labels(); },
     prev: () => step(-1), next: () => step(1), draw
   };
   function cut(by) {
@@ -919,50 +871,21 @@
     tell(view.cut === 1 ? ['全体です。', 'The whole of it.'] : [`断面 ${Math.round(view.cut * 128)}`, `Cut at ${Math.round(view.cut * 128)}`]);
   }
 
-  // Adds what a key stands for where the caret is, if it can go there. If a part is chosen,
-  // numbers and letters take its place, and + × and powers go on after it.
-  function type(key) {
-    if (typed.length > 90) return false;
-    let before = typed.slice(0, caret), after = typed.slice(caret);
-    if (chosen) {
-      const text = typed || state.f, [from, to] = chosen, part = text.slice(from, to), replaces = /^([\dxz]|par)$/.test(key);
-      const k = lineage(text, from, to)?.[0].k;
-      before = text.slice(0, from) + (replaces ? '' : key === 'pow' && /^(sum|product|neg|pow)$/.test(k) ? `(${part})` : part);
-      after = text.slice(to);
+  // --- the formula. What is drawn stays as it is until something in it changes.
+  const formulaNow = () => ({ text: typed || (state.program === 'graph' ? state.f : ''), at: typed ? caret : state.f.length, sel: chosen });
+  function edit(next) {
+    if (!next) buzz('no');
+    else {
+      if (typed || !next.sel || next.text !== state.f) typed = next.text;
+      caret = next.at;
+      chosen = next.sel;
+      lastRewrite = null;
     }
-    const last = before.at(-1) ?? '', ended = /[\dxz)]/.test(last);
-    if (/^[\dxz]$/.test(key)) before += last === ')' && /\d/.test(key) || /[xz]/.test(last) && /\d/.test(key) ? '*' + key : key;
-    else if (key === '+' || key === '×' || key === 'pow') { if (!ended) return false; before += { '+': '+', '×': '*', pow: '^' }[key]; }
-    else { // Closes a bracket if there is one to close and something in it
-      const open = before.split('(').length - before.split(')').length;
-      before += open > 0 && ended && !after ? ')' : '(';
-    }
-    typed = before + after;
-    caret = before.length;
-    chosen = null;
-    return true;
-  }
-  function rubOut() {
-    if (chosen) { const text = typed || state.f; typed = text.slice(0, chosen[0]) + text.slice(chosen[1]); caret = chosen[0]; chosen = null; return; }
-    if (!typed && state.program === 'graph') { typed = state.f; caret = typed.length; return; }
-    const before = typed.slice(0, caret).replace(/(log\(|S[xz]\(|.)$/, '');
-    typed = before + typed.slice(caret);
-    caret = before.length;
-  }
-  // Touching the formula chooses the smallest part there. Touching it again takes in more.
-  function choosePart(at) {
-    const text = typed || state.f;
-    if (at === null) { chosen = null; if (typed) caret = typed.length; return labels(); }
-    const path = around(text, at), now = chosen ? path.findIndex(n => n.s === chosen[0] && n.e === chosen[1]) : -1;
-    const n = path[now + 1];
-    chosen = n ? [n.s, n.e] : null; // Past the whole of it, nothing
-    tell(chosen ? ['「反転」で逆にします。', 'Flip turns it into its inverse.'] : message);
     labels();
   }
-  const FLIPS = {
-    sum: ['足し算の逆。', 'The inverse of adding: a negative.'], product: ['掛け算の逆、−1 乗。', 'The inverse of times: to the −1.'],
-    power: ['べき乗の逆、根。', 'The inverse of a power: a root.'], derivative: ['積分の逆、微分。', 'The inverse of ∫: a derivative.']
-  };
+  // A new number or letter starts a new formula, unless a part is chosen. An operator goes on from the old one.
+  const type = key => edit(Editor.type(!typed && !chosen && /^([\dxz]|par)$/.test(key) || !typed && state.program !== 'graph' ? { text: '', at: 0, sel: null } : formulaNow(), { '+': '+', '×': '×' }[key] ?? key));
+  const derived = (text, by) => { const r = algebra.run(text, 1, by); return r.said && r.said !== 3 ? r.text : null; };
   function flip() {
     if (!chosen && !typed && state.program !== 'graph') return run('graph');
     if (!chosen && !typed && lastRewrite) { // Straight after a derivative or an integral, it is the other one
@@ -972,31 +895,22 @@
       if (state.f === from) state.f = f;
       return;
     }
-    const text = typed || state.f;
-    let path;
-    if (chosen) path = lineage(text, ...chosen);
-    else if (typed) { // The last thing typed
-      if (caret && /[\dxz)]/.test(typed[caret - 1])) path = around(typed, caret - 1);
-      else if (!caret || /[+(^-]/.test(typed[caret - 1])) { // Nothing there yet, so only its sign
-        if (typed[caret - 1] === '-') { typed = typed.slice(0, caret - 1) + typed.slice(caret); --caret; }
-        else { typed = typed.slice(0, caret) + '-' + typed.slice(caret); ++caret; }
-        return labels();
-      }
-    } else path = [parts(text)];
-    const r = path && path[0].k !== 'hole' && flipped(text, path);
-    if (!r) { buzz('no'); return tell(['そこは反転できません。', "That can't be flipped."]); }
-    if (typed) { const tail = typed.length - Math.max(caret, r.s); typed = r.text; caret = chosen ? typed.length : Math.max(r.e, typed.length - Math.max(0, tail)); if (chosen) chosen = [r.s, r.e]; tell(FLIPS[r.kind]); return labels(); }
-    const keepChosen = chosen && [r.s, r.e];
-    graphOf(r.text, FLIPS[r.kind]);
-    chosen = keepChosen && lineage(state.f, ...keepChosen) ? keepChosen : null;
+    if (typed) return edit(Editor.flip(formulaNow(), derived));
+    const whole = !chosen, r = Editor.flip(whole ? { text: state.f, at: 0, sel: [0, state.f.length] } : formulaNow(), derived);
+    const said = r && algebra.run(r.text, 0).said;
+    if (!said || said === 3) { buzz('no'); return labels(); }
+    graphOf(r.text);
+    if (!whole) { chosen = r.sel; caret = r.at; }
     labels();
   }
 
   function press(key) {
     if (!view || inFlight) return;
+    spoken = false;
     if (/^f\d$/.test(key) && !walking && !big) { const b = $('soft').children[key[1]]; if (b) springBack(b); }
     if (/^f\d$/.test(key)) { const sub_ = menuOpen() && menuPage; openMenu(false);
       if (building() && ((key === 'f3' && sub_ === 'morphs') || (key === 'f4' && sub_ === 'starts'))) return; // The same key closes it
+      if (typed) chosen = null;
       typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
     if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
     if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
@@ -1020,7 +934,11 @@
     }
     if (key === '∂' || key === '∫') return change2(key === '∂' ? 1 : 2);
     if (key === 'flip') return flip();
-    if (/^([\dxz+×]|pow|par)$/.test(key)) { caret = Math.min(caret, typed.length); if (!type(key)) buzz('no'); return labels(); }
+    if (/^([\dxz+×]|pow|par)$/.test(key)) return type(key);
+    if (formulaic() && !menuOpen()) {
+      if (/^(up|down|left|right)$/.test(key)) return edit(Editor.move(formulaNow(), key));
+      if (key === 'del') return edit(Editor.rub(formulaNow()));
+    }
     actions[key]?.();
   }
 
@@ -1070,7 +988,7 @@
     const b = e.target.closest('[data-k]');
     release();
     if (b && walking) { world.held.add(b.dataset.k); return; }
-    if (b) held = setTimeout(() => { held = setInterval(() => press(b.dataset.k), 50); }, 350);
+    if (b) held = setTimeout(() => { held = setInterval(() => press(b.dataset.k), formulaic() ? 220 : 50); }, 350);
   });
   $('pad').addEventListener('contextmenu', e => e.preventDefault());
   for (const x of ['pointerup', 'pointercancel', 'blur']) addEventListener(x, release);
@@ -1088,7 +1006,12 @@
   const fingers = new Map(), canvas = $('gl');
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   let pinch = 0, tap = null;
-  $('formula').addEventListener('click', e => { if (inFlight) return; const at = e.target.closest('[data-i]'); buzz('soft'); choosePart(at ? +at.dataset.i : null); });
+  $('formula').addEventListener('click', e => { if (inFlight) return; const hole = e.target.closest('[data-at]'), at = e.target.closest('[data-i]'), ed = formulaNow();
+    buzz('soft');
+    spoken = false;
+    if (!at && !hole && !typed) { chosen = null; return labels(); }
+    edit(hole ? { ...ed, at: +hole.dataset.at, sel: null } : at ? Editor.touch(ed, +at.dataset.i) : { ...ed, at: ed.text.length, sel: null });
+  });
   // offsetX and offsetY are from the corner of the drawing itself, even if it lies on its side.
   canvas.addEventListener('pointerdown', e => {
     if (!view || inFlight) return;
@@ -1156,7 +1079,7 @@
     const plays = () => state.move !== 2 && (state.intro || !still.matches);
     if (plays()) document.body.classList.add('arriving');
     switchOnShell();
-    if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\dxz+*^()-]/g, '').slice(0, 90);
+    if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\dxzSlog()[\]|+*^-]/g, '').slice(0, 400);
     caret = typed.length;
     try {
       labels();
@@ -1166,6 +1089,10 @@
       engine = await engineComing;
       mark('engine');
       view = v;
+      const modern = text => { if (!/\^(?!\()/.test(text)) return text; const r = algebra.run(text, 0); return r.said && r.said !== 3 ? r.text : ''; }; // Saved before exponents had brackets
+      state.f = modern(state.f) || EXAMPLES[0];
+      typed = modern(typed);
+      caret = typed.length;
       view.home(poses[state.program]);
       show(false);
       if (building()) frameIt();
@@ -1185,7 +1112,8 @@
         if (!rises) view.draw();
         if (rises) grow();
       }
-      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'graph' ? ['式を打って「描く」。', 'Type something, then draw.'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+      if (state.program === 'graph') { spoken = false; return labels(); }
+      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
     } catch (error) {
       document.body.classList.remove('arriving');
       inFlight = false;
