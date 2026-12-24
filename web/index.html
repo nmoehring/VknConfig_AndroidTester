@@ -21,7 +21,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #176b7c;outline-offs
 <style>
 main{user-select:none;-webkit-user-select:none;width:100%;height:100%;max-width:470px;max-height:940px;background:linear-gradient(#f9a9c7,#f08fb4);display:flex;flex-direction:column;gap:9px;padding:10px 14px 14px}
 @container(min-width:480px) and (min-height:700px){main{height:calc(100% - 24px);border-radius:30px 30px 44px 44px;box-shadow:inset 0 2px 0 var(--lit),inset 0 -7px 0 var(--deep),0 14px 0 #b34470}}
-header{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px}
+main>header,#menutop{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px}
 h1{margin:0;font-size:21px;font-weight:800;line-height:1.1}
 header p{margin:0;font-weight:800;font-size:15px}
 #glass{flex:1 1 0;min-height:170px;background:#4a1230;border-radius:16px 16px 22px 22px;padding:9px 9px 8px;display:flex;flex-direction:column}
@@ -59,30 +59,43 @@ canvas[hidden]{display:none}
 #expand svg{width:22px;height:22px;fill:var(--lcd)}
 /* With the 3D model, the page's own keys are there to be pressed but not seen. */
 .solid main{background:none!important;box-shadow:none!important;touch-action:none;padding:19px 16px 15px}
-.solid header{padding:0 9px}
+.solid main>header{padding:0 9px}
 .solid footer{padding:0 14px}
 @container(max-height:620px){.solid main{padding:16px 15px 14px}}
 .solid #glass{background:none;position:relative;z-index:1}
 .solid #keys{position:relative;z-index:3}
-.solid header,.solid footer{color:transparent}
+.solid main>header,.solid footer{color:transparent}
 .solid .k,.solid #pad button{background:none!important;box-shadow:none!important;color:transparent!important;transform:none!important}
 .solid #pad svg{visibility:hidden}
 .solid #lcd{transform-origin:0 0;border-radius:6px}
 /* Through the screen: a game or the creator has the whole window, and brings its own buttons. */
 .playing #glass{position:absolute;z-index:1;inset:0;padding:0;border-radius:0;transform-origin:0 0}
 .playing #lcd{border-radius:0;transform:none!important}
-.playing #keys,.playing header,.playing footer{pointer-events:none}
+.playing #keys,.playing main>header,.playing footer{pointer-events:none}
 .inside #shell{display:none}
-.inside #keys,.inside header,.inside footer{visibility:hidden}
+.inside #keys,.inside main>header,.inside footer{visibility:hidden}
 .inside main{background:none;box-shadow:none}
 .playing #lcd button{border-radius:9px;background:#26331fd9;color:var(--lcd)}
 .playing #lcd button:active,.playing #tools button.on{background:#c9527f}
 .playing #apps button{color:var(--lcdink);background:var(--lcd);max-width:130px}
 .playing #apps{justify-content:center;grid-template-columns:repeat(4,minmax(0,130px))}
 .playing #menu h2{padding:12px}
+#menutop{padding:0!important;align-items:stretch;background:var(--lcdink);color:var(--lcd)!important}
+#menutop h2{flex:1}
+#menuclose{width:52px;display:grid;place-items:center;background:none!important}
+#menuclose svg{width:16px;height:16px;fill:var(--lcd)}
+.playing #menuclose{width:60px;min-height:52px}
+.playing #menuclose svg{width:22px;height:22px}
+#tools svg{width:22px;height:22px;fill:var(--lcd);display:block;margin:auto}
+/* A button gives under the finger, then springs back a little past where it was. */
+@keyframes spring{0%{transform:scale(.86)}45%{transform:scale(1.07)}75%{transform:scale(.98)}100%{transform:none}}
+@keyframes flash{0%{background-color:#c9527f;color:#fff}100%{}}
+#lcd button.sprung{animation:spring .32s ease-out}
+#soft button.sprung,#tools button.sprung{animation:spring .32s ease-out,flash .4s ease-out}
+#lcd button:active{transform:scale(.88);transition:transform .05s}
 .playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
 .playing #soft button{height:46px;line-height:46px;font-size:16px}
-.playing #tools{display:flex;position:absolute;z-index:1;right:8px;top:8px;gap:6px}
+.playing #tools{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);position:absolute;z-index:1;right:8px;top:8px;gap:6px}
 .playing #tools button{height:44px;min-width:44px;padding:0 9px;font:16px/1 DotGothic16,"M PLUS Rounded 1c",monospace}
 .making #paints{display:flex;position:absolute;z-index:1;left:0;right:0;bottom:29px;gap:5px;padding:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
 .making #paints button{flex:none;width:40px;height:40px;border:2px solid #26331f66}
@@ -93,7 +106,7 @@ canvas[hidden]{display:none}
 .wide #bar{align-items:center;gap:14px;padding:0 12px}
 .wide #soft{background:var(--lcdink);padding:4px 5px}
 .wide #soft button{height:36px;line-height:36px;background:#e9f0dc26}
-.wide #tools{flex-direction:column}
+.wide #tools{flex-direction:column;flex-wrap:nowrap;max-width:none}
 .wide.making #paints{left:6px;right:auto;top:6px;bottom:34px;width:98px;padding:0;flex-wrap:wrap;align-content:start;overflow:hidden auto;touch-action:pan-y}
 .wide.making #paints button{width:44px;height:36px}
 .wide.making #line{left:112px;right:120px;background:none}
@@ -114,7 +127,7 @@ canvas[hidden]{display:none}
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
       <div id="soft"></div>
-      <div id="menu" hidden><h2 id="menuname">メニュー</h2><div id="apps"></div></div>
+      <div id="menu" hidden><header id="menutop"><h2 id="menuname">メニュー</h2><button id="menuclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="apps"></div></div>
     </div>
   </div>
 <style>

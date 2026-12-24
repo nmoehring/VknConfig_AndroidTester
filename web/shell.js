@@ -34,6 +34,7 @@ uniform mat4 pose;
 uniform vec3 eye, color;
 uniform vec2 size;
 uniform vec4 part, hole;   // hole: middle and half size of what is cut out of this face
+uniform float glow;
 uniform float holeRound, rough, dish, kind;   // kind: 0 plastic with shadows on it, 1 a key, 2 glass, 3 dark trim
 out vec4 outColor;
 
@@ -91,6 +92,11 @@ void main() {
   float shine = a * a / (3.14159 * d * d) * 0.05 * max(facing, 0.0);
   float f = 0.04 + 0.5 * (1.0 - rough) * pow(1.0 - max(dot(n, v), 0.0), 4.0);
   c += (min(shine, 2.0) + room(r, rough) * f * (1.0 - rough * 0.75)) * (1.0 - dark * 0.8);
+  // A pressed key lights up, most at its edges, as if there were a lamp under it
+  vec2 rim = abs(at.xy - part.xy) / max(part.zw, vec2(1.0));
+  float pale = smoothstep(0.25, 0.8, dot(color * color, vec3(0.3, 0.55, 0.15))); // Pale keys can't get lighter, so they blush
+  c *= mix(vec3(1.0), vec3(1.0, 0.66, 0.78), glow * pale * 0.75);
+  c += (base * 0.35 + vec3(0.30, 0.10, 0.16)) * glow * (1.0 - pale) * (0.25 + 0.75 * smoothstep(0.35, 1.0, max(rim.x, rim.y)));
   outColor = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0);
 }`;
 
@@ -109,7 +115,7 @@ void main() {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
     at = {};
-    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind']) at[n] = gl.getUniformLocation(program, n);
+    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind', 'glow']) at[n] = gl.getUniformLocation(program, n);
     printed = gl.createTexture(); shaded = gl.createTexture();
     gl.enable(gl.DEPTH_TEST);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -171,7 +177,7 @@ void main() {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.index, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    parts.push({ vao, buffers, count: mesh.index.length, kind: 0, rough: 0.35, dish: 0, hole: null, holeRound: 0, down: 0, goal: 0, lean: [0, 0], leanGoal: [0, 0], ...look });
+    parts.push({ vao, buffers, count: mesh.index.length, kind: 0, rough: 0.35, dish: 0, hole: null, holeRound: 0, down: 0, goal: 0, speed: 0, glow: 0, since: 0, lean: [0, 0], leanGoal: [0, 0], ...look });
   }
 
   const FACE = 9; // Height of the front of the body above the screen
@@ -195,11 +201,11 @@ void main() {
     const colors = { f: '#8e2453', d: '#8e2453', o: '#ffd66b', go: '#176b7c', plain: '#fff3f7' };
     for (const { name, rect, kind } of plan.keys) {
       const low = kind === 'f', round = Math.min(12, rect.h * 0.33);
-      add(sweep(rounded(rect, round), rise(FACE - 6, FACE + (low ? 6 : 9), 3.2, 1.4), true), { name, color: hex(colors[kind]), rect: middle(rect), kind: 1, dish: low ? 0.05 : 0.13, rough: kind === 'plain' || kind === 'o' ? 0.55 : 0.42, deep: low ? 3.5 : 5 });
+      add(sweep(rounded(rect, round), rise(FACE - 6, FACE + (low ? 6 : 9), 3.2, 1.4), true), { name, color: hex(colors[kind]), rect: middle(rect), kind: 1, dish: low ? 0.05 : 0.13, rough: kind === 'plain' || kind === 'o' ? 0.55 : 0.42, deep: low ? 5 : 7.5 });
     }
     const p = plan.pad, x = [p.x, p.x + p.w * 0.32, p.x + p.w * 0.68, p.x + p.w], y = [p.y, p.y + p.h * 0.27, p.y + p.h * 0.73, p.y + p.h], o = 11, i = 5;
     add(sweep(outline([[x[1], y[0], o], [x[2], y[0], o], [x[2], y[1], i], [x[3], y[1], o], [x[3], y[2], o], [x[2], y[2], i], [x[2], y[3], o], [x[1], y[3], o], [x[1], y[2], i], [x[0], y[2], o], [x[0], y[1], o], [x[1], y[1], i]]),
-      rise(FACE - 6, FACE + 10, 3.6, 1), true), { name: 'pad', color: hex('#8e2453'), rect: middle(p), kind: 1, dish: 0.16, rough: 0.42, deep: 1.5 });
+      rise(FACE - 6, FACE + 10, 3.6, 1), true), { name: 'pad', color: hex('#8e2453'), rect: middle(p), kind: 1, dish: 0.16, rough: 0.42, deep: 3 });
     add(sweep(rounded({ x: glass.x + 1, y: glass.y + 1, w: glass.w - 2, h: glass.h - 2 }, 16), [[0, 3.5, 0, 1]], true), { color: [0, 0, 0], rect: middle(glass), kind: 2 });
     paint();
     shell.draw();
@@ -280,6 +286,7 @@ void main() {
       gl.uniform1f(at.rough, p.rough);
       gl.uniform1f(at.dish, p.dish);
       gl.uniform1f(at.kind, p.kind);
+      gl.uniform1f(at.glow, p.glow);
       if (p.kind === 2) { gl.enable(gl.BLEND); gl.depthMask(false); }
       gl.bindVertexArray(p.vao);
       gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0);
@@ -296,10 +303,12 @@ void main() {
     last = now;
     let busy = held;
     for (const p of parts) {
-      const was = p.down;
-      p.down += (p.goal - p.down) * k;
+      // Down is quick. Back up is a spring, which overshoots a little.
+      if (p.goal) { p.down += (p.goal - p.down) * (1 - Math.exp(-dt * 60)); p.speed = 0; }
+      else for (let i = 0; i < 4; ++i) { p.speed += (-900 * p.down - 26 * p.speed) * dt / 4; p.down += p.speed * dt / 4; }
+      p.glow = p.goal ? 1 : p.glow * Math.exp(-dt * 7);
       for (const i of [0, 1]) p.lean[i] += (p.leanGoal[i] - p.lean[i]) * k;
-      if (Math.abs(p.goal - p.down) > 0.004 || Math.abs(p.leanGoal[0] - p.lean[0]) + Math.abs(p.leanGoal[1] - p.lean[1]) > 0.0004) busy = true; else { p.down = p.goal; p.lean = [...p.leanGoal]; }
+      if (Math.abs(p.goal - p.down) > 0.004 || Math.abs(p.speed) > 0.05 || (!p.goal && p.glow > 0.01) || Math.abs(p.leanGoal[0] - p.lean[0]) + Math.abs(p.leanGoal[1] - p.lean[1]) > 0.0004) busy = true; else { p.down = p.goal; p.speed = 0; if (!p.goal) p.glow = 0; p.lean = [...p.leanGoal]; }
     }
     if (tiltGoal) {
       const t = 1 - Math.exp(-dt * (held ? 22 : 7));
@@ -319,9 +328,10 @@ void main() {
     press(name, down) {
       const lean = { up: [0, 0.055], down: [0, -0.055], left: [0.045, 0], right: [-0.045, 0] }[name], p = parts.find(q => q.name === (lean ? 'pad' : name));
       if (!p) return;
-      p.goal = +down;
-      p.leanGoal = lean && down ? lean.map(v => -v) : [0, 0];
-      shell.draw();
+      const set = () => { p.goal = +down; p.leanGoal = lean && down ? lean.map(v => -v) : [0, 0]; shell.draw(); };
+      clearTimeout(p.later);
+      if (down) { p.since = performance.now(); set(); }
+      else if (p.goal) p.later = setTimeout(set, Math.max(0, 95 - (performance.now() - p.since))); // Even a quick tap can be seen
     },
     tilt(x, y) { held = true; tiltGoal = [Math.max(-0.6, Math.min(0.6, x)), Math.max(-0.7, Math.min(0.7, y))]; shell.draw(); },
     release() { held = false; if (tiltGoal) tiltGoal = [0, 0]; shell.draw(); },

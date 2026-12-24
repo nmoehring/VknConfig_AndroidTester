@@ -13,7 +13,7 @@
     up: ['上', 'うえ', 'raise the cut'], down: ['下', 'した', 'lower the cut'],
     left: ['左', 'ひだり', 'turn left'], right: ['右', 'みぎ', 'turn right'],
     del: ['消す', 'けす', 'delete'], clear: ['全消', 'ぜんけし', 'clear'],
-    prev: ['前', 'まえ', 'previous'], next: ['次', 'つぎ', 'next'], draw: ['描く', 'かく', 'draw'], save: ['保存', 'ほぞん', 'save']
+    prev: ['前', 'まえ', 'prev'], next: ['次', 'つぎ', 'next'], draw: ['描く', 'かく', 'draw'], save: ['保存', 'ほぞん', 'save']
   };
 
   // How it is drawn. The first choice of shape and see-through is the original.
@@ -121,13 +121,13 @@
   function touch(x, y) {
     const before = engine._vox_root();
     const n = engine._vox_touch(...view.ray(x, y), maker.tool, 1 << maker.brush, COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
-    if (n) edited(before);
-    else tell(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
+    if (n) { edited(before); buzz('soft'); }
+    else (buzz('no'), tell)(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
   }
   function morph(name) { // Once for each press, so it can be taken as far as wanted
     maker.morph = name;
     const [how, words_] = MORPHS[name], before = engine._vox_root(), n = engine._vox_morph(how, maker.seed++);
-    if (!n) return tell(['これ以上変わりません。', 'Nothing more changes.']);
+    if (!n) return (buzz('no'), tell)(['これ以上変わりません。', 'Nothing more changes.']);
     edited(before);
     tell([`${words_[0]}：${n} 個。「描く」でもう一度。`, `${words_[2]}: ${n} voxels. Draw does it again.`]);
   }
@@ -215,16 +215,16 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0 };
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1 };
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -252,7 +252,7 @@
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), ['', '', ''], ['終わる', 'おわる', 'done']] : p.soft;
+    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], ['終わる', 'おわる', 'done']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
@@ -273,8 +273,8 @@
   };
   function drawTools() {
     const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
-    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : [])] : big ? ['undo', 'save', '÷', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
-    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: big && n === 'done' ? (state.english ? 'shrink' : '縮小') : extras[n][state.english ? 2 : 0], className: n === '÷' && maker.mirror ? 'on' : '', onclick: () => press(n) }); b.setAttribute('aria-label', `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', '÷', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : extras[n][state.english ? 2 : 0], className: n === '÷' && maker.mirror ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
     if (!big) return $('paints').replaceChildren();
     if ($('paints').children.length !== 22) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
@@ -295,8 +295,9 @@
 
   // --- settings
   function useSettings() { view.shape = state.shape; view.rays = [1, 3, 0][state.rays]; }
-  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF3で変えます。', 'F1 to F3 change these.']); labels(); }
+  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF4で変えます。', 'F1 to F4 change these.']); labels(); }
   function change(i) {
+    if (i === 3) { state.buzz ^= 1; keep(); buzz('key'); return tell(state.buzz ? ['ボタンが少し震えます。', 'Buttons give a small tick.'] : ['震えません。', 'Buttons stay still.']); }
     if (i > 2) { if (i === 4) { setting = false; tell(['設定しました。', 'Settings kept.']); } return; }
     const k = Object.keys(settings)[i];
     remember();
@@ -312,6 +313,26 @@
   }
 
   // --- the land
+  // --- how the buttons feel
+  // A short tick for a key, a softer one for a button on the screen, two for something that can't
+  // be done. A few thousandths of a second each. It only works where the phone and app allow it.
+  const FEEL = { key: 12, soft: 8, no: [10, 45, 10] };
+  function buzz(kind) { if (state.buzz) try { navigator.vibrate?.(FEEL[kind]); } catch { /* not allowed here */ } }
+  // Buttons on the screen are often drawn again as soon as they are pressed, so the spring goes
+  // to whichever one is there afterwards.
+  function springBack(b) {
+    const parent = b.parentElement, at = parent ? [...parent.children].indexOf(b) : -1;
+    requestAnimationFrame(() => {
+      const now = b.isConnected ? b : parent?.isConnected ? parent.children[at] : null;
+      if (!now) return;
+      now.classList.remove('sprung');
+      void now.offsetWidth;
+      now.classList.add('sprung');
+    });
+  }
+  document.addEventListener('pointerdown', e => { const b = e.target.closest?.('button'); if (b && !b.disabled) buzz(b.closest('#keys') ? 'key' : 'soft'); });
+  document.addEventListener('click', e => { const b = e.target.closest?.('#lcd button'); if (b) springBack(b); }, true);
+
   // --- the calculator as a thing
   // It is a 3D model (shell.js) dressed with the page's own layout, and its screen is really on it.
   let shell = null, turned = false, angle = 0, inFlight = false;
@@ -643,6 +664,7 @@
 
   function press(key) {
     if (!view || inFlight) return;
+    if (/^f\d$/.test(key) && !walking && !big) { const b = $('soft').children[key[1]]; if (b) springBack(b); }
     if (/^f\d$/.test(key)) { const sub_ = menuOpen() && menuPage; openMenu(false);
       if (building() && ((key === 'f3' && sub_ === 'morphs') || (key === 'f4' && sub_ === 'starts'))) return; // The same key closes it
       typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
@@ -703,6 +725,7 @@
   icon.graphilator = '<path d="M9 2h22v36H9z" fill="#ffa9c0"/><path d="M11 5h18v13H11z" fill="#3a1530"/><path d="M12 6h16v11H12z" fill="#e9f0dc"/><path d="M15 10h10v5H15z" fill="#b8365a"/><path d="M15 8h10v2H15z" fill="#ffa9c0"/><path d="M11 21h5v4h-5zm7 0h5v4h-5zm7 0h4v4h-4zm-14 6h5v4h-5zm7 0h5v4h-5zm-7 6h5v3h-5zm7 0h5v3h-5z" fill="#fff1ea"/><path d="M25 27h4v4h-4z" fill="#ffd66b"/><path d="M25 33h4v3h-4z" fill="#176b7c"/>';
 
   $('expand').addEventListener('click', () => grown(true));
+  $('menuclose').addEventListener('click', () => actions.undo());
   $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
   $('apps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && view) pickItem(b.dataset.p); });
   // Holding a direction repeats it.
