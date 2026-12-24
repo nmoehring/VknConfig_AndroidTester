@@ -456,6 +456,23 @@
     }
   }
 
+  // Claude covers a page with a loading ring until it is ready, and the page can't see that it is
+  // covered. The browser can, if it is asked to watch something on top of everything else.
+  async function uncovered() {
+    const pane = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;inset:0;z-index:99;pointer-events:none' }));
+    let watch;
+    const seen = new Promise(done => {
+      try {
+        watch = new IntersectionObserver(all => { const e = all[all.length - 1]; if (e.isVisible) done(true); else if (e.isVisible === undefined) setTimeout(done, 700); }, { trackVisibility: true, delay: 100, threshold: [0, 1] });
+        watch.observe(pane);
+      } catch { setTimeout(done, 700); }
+    });
+    await Promise.race([seen, new Promise(r => setTimeout(r, 5000))]);
+    watch?.disconnect();
+    pane.remove();
+    await new Promise(r => setTimeout(r, 250)); // Time to look up
+  }
+
   // Flies in through the screen, or back out. The calculator is a frame around the hole. What is
   // through it lies deeper, so it grows less as the camera comes closer.
   async function fly(open) {
@@ -903,7 +920,7 @@
         await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
         dress(true);
         await warmUp();
-        await new Promise(r => setTimeout(r, 150)); // The app may still be opening the page
+        await uncovered();
         await arrive();
         if (rises) grow();
       }
