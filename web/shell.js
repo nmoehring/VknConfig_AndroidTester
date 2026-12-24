@@ -322,7 +322,7 @@ void main() {
       if (Math.abs(p.goal - p.down) > 0.004 || Math.abs(p.speed) > 0.05 || (!p.goal && p.glow > 0.01) || Math.abs(p.leanGoal[0] - p.lean[0]) + Math.abs(p.leanGoal[1] - p.lean[1]) > 0.0004) busy = true; else { p.down = p.goal; p.speed = 0; if (!p.goal) p.glow = 0; p.lean = [...p.leanGoal]; }
     }
     if (tiltGoal) {
-      const t = 1 - Math.exp(-dt * (held ? 22 : 7));
+      const t = 1 - Math.exp(-dt * (held ? 22 : 5));
       view.tiltX += (tiltGoal[0] - view.tiltX) * t; view.tiltY += (tiltGoal[1] - view.tiltY) * t;
       if (!held && Math.abs(view.tiltX) + Math.abs(view.tiltY) < 0.002) { view.tiltX = view.tiltY = 0; tiltGoal = null; } else busy = true;
       shell.onTilt?.();
@@ -345,7 +345,7 @@ void main() {
       if (down) { p.since = performance.now(); set(); }
       else if (p.goal) p.later = setTimeout(set, Math.max(0, 95 - (performance.now() - p.since))); // Even a quick tap can be seen
     },
-    tilt(x, y) { held = true; tiltGoal = [Math.max(-0.6, Math.min(0.6, x)), Math.max(-0.7, Math.min(0.7, y))]; shell.draw(); },
+    tilt(x, y) { held = true; tiltGoal = [Math.max(-0.6, Math.min(0.6, x)), Math.max(-Math.PI, Math.min(Math.PI, y))]; shell.draw(); },
     release() { held = false; if (tiltGoal) tiltGoal = [0, 0]; shell.draw(); },
     // Where something lying on the screen's glass at x, y lands on the page, as a CSS matrix
     lay(x, y) {

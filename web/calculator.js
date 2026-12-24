@@ -1,7 +1,9 @@
 // The calculator: its keys, its programs, and what it is prepared to say.
 {
   const $ = id => document.getElementById(id);
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  // Whether to keep things still: as the phone asks, unless the settings say otherwise (F5)
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const still = { get matches() { return state.move ? state.move === 2 : calm.matches; } };
   // Which materials turn to jelly when things are see-through, and how much they stop
   const jelly = clear => Array.from({ length: 32 }, (_, i) => clear[i] ?? 1);
   const crystal = stop => Object.fromEntries(Array.from({ length: 7 }, (_, i) => [16 + i, stop]));
@@ -215,16 +217,16 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1 };
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0 };
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     state.program = saved.program;
     state.english = !!saved.english;
@@ -252,7 +254,7 @@
     $('rules').textContent = (walking ? programs.cake : p).numbers(state).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting || walking ? -1 : p.on(state);
-    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], ['終わる', 'おわる', 'done']] : p.soft;
+    const soft = walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
@@ -295,10 +297,17 @@
 
   // --- settings
   function useSettings() { view.shape = state.shape; view.rays = [1, 3, 0][state.rays]; }
-  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF4で変えます。', 'F1 to F4 change these.']); labels(); }
+  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF5で変えます。「戻る」で終わり。', 'F1 to F5. Back when done.']); labels(); }
   function change(i) {
     if (i === 3) { state.buzz ^= 1; keep(); buzz('key'); return tell(state.buzz ? ['ボタンが少し震えます。', 'Buttons give a small tick.'] : ['震えません。', 'Buttons stay still.']); }
-    if (i > 2) { if (i === 4) { setting = false; tell(['設定しました。', 'Settings kept.']); } return; }
+    if (i === 4) {
+      state.move = still.matches ? 1 : 2;
+      keep();
+      document.documentElement.classList.toggle('lively', !still.matches);
+      if (still.matches) return tell(['動きを減らします。', 'Things keep still.']);
+      tell(['動きます。', 'Things move.']);
+      return void arrive();
+    }
     const k = Object.keys(settings)[i];
     remember();
     state[k] = (state[k] + 1) % settings[k].length;
@@ -397,32 +406,32 @@
     $('lcd').style.visibility = shell.facing ? '' : 'hidden'; // Not from behind
   }
 
-  // Switching on: it comes from far off, turning round once, until it fills the window.
-  // Touching the screen skips it.
+  // Switching on: it comes a little closer and turns to face you, in about a second.
+  // Touching the screen skips it. Tapping its name plays it again.
   async function arrive() {
     const body = document.body.classList;
-    if (!shell || !plan || still.matches || document.hidden) return body.remove('arriving');
+    if (!shell || !plan || inFlight || walking || big) return body.remove('arriving');
     inFlight = true;
-    const long = 2100;
+    const long = 1150;
     let began = 0, skip = false;
     const hurry = () => { skip = true; };
     addEventListener('pointerdown', hurry, true);
     await new Promise(done => {
       const step = now => {
         began ||= now;
-        const t = skip ? 1 : Math.min(1, (now - began) / long), slow = 1 - (1 - t) ** 3;
-        // It settles a hair past straight, and comes back
-        const over = Math.sin(Math.min(1, Math.max(0, (t - 0.72) / 0.28)) * Math.PI) * 0.05;
-        Object.assign(shell.view, { near: 0.1 * 10 ** slow, tiltY: t < 1 ? Math.PI * 2 * (slow - 1) + over : 0, tiltX: t < 1 ? 0.55 * (1 - slow) : 0 });
+        const t = skip ? 1 : Math.min(1, (now - began) / long), left = (1 - t) ** 2 * (1 + 0.6 * t); // Gentle all the way, and slowest at the end
+        Object.assign(shell.view, { near: 1 / (1 + 0.55 * left), tiltY: -1.3 * left, tiltX: 0.16 * left });
         shell.drawNow();
         lay();
+        $('stage').style.opacity = Math.min(1, t * 6);
         body.remove('arriving');
         if (t < 1) requestAnimationFrame(step); else done();
       };
       requestAnimationFrame(step);
     });
     removeEventListener('pointerdown', hurry, true);
-    shell.view.near = 1;
+    $('stage').style.opacity = '';
+    Object.assign(shell.view, { near: 1, tiltX: 0, tiltY: 0 });
     inFlight = false;
     lay();
     shell.draw();
@@ -476,9 +485,17 @@
   main.addEventListener('pointermove', e => {
     if (tiltAt?.[0] !== e.pointerId) return;
     const [x, y] = unturn(e.clientX, e.clientY);
-    shell.tilt((y - tiltAt[2]) * -0.0045, (x - tiltAt[1]) * 0.006);
+    if (!tiltAt[3] && Math.hypot(x - tiltAt[1], y - tiltAt[2]) < 8) return;
+    tiltAt[3] = true;
+    shell.tilt((y - tiltAt[2]) * -0.0045, (x - tiltAt[1]) * 0.0105);
   });
-  for (const x of ['pointerup', 'pointercancel']) main.addEventListener(x, () => { if (tiltAt) { tiltAt = null; shell.release(); } });
+  for (const x of ['pointerup', 'pointercancel']) main.addEventListener(x, e => {
+    if (!tiltAt) return;
+    const [ux, uy] = unturn(e.clientX, e.clientY), tapped = x === 'pointerup' && Math.hypot(ux - tiltAt[1], uy - tiltAt[2]) < 8;
+    tiltAt = null;
+    shell.release();
+    if (tapped && uy < plan.glass.y) { buzz('soft'); arrive(); }
+  });
   function switchOnShell() {
     try { shell = makeShell($('shell')); } catch (error) { console.error(error); }
     if (!shell) { $('shell').hidden = true; return; }
@@ -842,13 +859,13 @@
 
   // --- switching on
   async function start(kept) {
-    const first = !kept?.state; // Not when the page is only being updated
-    if (first && !still.matches) document.body.classList.add('arriving');
     let saved = kept?.state;
     if (!saved) try { saved = JSON.parse(localStorage.getItem('graphilator')); } catch { /* nothing saved */ }
     restore(saved);
     restoreBench();
     arrange();
+    document.documentElement.classList.toggle('lively', state.move === 1);
+    if (!still.matches) document.body.classList.add('arriving');
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
     try {
@@ -858,10 +875,11 @@
       engine = await Voxigen();
       view = v;
       view.home(poses[state.program]);
-      show(!first);
+      show(false);
       if (building()) frameIt();
-      if (first) {
-        const rises = !building() && state.program !== 'rule' && !still.matches;
+      if (still.matches) { if (!building()) show(true); }
+      else {
+        const rises = !building() && state.program !== 'rule';
         if (rises) { view.cut = 1 / 128; view.draw(); } // Bare graph paper, until it has landed
         await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
         dress(true);
