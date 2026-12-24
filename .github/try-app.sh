@@ -33,13 +33,14 @@ check() { # Expects this scene to be drawing
 said() { adb logcat -d -s Graphilator | grep -o 'says .*' | tail -1; }
 page() { # Opens the page, presses keys, and expects this on its screen
     adb shell pm clear "$APP" > /dev/null # As when it was just installed
+    sleep 3 # Clearing closes the app a moment later, too
     adb logcat -c
     adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" --es keys "'$1'" > /dev/null
     for _ in $(seq 40); do sleep 3; said | grep -qE "$2" && break; done
     sleep 6
     echo "== $3"; said
     adb exec-out screencap -p > "shots/$3.png"
-    said | grep -qE "$2" || { echo "FAILED: $3"; failed=1; }
+    said | grep -qE "$2" || { echo "FAILED: $3"; failed=1; adb logcat -d | grep -E 'AndroidRuntime: |FATAL|chromium|Graphilator|Killing|has died' | tail -40; }
     adb logcat -d -s Graphilator:E | tail -5
 }
 page "words" 'Chaos Cake|cake|カオスケーキ' 0-graphilator
@@ -72,5 +73,10 @@ check Voxels 4-after-leaving
 
 echo "== log"
 adb logcat -d | grep -E 'Graphilator|VknConfigTestJNI|AndroidRuntime|DEBUG  *:|Fatal signal' | tail -40
-for f in shots/0-*.png; do echo "B64 $f $(convert "$f" -resize 300x -quality 72 jpg:- | base64 -w0)"; done
+pip install -q --break-system-packages pillow; python3 -c "
+import base64, glob, io
+from PIL import Image
+for f in sorted(glob.glob('shots/0-*.png')):
+    i = Image.open(f).convert('RGB'); i.thumbnail((300, 700)); o = io.BytesIO(); i.save(o, 'JPEG', quality=72)
+    print('B64', f, base64.b64encode(o.getvalue()).decode())"
 exit $failed
