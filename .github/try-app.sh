@@ -5,6 +5,8 @@ set -u
 APP=com.chaoscake.graphilator.debug
 mkdir -p shots
 adb install -r apk/*.apk || exit 1
+# Android explains full screen once, over the app, and that takes the first press of back
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 
 # Prints the text the app shows on screen
@@ -43,11 +45,15 @@ page() { # Opens the page, presses keys, and expects this on its screen
 page "words" 'Chaos Cake|cake|カオスケーキ' 0-graphilator
 page "words menu 4" 'Graph \|' 0-graph
 page "words menu 7 1" 'Shop \| His weight' 0-shop
+echo "in front: $(adb shell dumpsys window | grep -m1 mCurrentFocus)"
 adb shell input keyevent KEYCODE_BACK
 sleep 8
 echo "== after going back"; said
 adb exec-out screencap -p > shots/0-back.png
 said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q "$APP" && { echo "FAILED: back at the calculator did not leave the app"; failed=1; }
 page "words menu 7 2" 'World \|.*triangles' 0-world
 adb shell am force-stop "$APP"
 
@@ -66,4 +72,5 @@ check Voxels 4-after-leaving
 
 echo "== log"
 adb logcat -d | grep -E 'Graphilator|VknConfigTestJNI|AndroidRuntime|DEBUG  *:|Fatal signal' | tail -40
+for f in shots/0-*.png; do echo "B64 $f $(convert "$f" -resize 300x -quality 72 jpg:- | base64 -w0)"; done
 exit $failed
