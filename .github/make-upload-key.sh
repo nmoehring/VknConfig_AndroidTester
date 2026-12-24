@@ -29,8 +29,8 @@ if ! gh auth status > /dev/null 2>&1; then
         rm -f "$LOG"
         setsid nohup gh auth login --hostname github.com --git-protocol https --web < /dev/null > "$LOG" 2>&1 &
     fi
-    for _ in $(seq 20); do grep -qE '[0-9A-F]{4}-[0-9A-F]{4}' "$LOG" 2> /dev/null && break; sleep 1; done
-    CODE=$(grep -oE '[0-9A-F]{4}-[0-9A-F]{4}' "$LOG" | head -1 || true)
+    for _ in $(seq 20); do grep -qE '[0-9A-Z]{4}-[0-9A-Z]{4}' "$LOG" 2> /dev/null && break; sleep 1; done
+    CODE=$(grep -oE '[0-9A-Z]{4}-[0-9A-Z]{4}' "$LOG" | head -1 || true)
     if [ -z "$CODE" ]; then echo "GitHub didn't answer:"; cat "$LOG"; exit 1; fi
     echo
     echo "  1. Copy this code:   $CODE"
