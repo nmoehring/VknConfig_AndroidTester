@@ -110,7 +110,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect
           script: bash .github/try-app.sh
 
       - uses: actions/upload-artifact@v4
