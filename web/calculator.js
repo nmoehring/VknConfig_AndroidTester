@@ -217,17 +217,18 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0 };
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0 }; // intro: asked for, even where the phone wants less motion
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 3, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
+    if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     state.program = saved.program;
     state.english = !!saved.english;
   }
@@ -413,13 +414,14 @@
     if (!shell || !plan || inFlight || walking || big) return body.remove('arriving');
     inFlight = true;
     const long = 1150;
-    let began = 0, skip = false;
+    let last = 0, spent = 0, skip = false;
     const hurry = () => { skip = true; };
     addEventListener('pointerdown', hurry, true);
     await new Promise(done => {
       const step = now => {
-        began ||= now;
-        const t = skip ? 1 : Math.min(1, (now - began) / long), left = (1 - t) ** 2 * (1 + 0.6 * t); // Gentle all the way, and slowest at the end
+        spent += last ? Math.min(34, now - last) : 0; // A slow frame makes it wait, not jump ahead
+        last = now;
+        const t = skip ? 1 : Math.min(1, spent / long), left = (1 - t) ** 2 * (1 + 0.6 * t); // Gentle all the way, and slowest at the end
         Object.assign(shell.view, { near: 1 / (1 + 0.55 * left), tiltY: -1.3 * left, tiltX: 0.16 * left });
         shell.drawNow();
         lay();
@@ -436,6 +438,22 @@
     lay();
     shell.draw();
     labels();
+  }
+
+  // The first frames are slow, while the phone gets everything ready to draw. Lets that happen
+  // out of sight, until a few in a row come quickly.
+  async function warmUp() {
+    if (!shell || !plan) return;
+    const began = performance.now();
+    let last = began, quick = 0;
+    Object.assign(shell.view, { near: 0.65, tiltY: -1.3, tiltX: 0.16 });
+    while (quick < 4 && performance.now() - began < 3000) {
+      shell.drawNow();
+      await frames(1);
+      const now = performance.now();
+      quick = now - last < 45 ? quick + 1 : 0;
+      last = now;
+    }
   }
 
   // Flies in through the screen, or back out. The calculator is a frame around the hole. What is
@@ -494,7 +512,7 @@
     const [ux, uy] = unturn(e.clientX, e.clientY), tapped = x === 'pointerup' && Math.hypot(ux - tiltAt[1], uy - tiltAt[2]) < 8;
     tiltAt = null;
     shell.release();
-    if (tapped && uy < plan.glass.y) { buzz('soft'); arrive(); }
+    if (tapped && uy < plan.glass.y) { buzz('soft'); state.intro = 1; keep(); arrive(); }
   });
   function switchOnShell() {
     try { shell = makeShell($('shell')); } catch (error) { console.error(error); }
@@ -865,7 +883,8 @@
     restoreBench();
     arrange();
     document.documentElement.classList.toggle('lively', state.move === 1);
-    if (!still.matches) document.body.classList.add('arriving');
+    const plays = () => state.move !== 2 && (state.intro || !still.matches);
+    if (plays()) document.body.classList.add('arriving');
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\d+−×÷]/g, '').slice(0, 12);
     try {
@@ -877,13 +896,14 @@
       view.home(poses[state.program]);
       show(false);
       if (building()) frameIt();
-      if (still.matches) { if (!building()) show(true); }
+      if (!plays()) { if (!building()) show(true); }
       else {
-        const rises = !building() && state.program !== 'rule';
+        const rises = !building() && state.program !== 'rule' && !still.matches;
         if (rises) { view.cut = 1 / 128; view.draw(); } // Bare graph paper, until it has landed
         await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
         dress(true);
-        await frames(2);
+        await warmUp();
+        await new Promise(r => setTimeout(r, 150)); // The app may still be opening the page
         await arrive();
         if (rises) grow();
       }
