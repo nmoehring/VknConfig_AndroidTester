@@ -2,11 +2,22 @@
 #   graphilator-apk   a test build to install directly
 #   graphilator-play  a signed bundle to upload to Google Play (needs the signing secrets,
 #                     which .github/make-upload-key.sh sets up once)
+# Run it by hand with "release" on, and once the app has passed on the emulated phone it goes to
+# Google Play's internal testers (needs .github/connect-play.sh, once).
 name: Build app
 
 on:
   push:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Send it to Google Play's internal testers
+        type: boolean
+        default: false
+      notes:
+        description: What's new, for the testers
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -118,3 +129,42 @@ jobs:
         with:
           name: screenshots
           path: shots
+
+  # Only when asked to, only from this branch, and only what has just passed.
+  release:
+    needs: try-it
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/android-voxel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: play
+    permissions:
+      contents: read
+      id-token: write # To prove to Google which repository this is
+    steps:
+      - uses: actions/checkout@v4
+
+      # Who to be, and where to prove it. Neither is a secret. connect-play.sh prints them.
+      - id: play
+        run: |
+          read -r NUMBER ACCOUNT < .github/play-connection || { echo "::error::Not connected to Google Play yet. See .github/connect-play.sh"; exit 1; }
+          echo "provider=projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/releases" >> "$GITHUB_OUTPUT"
+          echo "account=$ACCOUNT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: graphilator-play
+
+      - id: pass
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ steps.play.outputs.provider }}
+          service_account: ${{ steps.play.outputs.account }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - env:
+          TOKEN: ${{ steps.pass.outputs.access_token }}
+          NOTES: ${{ inputs.notes }}
+        run: bash .github/release-to-play.sh app-release.aab "$NOTES"
