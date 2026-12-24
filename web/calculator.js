@@ -621,10 +621,16 @@
       if (!open) body.remove('playing', 'making');
       arrange();
       labels();
-      if (!open) { dress(true); }
+      if (!open) { dress(true); again(); }
       view?.draw();
     }
   }
+  // Android's browser inside apps can lose the picture of what was hidden, so it is drawn once more
+  // when it has surely been shown.
+  function again() {
+    for (const wait of [120, 700]) setTimeout(() => { if (!walking && !big && !inFlight) { shell?.draw(); view?.draw(); } }, wait);
+  }
+  addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
   let tiltAt = null;
   main.addEventListener('pointerdown', e => { // Take hold of the body, not of a key, to turn it a little
     if (!shell || walking || big || inFlight || e.target.closest('#lcd, button')) return;

@@ -52,9 +52,14 @@ sleep 8
 echo "== after going back"; said
 adb exec-out screencap -p > shots/0-back.png
 said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
+sleep 12
+adb exec-out screencap -p > shots/0-back-later.png
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q "$APP" && { echo "FAILED: back at the calculator did not leave the app"; failed=1; }
+adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" > /dev/null
+sleep 12
+adb exec-out screencap -p > shots/0-return.png
 page "words menu 7 2" 'World \|.*triangles' 0-world
 adb shell am force-stop "$APP"
 
