@@ -447,7 +447,7 @@
     const began = performance.now();
     let last = began, quick = 0;
     Object.assign(shell.view, { near: 0.65, tiltY: -1.3, tiltX: 0.16 });
-    while (quick < 4 && performance.now() - began < 3000) {
+    while (quick < 3 && performance.now() - began < 3000) {
       shell.drawNow();
       await frames(1);
       const now = performance.now();
@@ -470,7 +470,7 @@
     await Promise.race([seen, new Promise(r => setTimeout(r, 5000))]);
     watch?.disconnect();
     pane.remove();
-    await new Promise(r => setTimeout(r, 250)); // Time to look up
+    await new Promise(r => setTimeout(r, 120)); // Time to look up
   }
 
   // Flies in through the screen, or back out. The calculator is a frame around the hole. What is
@@ -537,8 +537,7 @@
     document.body.classList.add('solid');
     shell.onTilt = lay;
     const again = () => dress(true);
-    document.fonts?.ready.then(again);
-    document.fonts?.addEventListener?.('loadingdone', again);
+    document.fonts?.addEventListener?.('loadingdone', () => { if (!inFlight && !document.body.classList.contains('arriving')) again(); });
     // Keys go down under the finger
     const down = e => { const b = e.target.closest('[data-k]'); if (b) shell.press(b.dataset.k, true); };
     $('keys').addEventListener('pointerdown', down);
@@ -893,6 +892,8 @@
   });
 
   // --- switching on
+  const engineComing = Voxigen(), fontsReady = Promise.race([Promise.all(['500 16px "M PLUS Rounded 1c"', '800 16px "M PLUS Rounded 1c"', '16px DotGothic16'].map(f => document.fonts?.load(f, 'あA'))).catch(() => {}), new Promise(r => setTimeout(r, 1200))]);
+  engineComing.catch(() => {}); // start() deals with it
   async function start(kept) {
     let saved = kept?.state;
     if (!saved) try { saved = JSON.parse(localStorage.getItem('graphilator')); } catch { /* nothing saved */ }
@@ -908,7 +909,9 @@
       labels();
       const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; if (setting) timed(); });
       if (!v) { document.body.classList.remove('arriving'); return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']); }
-      engine = await Voxigen();
+      const mark = name => performance.mark('graphilator: ' + name);
+      engine = await engineComing;
+      mark('engine');
       view = v;
       view.home(poses[state.program]);
       show(false);
@@ -917,11 +920,16 @@
       else {
         const rises = !building() && state.program !== 'rule' && !still.matches;
         if (rises) { view.cut = 1 / 128; view.draw(); } // Bare graph paper, until it has landed
-        await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
+        view.rough = true;
+        mark('first picture');
+        await fontsReady;
+        mark('fonts');
         dress(true);
-        await warmUp();
-        await uncovered();
+        await Promise.all([warmUp(), uncovered()]);
+        mark('ready');
         await arrive();
+        view.rough = false;
+        if (!rises) view.draw();
         if (rises) grow();
       }
       tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
@@ -934,5 +942,7 @@
   }
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => ({ state, typed }));
-  if (hot?.ready) hot.ready(start); else start(hot?.data);
+  // Claude waits for whatever ready() is given before it takes its loading ring away, for up to
+  // five seconds. start() waits for the ring, so it must not be handed over.
+  if (hot?.ready) hot.ready(kept => { start(kept); }); else start(hot?.data);
 }

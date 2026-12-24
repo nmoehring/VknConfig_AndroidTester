@@ -107,18 +107,21 @@ void main() {
 
   function setUp() {
     program = gl.createProgram();
+    at = null;
     for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
       const s = gl.createShader(kind);
       gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(program, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
     }
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
-    at = {};
-    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind', 'glow']) at[n] = gl.getUniformLocation(program, n);
     printed = gl.createTexture(); shaded = gl.createTexture();
     gl.enable(gl.DEPTH_TEST);
     gl.blendFunc(gl.ONE, gl.ONE);
+  }
+
+  function check() { // Waits for the program, so it is left until there is nothing else to do
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
+    at = {};
+    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind', 'glow']) at[n] = gl.getUniformLocation(program, n);
   }
 
   // --- shapes
@@ -273,6 +276,7 @@ void main() {
 
   function render(sharp) {
     if (!frame || gl.isContextLost()) return;
+    if (!at) check();
     const w = Math.round(frame.w * sharp), h = Math.round(frame.h * sharp);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);

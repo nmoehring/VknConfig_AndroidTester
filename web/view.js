@@ -20,7 +20,7 @@ uniform int levels;
 uniform float top;        // Everything above this height is cut away
 uniform vec3 palette[32];
 uniform float solid[32];  // How much light one voxel's depth of each material stops, 0 to 1
-uniform int shape;        // 0 cubes, 1 truncated octahedra, 2 rhombic dodecahedra, 3 spheres, 4 none
+// SHAPE is filled in below: 0 cubes, 1 truncated octahedra, 2 rhombic dodecahedra, 3 spheres, 4 none
 uniform int fine;         // Rays along each side of a pixel, or 0 to split the pixel as needed
 out vec4 outColor;
 
@@ -54,7 +54,7 @@ uint at(ivec3 cell, out int cubeSize) {
 // Rhombic dodecahedra: points whose coordinates add up to an even number.
 ivec3 nearest(vec3 p) {
   p -= 0.5;
-  if (shape == 1) {
+  if (SHAPE == 1) {
     vec3 even = floor(p * 0.5 + 0.5) * 2.0, odd = floor(p * 0.5) * 2.0 + 1.0;
     vec3 a = p - even, b = p - odd;
     return ivec3(dot(a, a) < dot(b, b) ? even : odd);
@@ -82,7 +82,7 @@ void face(vec3 n, vec3 fromCell, vec3 dir, inout float t, inout vec3 best) {
 void advance(vec3 from, vec3 dir, vec3 inv, bool empty, int cubeSize, inout ivec3 cell, inout float t, out vec3 normal) {
   vec3 low = vec3((cell / cubeSize) * cubeSize), high = low + float(cubeSize);
   normal = vec3(0.0);
-  if (shape == 0 || shape > 2) {
+  if (SHAPE == 0 || SHAPE > 2) {
     vec3 far = mix(low, high, greaterThan(dir, vec3(0.0)));
     vec3 exits = (far - from) * inv;
     t = min(exits.x, min(exits.y, exits.z));
@@ -104,7 +104,7 @@ void advance(vec3 from, vec3 dir, vec3 inv, bool empty, int cubeSize, inout ivec
   }
   vec3 rel = from - (vec3(cell) + 0.5), n = vec3(0.0);
   float out_ = 1e9;
-  if (shape == 1) { // 6 square faces and 8 hexagons
+  if (SHAPE == 1) { // 6 square faces and 8 hexagons
     face(vec3(2, 0, 0), rel, dir, out_, n); face(vec3(0, 2, 0), rel, dir, out_, n); face(vec3(0, 0, 2), rel, dir, out_, n);
     face(vec3(1, 1, 1), rel, dir, out_, n); face(vec3(1, 1, -1), rel, dir, out_, n);
     face(vec3(1, -1, 1), rel, dir, out_, n); face(vec3(-1, 1, 1), rel, dir, out_, n);
@@ -131,7 +131,7 @@ bool enterWorld(vec3 from, inout vec3 dir, out vec3 inv, out float t, out float 
   else if (t == enter.y) normal.y = -sign(dir.y);
   else if (t == enter.z) normal.z = -sign(dir.z);
   vec3 p = from + dir * t - normal * 1e-3;
-  cell = shape == 0 || shape > 2 ? clamp(ivec3(floor(from + dir * t - normal * 0.5)), ivec3(0), ivec3(int(size) - 1, int(top) - 1, int(size) - 1)) : nearest(p);
+  cell = SHAPE == 0 || SHAPE > 2 ? clamp(ivec3(floor(from + dir * t - normal * 0.5)), ivec3(0), ivec3(int(size) - 1, int(top) - 1, int(size) - 1)) : nearest(p);
   return t < end;
 }
 
@@ -154,9 +154,9 @@ float sunlight(vec3 from) {
 
 vec3 surface(uint m, vec3 hit, vec3 normal, float t, bool shadow) {
   float light = max(dot(normal, sun), 0.0);
-  if (light > 0.0 && shadow) light *= 0.25 + 0.75 * sunlight(hit + normal * (shape == 0 ? 0.02 : 1.2) + sun * 0.02);
+  if (light > 0.0 && shadow) light *= 0.25 + 0.75 * sunlight(hit + normal * (SHAPE == 0 ? 0.02 : 1.2) + sun * 0.02);
   vec3 color = palette[min(m, 31u)] * (0.66 + 0.10 * abs(normal.x) + 0.42 * light);
-  if (shape == 0) { // Faint seams between voxels, once they are big enough on screen to see
+  if (SHAPE == 0) { // Faint seams between voxels, once they are big enough on screen to see
     float pixel = t * 2.0 / (lens * min(screen.x, screen.y));
     vec3 seam = abs(fract(hit) - 0.5) * (1.0 - abs(normal));
     float edge = max(seam.x, max(seam.y, seam.z));
@@ -249,7 +249,7 @@ vec3 drift(vec3 from, vec3 dir, out float left) {
 // Follows a ray until its light is used up. Clear materials take a share of it according to
 // how much of them it passes through, and the rest carries on. left is what remains.
 vec3 march(vec3 from, vec3 dir, out float left) {
-  if (shape == 4) return drift(from, dir, left);
+  if (SHAPE == 4) return drift(from, dir, left);
   vec3 color = vec3(0.0), normal, inv, skin = vec3(0.0); float t, end; ivec3 cell;
   left = 1.0;
   if (!enterWorld(from, dir, inv, t, end, normal, cell)) return color;
@@ -258,10 +258,10 @@ vec3 march(vec3 from, vec3 dir, out float left) {
     int cubeSize; float was = t; vec3 facing = normal;
     uint m = at(cell, cubeSize);
     vec3 middle = vec3(cell) + 0.5;
-    if (shape == 3 && m != 0u) cubeSize = 1;
+    if (SHAPE == 3 && m != 0u) cubeSize = 1;
     advance(from, dir, inv, m == 0u, cubeSize, cell, t, normal);
     float till = min(t, end);
-    if (shape == 3 && m != 0u) { // A ball just touching the sides of its cube
+    if (SHAPE == 3 && m != 0u) { // A ball just touching the sides of its cube
       vec3 rel = from - middle;
       float b = dot(rel, dir), c = b * b - dot(rel, rel) + 0.25;
       if (c <= 0.0) { before = 0u; continue; }
@@ -354,22 +354,38 @@ void main() {
 
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
   if (!gl) return null;
-  let program, at, texture, tree = null;
+  let program, at, texture, tree = null, programs = new Map();
 
-  function setUp() {
-    program = gl.createProgram();
-    for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+  // Each shape of voxel is a program of its own, made when it is first wanted. One that could
+  // draw them all would take a phone several times longer to get ready.
+  function compile(shape) {
+    const made = gl.createProgram();
+    const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment.replace('#version 300 es\n', `#version 300 es\n#define SHAPE ${shape}\n`)]].map(([kind, source]) => {
       const shader = gl.createShader(kind);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      gl.attachShader(program, shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(made, shader);
+      return shader;
+    });
+    gl.linkProgram(made);
+    programs.set(shape, { made, shaders, at: null }); // Asking whether it worked would wait for it, so that comes later
+  }
+  function use(shape) {
+    if (!programs.has(shape)) compile(shape);
+    const p = programs.get(shape);
+    if (!p.at) {
+      if (!gl.getProgramParameter(p.made, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(p.shaders.map(s => gl.getShaderInfoLog(s)).join(' ') + gl.getProgramInfoLog(p.made));
+      p.at = {};
+      for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'top', 'palette', 'fine', 'solid']) p.at[name] = gl.getUniformLocation(p.made, name);
     }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
+    program = p.made;
+    at = p.at;
     gl.useProgram(program);
-    at = {};
-    for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'top', 'palette', 'fine', 'solid', 'shape']) at[name] = gl.getUniformLocation(program, name);
+  }
+
+  function setUp() {
+    programs = new Map();
+    compile(0);
     gl.bindVertexArray(gl.createVertexArray());
     texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -389,7 +405,7 @@ void main() {
   const view = {
     turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1, height: 0.25,
     shape: 0, rays: 3, // What the shader calls shape and fine, for a still picture
-    draw, setTree, home, ray, lost: false
+    draw, setTree, home, ray, lost: false, rough: false
   };
   function camera() {
     const size = 1 << tree.levels, far = 2.6 * size, target = [size / 2, view.height * size, size / 2];
@@ -431,7 +447,7 @@ void main() {
 
   // The still picture can be slow, so it is drawn in strips with room for touches between.
   function finish() {
-    if (view.lost) return;
+    if (view.lost || view.rough) return; // rough: there is something better to do than polish the picture
     paint(1, 1);
     const strips = 12, h = canvas.height, pixel = new Uint8Array(4);
     let i = 0, took = 0;
@@ -455,6 +471,7 @@ void main() {
     const w = Math.max(1, Math.round(canvas.clientWidth * sharp)), h = Math.max(1, Math.round(canvas.clientHeight * sharp));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
+    use(shape);
     const { size, target, eye, lens } = camera();
     gl.uniform2f(at.screen, w, h);
     gl.uniform3f(at.target, ...target);
@@ -462,7 +479,6 @@ void main() {
     gl.uniform1f(at.lens, lens);
     gl.uniform1i(at.levels, tree.levels);
     gl.uniform1i(at.fine, fine);
-    gl.uniform1i(at.shape, shape);
     gl.uniform1fv(at.solid, tree.solid);
     gl.uniform1f(at.top, Math.max(1, Math.round(view.cut * size)));
     gl.uniform3fv(at.palette, tree.colors);
