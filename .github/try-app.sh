@@ -48,17 +48,19 @@ page() { # Opens the page, presses keys, and expects this on its screen
 page "words" 'Chaos Cake|cake|カオスケーキ' 0-graphilator
 page "words menu 4" 'Graph \|' 0-graph
 page "words menu 7 1" 'Shop \| His weight' 0-shop
-run() { adb shell "am start -n $APP/com.nathanielmoehring.vknconfig.MainActivity --es run '$1'" > /dev/null 2>&1; sleep "${2:-6}"; }
-shot() { adb exec-out screencap -p > "shots/0-$1.png"; }
-run "graphilator.back()" 10; shot a-back
-run "graphilator.shell.drawNow()"; shot b-drawnow
-run "var c=document.getElementById(\"shell\");c.width=c.height=1;graphilator.shell.draw()"; shot c-realloc
-run "c.style.display=\"none\";setTimeout(()=>{c.style.display=\"\";graphilator.shell.draw()},1500)" 9; shot d-toggle
-run "c.style.willChange=\"transform\";graphilator.shell.draw()"; shot e-willchange
-run "dispatchEvent(new Event(\"resize\"));graphilator.shell.draw()"; shot f-resize
-run "document.getElementById(\"land\").getContext(\"webgl2\").getExtension(\"WEBGL_lose_context\").loseContext();graphilator.shell.draw()"; shot g-loseland
-run "var o=[],e=c;while(e){var s=getComputedStyle(e);o.push(e.id+\" \"+s.zIndex+\" \"+s.opacity+\" \"+s.visibility+\" \"+s.position+\" \"+s.background.slice(0,40));e=e.parentElement};o.join(\"; \")+graphilator.shell.ready+JSON.stringify(graphilator.shell.view)"
-adb logcat -d -s Graphilator | grep -E " E |ran" | cut -c1-900
+front() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$APP"; }
+for _ in $(seq 20); do front && break; sleep 3; done # This phone is slow to notice what is in front
+adb shell input keyevent KEYCODE_BACK
+sleep 15
+echo "== after going back"; said
+adb exec-out screencap -p > shots/0-back.png
+said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
+adb shell input keyevent KEYCODE_BACK
+sleep 5
+front && { echo "FAILED: back at the calculator did not leave the app"; failed=1; }
+adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" > /dev/null
+sleep 12
+adb exec-out screencap -p > shots/0-return.png
 page "words menu 7 2" 'World \|.*triangles' 0-world
 adb shell am force-stop "$APP"
 

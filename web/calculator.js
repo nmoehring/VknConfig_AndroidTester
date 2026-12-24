@@ -625,10 +625,10 @@
       view?.draw();
     }
   }
-  // Android's browser inside apps can lose the picture of what was hidden, so it is drawn once more
-  // when it has surely been shown.
+  // Android's browser inside apps loses a picture that was drawn before what was hidden is really
+  // shown, and a slow phone can take seconds over that. So it is drawn a few times more.
   function again() {
-    for (const wait of [120, 700]) setTimeout(() => { if (!walking && !big && !inFlight) { shell?.draw(); view?.draw(); } }, wait);
+    for (const wait of [120, 700, 2500, 6000]) setTimeout(() => { if (!walking && !big && !inFlight) { shell?.draw(); view?.draw(); } }, wait);
   }
   addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
   let tiltAt = null;
@@ -1158,7 +1158,7 @@
     }
   }
   // For the app around the page: the phone's back button. Says whether there was somewhere to go back to.
-  window.graphilator = { get shell() { return shell; }, back() {
+  window.graphilator = { back() {
     if (inFlight) return true;
     if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
     if (walking) { leave(); return true; }
