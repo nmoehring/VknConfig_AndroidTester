@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="engine"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/engine_name">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.chaoscake.graphilator"
+            android:targetClass="com.nathanielmoehring.vknconfig.EngineActivity" />
+    </shortcut>
+</shortcuts>

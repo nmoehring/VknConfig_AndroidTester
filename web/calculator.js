@@ -1135,7 +1135,7 @@
         await fontsReady;
         mark('fonts');
         dress(true);
-        await Promise.all([warmUp(), uncovered()]);
+        await Promise.all([warmUp(), window.claude && uncovered()]);
         mark('ready');
         await arrive();
         view.rough = false;
@@ -1151,6 +1151,16 @@
       tell(['起動できません。', `Couldn't start: ${error.message}`]);
     }
   }
+  // For the app around the page: the phone's back button. Says whether there was somewhere to go back to.
+  window.graphilator = { back() {
+    if (inFlight) return true;
+    if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
+    if (walking) { leave(); return true; }
+    if (big) { grown(false); return true; }
+    if (setting) { actions.undo(); return true; }
+    return false;
+  } };
+
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => ({ state, typed }));
   // Claude waits for whatever ready() is given before it takes its loading ring away, for up to

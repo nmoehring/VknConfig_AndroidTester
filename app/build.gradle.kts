@@ -108,12 +108,19 @@ val copyShaders by tasks.registering(Copy::class) {
     from("src/main/cpp/VknConfig_SubModule/minTest/resources/shaders") { include("*.spv") }
     into(layout.buildDirectory.dir("generated/engineAssets/shaders"))
 }
+// The Graphilator itself: the page in web/, without what it is made from.
+val copyPage by tasks.registering(Sync::class) {
+    from("../web") { include("index.html", "*.js", "fonts/**") }
+    into(layout.buildDirectory.dir("generated/page/web"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/page"))
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/engineAssets"))
-tasks.named("preBuild") { dependsOn(copyShaders) }
+tasks.named("preBuild") { dependsOn(copyShaders, copyPage) }
 
 dependencies {
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.webkit)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.constraintlayout)

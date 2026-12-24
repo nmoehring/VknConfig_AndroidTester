@@ -1,129 +1,147 @@
 package com.nathanielmoehring.vknconfig
 
+import android.annotation.SuppressLint
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.os.Bundle
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import androidx.activity.compose.setContent
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewAssetLoader
 
-class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
-    private val voxels = 0
-    private val triangle = 1
-
-    private var scene = voxels
-    private var holder: SurfaceHolder? = null // Set only while the surface exists
-    private var renderThread: Thread? = null
-
-    @Volatile
-    private var rendering = false
+/**
+ * The Graphilator. All of it is the page in web/, which is packed into the app, so nothing is
+ * fetched and it works without a connection.
+ */
+class MainActivity : AppCompatActivity() {
+    private val home = "https://appassets.androidplatform.net/web/index.html"
+    private lateinit var frame: FrameLayout
+    private var page: WebView? = null
+    private val testing by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         supportActionBar?.hide()
-        setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) { Screen() }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(0xf5, 0xc3, 0xd3)) }
+        setContentView(frame)
+        // The whole screen, but clear of the camera
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            val camera = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(camera.left, camera.top, camera.right, camera.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        open()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val web = page ?: return finish()
+                web.evaluateJavascript("!!window.graphilator?.back()") { handled ->
+                    if (handled != "true") moveTaskToBack(true)
+                }
             }
+        })
+    }
+
+    @SuppressLint("SetJavaScriptEnabled") // It is our own page
+    private fun open() {
+        val files = WebViewAssetLoader.Builder()
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+        val web = WebView(this)
+        page = web
+        web.setBackgroundColor(Color.TRANSPARENT)
+        web.overScrollMode = WebView.OVER_SCROLL_NEVER
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true // Saved models and settings
+            allowFileAccess = false
+            allowContentAccess = false
+            textZoom = 100 // The keys and the screen are drawn to fit
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                files.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true // Goes nowhere else
+
+            // Android may take the page away to save memory. It remembers where it was.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w(TAG, "The page was taken away, crashed: ${detail.didCrash()}")
+                frame.removeView(view)
+                view.destroy()
+                page = null
+                open()
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (testing) test(view)
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "${message.message()} (${message.lineNumber()})")
+                return true
+            }
+        }
+        frame.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        web.loadUrl(home)
+    }
+
+    // Only in test builds: presses the keys given as "keys", and logs what the screen says.
+    private fun test(web: WebView) {
+        val keys = intent.getStringExtra("keys")?.split(' ').orEmpty().filter { it.matches(Regex("[a-z0-9]+")) }
+        keys.forEachIndexed { i, key ->
+            web.postDelayed({ web.evaluateJavascript("document.querySelector('#keys [data-k=\"$key\"]').click()", null) }, 6000L + i * 900)
+        }
+        web.postDelayed(object : Runnable {
+            override fun run() {
+                if (page !== web) return
+                web.evaluateJavascript("document.body.className + ' | ' + document.getElementById('mode').textContent + ' | ' + document.getElementById('say').textContent") { Log.i(TAG, "says $it") }
+                web.postDelayed(this, 2000)
+            }
+        }, 2000)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        WindowInsetsControllerCompat(window, frame).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
-    @Composable
-    private fun Screen() {
-        var status by remember { mutableStateOf("Starting") }
-        LaunchedEffect(Unit) {
-            while (true) {
-                status = NativeBridge.nativeStatus()
-                delay(500)
-            }
-        }
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = { context ->
-                    SurfaceView(context).also { it.holder.addCallback(this@MainActivity) }
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-            Text(
-                "Powered by Voxigen",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
-            )
-            Text(status, modifier = Modifier.padding(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Button(onClick = { show(voxels) }, modifier = Modifier.weight(1f)) { Text("Voxels") }
-                Button(onClick = { show(triangle) }, modifier = Modifier.weight(1f)) { Text("Triangle") }
-            }
-        }
+    override fun onPause() {
+        page?.onPause()
+        super.onPause()
     }
 
-    private fun show(newScene: Int) {
-        scene = newScene
-        if (holder != null) {
-            stopEngine()
-            startEngine()
-        }
+    override fun onResume() {
+        super.onResume()
+        page?.onResume()
     }
 
-    // Leaving the app destroys the surface, so these three calls cover pausing as well.
-    override fun surfaceCreated(newHolder: SurfaceHolder) {
-        holder = newHolder
+    override fun onDestroy() {
+        page?.let { frame.removeView(it); it.destroy() }
+        page = null
+        super.onDestroy()
     }
 
-    override fun surfaceChanged(newHolder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        // Always follows surfaceCreated, and again whenever the size changes.
-        stopEngine()
-        startEngine()
-    }
-
-    override fun surfaceDestroyed(oldHolder: SurfaceHolder) {
-        stopEngine()
-        holder = null
-    }
-
-    private fun startEngine() {
-        val surface = holder?.surface ?: return
-        NativeBridge.nativeStart(assets, surface, scene)
-        rendering = true
-        renderThread = Thread({
-            // Presenting waits for the screen, which sets the pace. The short sleep lets
-            // the other threads in when there is nothing to draw.
-            while (rendering) {
-                NativeBridge.nativeRender()
-                Thread.sleep(1)
-            }
-        }, "VulkanRenderThread").also { it.start() }
-    }
-
-    private fun stopEngine() {
-        rendering = false
-        renderThread?.join()
-        renderThread = null
-        NativeBridge.nativeStop()
+    private companion object {
+        const val TAG = "Graphilator"
     }
 }

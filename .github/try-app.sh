@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs the app on the connected device, switches scenes, leaves and returns.
+# Installs the app on the connected device, opens the Graphilator and its games, and then the engine
+# by itself, where it switches scenes, leaves and returns.
 set -u
 APP=com.chaoscake.graphilator.debug
 mkdir -p shots
@@ -27,7 +28,31 @@ check() { # Expects this scene to be drawing
     echo "$text" | grep -qE "$1 on .*[1-9][0-9]* frames" || { echo "FAILED: $1 is not drawing"; failed=1; }
 }
 
-adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity"
+said() { adb logcat -d -s Graphilator | grep -o 'says .*' | tail -1; }
+page() { # Opens the page, presses keys, and expects this on its screen
+    adb shell pm clear "$APP" > /dev/null # As when it was just installed
+    adb logcat -c
+    adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" --es keys "'$1'" > /dev/null
+    for _ in $(seq 40); do sleep 3; said | grep -qE "$2" && break; done
+    sleep 6
+    echo "== $3"; said
+    adb exec-out screencap -p > "shots/$3.png"
+    said | grep -qE "$2" || { echo "FAILED: $3"; failed=1; }
+    adb logcat -d -s Graphilator:E | tail -5
+}
+page "words" 'Chaos Cake|cake|カオスケーキ' 0-graphilator
+page "words menu 4" 'Graph \|' 0-graph
+page "words menu 7 1" 'Shop \| His weight' 0-shop
+adb shell input keyevent KEYCODE_BACK
+sleep 8
+echo "== after going back"; said
+adb exec-out screencap -p > shots/0-back.png
+said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
+page "words menu 7 2" 'World \|.*triangles' 0-world
+adb shell am force-stop "$APP"
+
+adb root > /dev/null; sleep 3; adb wait-for-device
+adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.EngineActivity"
 sleep 10
 check Voxels 1-voxels
 tap Triangle
@@ -36,9 +61,9 @@ tap Voxels
 check Voxels 3-voxels-again
 adb shell input keyevent KEYCODE_HOME
 sleep 3
-adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity"
+adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.EngineActivity"
 check Voxels 4-after-leaving
 
 echo "== log"
-adb logcat -d | grep -E 'VknConfigTestJNI|AndroidRuntime|DEBUG  *:|Fatal signal' | tail -40
+adb logcat -d | grep -E 'Graphilator|VknConfigTestJNI|AndroidRuntime|DEBUG  *:|Fatal signal' | tail -40
 exit $failed
