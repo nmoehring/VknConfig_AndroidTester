@@ -1158,7 +1158,7 @@
     }
   }
   // For the app around the page: the phone's back button. Says whether there was somewhere to go back to.
-  window.graphilator = { back() {
+  window.graphilator = { get shell() { return shell; }, back() {
     if (inFlight) return true;
     if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
     if (walking) { leave(); return true; }

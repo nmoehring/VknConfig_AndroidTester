@@ -1,6 +1,7 @@
 package com.nathanielmoehring.vknconfig
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Bundle
@@ -115,6 +116,13 @@ class MainActivity : AppCompatActivity() {
                 web.postDelayed(this, 2000)
             }
         }, 2000)
+    }
+
+    // Only in test builds: runs what is given as "run" on the page, and logs the answer.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val run = intent.getStringExtra("run")
+        if (testing && run != null) page?.evaluateJavascript(run) { Log.i(TAG, "ran $it") }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
