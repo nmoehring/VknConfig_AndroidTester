@@ -751,7 +751,7 @@
   let written_ = [], reading = null, trying = null; // Which one is open, and which one is being tried out
   try { written_ = (JSON.parse(localStorage.getItem(NOTES)) ?? []).filter(r => typeof r?.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string'); } catch { /* none kept */ }
   const keepNotes = () => { try { localStorage.setItem(NOTES, JSON.stringify(written_)); return true; } catch { return false; } };
-  const BLANK = 'name My place\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\nball 44 8 32 17 pick(y%4<2, rose, cream)\n\nwalk 6 32\n';
+  const BLANK = 'name My tree\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\n\n# Change a number, and it is another tree\nkind mine life 34 bare 10 split 4 angle 55 around 137 share 90 up 0 light 8 wander 8 leaves 5 thick 6\nsprout 40 0 32 mine leaf icing\n\nwalk 6 32\n';
   function check(text) { // Whether it can be read, and if not, what is wrong and where
     const bytes = new TextEncoder().encode(text);
     engine.HEAPU8.set(bytes, engine._vox_text(bytes.length));
@@ -884,7 +884,7 @@
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
     main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'graph', 'make', 'shelf', 'games', 'settings'] },
-    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'town', 'world', 'legs', 'recipes'] },
+    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'town', 'woods', 'world', 'legs', 'recipes'] },
     recipes: { name: ['レシピ', 'Recipes'], get items() { return [...Object.keys(RECIPES), ...written_.map(r => r.id), 'blank']; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
@@ -892,7 +892,7 @@
   };
   const places = {
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
-    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], recipes: ['レシピ', 'レシピ', 'recipes'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
+    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], recipes: ['レシピ', 'レシピ', 'recipes'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -1097,6 +1097,7 @@
   icon.world = '<path d="M0 27h40v9H0z" fill="#3fb6b0"/><path d="M2 20h13v-6h12v8h11v7H2z" fill="#b8365a"/><path d="M2 18h13v-6h12v8h11v3H27v-6H15v6H2z" fill="#ffa9c0"/><path d="M31 5h5v5h-5z" fill="#f2a93b"/>';
   icon.shop = '<path d="M6 15a13 9 0 0 1 26 0z" fill="#f2a93b"/><path d="M5 16h28v3H5z" fill="#8fbf5a"/><path d="M6 19h26v5H6z" fill="#6b4030"/><path d="M7 25h24v2a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#f2a93b"/><path d="M13 10h2v1h-2zm5-2h2v1h-2zm5 2h2v1h-2z" fill="#fff1ea"/>';
   icon.town = '<path d="M3 12h13v20H3zm20 4h14v16H23z" fill="#b8365a"/><path d="M1 8h17v5H1zm20 4h18v5H21z" fill="#6b4030"/><path d="M7 20h5v12H7zm20 3h6v9h-6z" fill="#3a1530"/><path d="M0 32h40v4H0z" fill="#ffd66b"/><path d="M19 22h2v10h-2zm-3 2h3v2h-3z" fill="#6f9a45"/>';
+  icon.woods = '<path d="M0 32h40v4H0z" fill="#8fbf5a"/><path d="M9 24h4v8H9zm19 0h4v8h-4z" fill="#6b4030"/><path d="M10 4h2v4h2v5h3v5h3v6H2v-6h3v-5h3V8h2z" fill="#176b7c"/><path d="M24 9h12v3h3v9h-3v3H24v-3h-3v-9h3z" fill="#ffa9c0"/>';
   icon.recipes = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M12 13h12v2H12zm0 5h16v2H12zm3 5h12v2H15zm0 5h8v2h-8z" fill="#4a1230"/>';
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';

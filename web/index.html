@@ -118,6 +118,7 @@ body:not(.arriving) #splash{opacity:0}
 #soft button.sprung,#tools button.sprung{animation:spring .32s ease-out,flash .4s ease-out}
 #lcd button:active{transform:scale(.88);transition:transform .05s}
 .playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
+.playing #soft button:disabled{visibility:hidden}
 .playing #soft button{height:46px;line-height:46px;font-size:16px}
 .playing #tools{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);position:absolute;z-index:1;right:8px;top:8px;gap:6px}
 .playing #tools button{height:44px;min-width:44px;padding:0 9px;font:16px/1 DotGothic16,"M PLUS Rounded 1c",monospace}

@@ -622,9 +622,9 @@ void main() {}`;
     owed = 0;
     changed = true;
   }
-  function build(now) { // A few more steps of the recipe, about ten times a second
+  function build(now) { // A few more steps of the recipe at a time, so that it takes about three seconds
     if (place.done >= place.steps || now < place.next) return;
-    place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / 18)));
+    place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / 36)));
     place.next = now + 0.085;
     const old = shapes.get('place');
     engine._vox_place_grow(place.done);
@@ -665,12 +665,12 @@ void main() {}`;
         let forward = 0, turn = 0, look = 0;
         if (to) {
           const off = turnTo(...to);
-          turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.25, Math.min(0.25, off * 1.3));
-          if (p.goal) forward = Math.abs(off) > 1 ? 0 : (0.5 - 2 * turn * turn) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
+          turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.4, Math.min(0.4, off * 1.3));
+          if (p.goal) forward = Math.abs(off) > 1 ? 0 : 0.6 * (1 - Math.abs(turn)) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
           look = Math.max(-1, Math.min(1, off));
         }
-        // Turning is where they lose their balance most. Eased into, and slowly, they fall a third as often.
-        const ease = (a, b) => a + Math.max(-0.01 * steps, Math.min(0.01 * steps, b - a));
+        // Nobody starts or turns all at once
+        const ease = (a, b) => a + Math.max(-0.02 * steps, Math.min(0.02 * steps, b - a));
         p.forward = ease(p.forward ?? 0, forward); p.turning = ease(p.turning ?? 0, turn);
         engine._vox_person_order(p.i, p.forward, p.turning, look);
         // Room between people, and between them and the furniture
