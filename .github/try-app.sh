@@ -52,6 +52,7 @@ echo "in front: $(adb shell dumpsys window | grep -m1 mCurrentFocus)"
 adb shell input keyevent KEYCODE_BACK
 sleep 8
 echo "== after going back"; said
+adb logcat -d -s Graphilator | grep -E " E |body" | cut -c1-400 | awk 'NR<4'; adb logcat -d -s Graphilator | grep -E " E |body" | tail -8 | cut -c1-400
 adb exec-out screencap -p > shots/0-back.png
 said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
 sleep 12

@@ -111,6 +111,7 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 if (page !== web) return
                 web.evaluateJavascript("document.body.className + ' | ' + document.getElementById('mode').textContent + ' | ' + document.getElementById('say').textContent") { Log.i(TAG, "says $it") }
+                web.evaluateJavascript(LOOK) { Log.i(TAG, "body $it") }
                 web.postDelayed(this, 2000)
             }
         }, 2000)
@@ -143,5 +144,6 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val TAG = "Graphilator"
+        const val LOOK = "(() => { const c = document.getElementById('shell'), g = c?.getContext('webgl2'), s = c && getComputedStyle(c), r = c?.getBoundingClientRect(); return JSON.stringify([!!c, c?.width, c?.height, g?.isContextLost(), g?.getError(), s?.display, s?.visibility, s?.opacity, r && [r.x, r.y, r.width, r.height], document.body.className, document.documentElement.className, matchMedia('(prefers-reduced-motion:reduce)').matches, devicePixelRatio, innerWidth, innerHeight]) })()"
     }
 }
