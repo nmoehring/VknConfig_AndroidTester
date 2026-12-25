@@ -850,7 +850,7 @@
         const mood = p.down ? ['起きあがる', 'getting up'] : p.hurt && p.goal && p.wary?.[world.people.length] > 0.35 ? ['あなたを避ける', 'keeping away from you'] : p.sore > 0.3 ? ['痛い', 'sore']
           : { water: p.goal ? p.thirst > 0.25 ? ['のどが渇いた', 'thirsty'] : ['水のそばへ', 'heading for the trough'] : p.thirst > 0.5 ? ['水がない?', 'is this one dry?'] : ['水のそば', 'by the trough'],
             someone: p.goal ? ['さびしい', 'looking for company'] : ['おしゃべり', 'enjoying company'], place: p.goal ? ['見に行く', 'off to look around'] : ['見ている', 'looking around'] }[p.wants] ?? ['満足', 'content'];
-        return tell([`${who[0]}: ${mood[0]}・${Math.round(r.fps)} fps`, `${who[1]}: ${mood[1]}. ${Math.round(r.fps)} fps, ${Math.round(r.triangles / 1000)}k`]);
+        return tell([`${Math.round(r.fps)} fps・${who[0]}: ${mood[0]}`, `${Math.round(r.fps)} fps. ${who[1]}: ${mood[1]}`]);
       }
     }
     const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
