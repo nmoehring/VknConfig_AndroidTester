@@ -1219,7 +1219,7 @@
     arrange();
     document.documentElement.classList.toggle('lively', state.move === 1);
     const plays = () => state.move !== 2 && (state.intro || !still.matches);
-    if (plays()) document.body.classList.add('arriving');
+    document.body.classList.toggle('arriving', plays());
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\dxzSlog()[\]|+*^-]/g, '').slice(0, 400);
     caret = typed.length;
