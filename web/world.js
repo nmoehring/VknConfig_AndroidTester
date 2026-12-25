@@ -303,12 +303,14 @@ void main() {}`;
   LIGHTS.plain = { ...LIGHTS.day, dark: null }; // Where shade is only less light
   // Indoors the sun comes from over your shoulder, or all you see would be in the shade
   const INSIDE = Object.fromEntries(Object.entries(LIGHTS).map(([k, l]) => [k, { ...l, sun: [-Math.abs(l.sun[0]) - 0.1, Math.max(0.62, l.sun[1]), l.sun[2] * 0.45] }]));
+  const fogNow = () => { const f = FOGS[world.fog]; return indoors && place.walks ? [f[0] * (world.fog === 'near' ? 1 : Math.max(1, place.n / 190)), f[1], f[2]] : f; }; // The air of a wide place is clearer
   const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
   const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   let retro, small = null; // The small picture
+  let boxes; // To ask whether anything of a box can be seen
   let scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
 
   function program(vertex, fragment) {
@@ -342,6 +344,17 @@ void main() {}`;
   function setUp() {
     scene = program(VERTEX, FRAGMENT);
     casting = program(VERTEX, NOTHING);
+    boxes = program(`#version 300 es
+precision highp float;
+uniform mat4 camera;
+uniform vec4 box; // Its corner, and how long its sides are
+void main() {
+  int v = gl_VertexID % 6, side = gl_VertexID / 6, axis = side % 3;
+  vec2 q = vec2(v == 1 || v == 2 || v == 4, v == 2 || v == 4 || v == 5);
+  float far = float(side / 3);
+  vec3 p = axis == 0 ? vec3(far, q) : axis == 1 ? vec3(q.y, far, q.x) : vec3(q, far);
+  gl_Position = camera * vec4(box.xyz + p * box.w, 1.0);
+}`, NOTHING);
     surface = program(FLAT, SURFACE);
     sky = program(FULL, SKY);
     retro = program(COPY, RETRO);
@@ -400,7 +413,7 @@ void main() {}`;
   let recipe = [30, 90, 170, 0], changed = true;
   const middleOf = p => (p + 0.5) * PIECE;
   function tend(budget) { // Grows and meshes the nearest missing pieces, for as long as allowed
-    const began = performance.now(), see = FOGS[world.fog][0] + 46;
+    const began = performance.now(), see = fogNow()[0] + 46;
     const cx = Math.floor(walker.x / PIECE), cz = Math.floor(walker.z / PIECE), r = Math.ceil(see / PIECE);
     const wanted = [];
     for (let pz = cz - r; pz <= cz + r; ++pz)
@@ -522,7 +535,7 @@ void main() {}`;
   }
   let stirred = false; // Whether something that casts a shadow has moved
   function live(now, out, blurs) {
-    const see = FOGS[world.fog][0];
+    const see = fogNow()[0];
     for (const c of creatures) {
       if (Math.hypot(c.x - walker.x, c.z - walker.z) > Math.max(see * 0.95, 200)) settle(c);
       if (c.start < 0) { plan(c, now); c.start -= wild() * c.wait; }
@@ -641,7 +654,7 @@ void main() {}`;
       if (l.down && now - l.down > 1.6) standUp(l, blocked(l.x, l.z, 8) || level(l.x, l.z, 4) > 6 ? spot(0, 1, 30, 30) : null);
       // Drawn from life, or, where movement is held, eight times a second like the others
       if (world.motion !== 'held' || !l.shown || now - l.when > 0.125) { l.shown = now_.slice(0, 90); l.when = now; if (far < REACH * 1.5) stirred = true; }
-      if (far > FOGS[world.fog][0]) continue;
+      if (far > fogNow()[0]) continue;
       const step = detailFor(far, 2), v = l.shown;
       for (let p = 0; p < 9; ++p) {
         const k = p * 10, kind = p ? 2 - (p & 1) : 0;
@@ -651,7 +664,8 @@ void main() {}`;
     }
   }
   function shove(l, x, z, fast = 17) {
-    if (l.person) return engine._vox_person_push(l.i, x * fast, 0, z * fast, 2);
+    if (l.person) l.hurt = (l.hurt ?? 0) + 1;
+    if (l.person) return engine._vox_person_push(l.i, x * fast, 0, z * fast, 2, 1);
     engine._vox_walker_push(l.i, x * fast, 0, z * fast, 2); l.think = 0;
   }
   function poke(px, py) { // Pushes whichever is under a finger, away from the walker
@@ -701,10 +715,16 @@ void main() {}`;
     // Over your shoulder, or all you see indoors would be in the shade,
     // or would look into the sun
     const light = k => { const l = INSIDE[k], c = Math.cos(turn), s = Math.sin(turn), [a, b, d] = l.sun; return { ...l, sun: [a * c - d * s, b, a * s + d * c] }; };
-    place = { text, name: '', n, fine, waits: [], chunks: new Map(), side: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
+    place?.seen.forEach(q => q.query && gl.deleteQuery(q.query));
+    place = { text, name: '', n, fine, waits: [], chunks: new Map(), seen: new Map(), side: 1, up: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
     indoors = true;
     owed = 0;
     changed = true;
+  }
+  const corner = which => { const long = 64 / place.fine; return [which % place.side * long, LIFT + Math.floor(which / place.side) % place.up * long, Math.floor(which / place.side / place.up) * long]; };
+  function wanted(which) { // How simple a piece may be from here
+    const long = 64 / place.fine, at = corner(which), off = [at[0] + long / 2 - eye[0], at[2] + long / 2 - eye[2]].map(v => Math.max(0, Math.abs(v) - long / 2));
+    return detailFor(Math.max(1, Math.hypot(...off)) * place.fine, 8);
   }
   function build(now, dt) { // A few more steps of the recipe at a time, so that it takes about three seconds
     if (!place.waits.length && place.done < place.steps && now >= place.next) {
@@ -725,14 +745,16 @@ void main() {}`;
     // Only what is different is drawn again, a few pieces in each frame, and shown all at once
     for (const began = performance.now(); place.waits.length && performance.now() - began < Math.max(10, dt * 500);) {
       const which = place.waits.pop();
-      engine._vox_place_chunk(which, 1);
-      place.fresh.push([which, take()]);
+      const want = wanted(which);
+      engine._vox_place_chunk(which, want);
+      place.fresh.push([which, take(), want]);
     }
     if (place.fresh?.length && !place.waits.length) {
-      for (const [which, mesh] of place.fresh) {
-        for (const step of [1, 2, 4]) { const name = `place ${which},${step}`; drop(shapes.get(name)); shapes.delete(name); }
-        shapes.set(`place ${which},1`, mesh);
-        place.chunks.set(which, mesh);
+      for (const [which, mesh, want] of place.fresh) {
+        for (const step of [1, 2, 4, 8]) { const name = `place ${which},${step}`; drop(shapes.get(name)); shapes.delete(name); }
+        shapes.set(`place ${which},${want}`, mesh);
+        place.chunks.set(which, want);
+        if (place.walks && !place.seen.has(which)) place.seen.set(which, { at: corner(which), hidden: false });
       }
       place.fresh = [];
       changed = true;
@@ -740,13 +762,30 @@ void main() {}`;
   }
   const built = () => place.done >= place.steps && !place.waits.length && place.solid;
   const burning = () => patties.some(p => p.down > 26);
+  // In a place with spots to want, everybody decides for themselves, in the engine (see VoxMind.hpp)
+  let thought = 0;
+  function minds(now) {
+    if (now < thought) return;
+    thought = now + 0.5;
+    const at = engine._vox_minds(walker.x, walker.z, place.walks ? 1 : 0) >> 2, each = 9 + people.length;
+    place.minds = !!at;
+    if (at) for (const p of people) {
+      const v = engine.HEAPF32.slice(at + p.i * each, at + (p.i + 1) * each);
+      p.wants = v[0] ? ['water', 'someone', 'place'][v[3]] : '';
+      const far = Math.hypot(v[1] - p.x, v[2] - p.z), stop = p.wants === 'someone' ? 15 : 7;
+      p.goal = p.does === 'roam' && p.wants && far > stop + (p.goal ? 0 : 4) ? [v[1], v[2]] : null; // Not back and forth for every inch
+      Object.assign(p, { thirst: v[4], lonely: v[5], bored: v[6], sore: v[7], wary: v.subarray(8) });
+      const near = others(p).reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
+      p.face = p.goal ? null : p.wants === 'someone' ? [v[1], v[2]] : Math.hypot(near.x - p.x, near.z - p.z) < 45 ? [near.x, near.z] : null;
+    }
+  }
   const others = p => (place.walks ? [...people, walker] : people).filter(o => o !== p);
   function around(p) { // Towards the goal, curving past whoever is near, on the right
     let x = p.goal[0] - p.x, z = p.goal[1] - p.z;
     const far = Math.hypot(x, z) || 1, [x0, x1, z0, z1] = p.room;
     x /= far; z /= far;
     for (const o of others(p)) {
-      const d = Math.hypot(o.x - p.x, o.z - p.z) || 1, near = (20 - d) / 20 * 1.5, ox = (o.x - p.x) / d, oz = (o.z - p.z) / d;
+      const d = Math.hypot(o.x - p.x, o.z - p.z) || 1, near = Math.max(0, (20 - d) / 20) * 1.5 + (p.wary?.[o === walker ? people.length : o.i] ?? 0) * Math.max(0, 1 - d / 60) * 2, ox = (o.x - p.x) / d, oz = (o.z - p.z) / d;
       if (near <= 0) continue;
       const ahead = Math.max(0, ox * x + oz * z);
       x -= (ox * 0.6 + oz * ahead) * near;
@@ -779,14 +818,16 @@ void main() {}`;
     owed -= steps;
     build(now, dt);
     const n = place.n, size = 1 / place.fine, long = 64 * size;
-    let making = built() ? 1 : 0; // One simpler piece a frame, for what is far away
-    for (const which of place.chunks.keys()) {
-      const at = [which % place.side, Math.floor(which / place.side) % place.up, Math.floor(which / place.side / place.up)].map(v => v * long);
-      const off = [at[0] + long / 2 - eye[0], at[2] + long / 2 - eye[2]].map(v => Math.max(0, Math.abs(v) - long / 2));
-      const want = detailFor(Math.max(1, Math.hypot(...off)) / size, 4), name = `place ${which},${want}`;
-      if (making && !shapes.has(name)) { --making; engine._vox_place_chunk(which, want); shapes.set(name, take()); }
-      const mesh = shapes.get(name) ?? shapes.get(`place ${which},1`);
-      out.push({ mesh, x: at[0], y: LIFT + at[1], z: at[2], size, pivot: [0, 0, 0], way: 0, cx: at[0] + long / 2, cy: LIFT + at[1] + long / 2, cz: at[2] + long / 2, r: long * 0.87 });
+    let making = built() ? Math.max(3, dt * 150) : 0; // Milliseconds a frame for simpler or finer pieces, as you walk
+    for (const [which, last] of place.chunks) {
+      const at = corner(which), seen = place.seen.get(which);
+      let want = wanted(which);
+      if (want !== last && !seen?.hidden) {
+        if (!shapes.has(`place ${which},${want}`) && making > 0) { const began = performance.now(); engine._vox_place_chunk(which, want); shapes.set(`place ${which},${want}`, take()); making -= 0.2 + performance.now() - began; }
+        if (shapes.has(`place ${which},${want}`)) place.chunks.set(which, want); else want = last;
+      }
+      const mesh = shapes.get(`place ${which},${want}`) ?? shapes.get(`place ${which},${last}`);
+      out.push({ mesh, seen, x: at[0], y: at[1], z: at[2], size, pivot: [0, 0, 0], way: 0, cx: at[0] + long / 2, cy: at[1] + long / 2, cz: at[2] + long / 2, r: long * 0.87 });
     }
     if (shapes.has('place around1')) for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j) if (i || j) {
       const near = Math.abs(i) < 2 && Math.abs(j) < 2;
@@ -794,36 +835,39 @@ void main() {}`;
       out.push({ mesh: shapes.get('place around' + (near ? 1 : 4)), x: i * n, y: LIFT + (place.under + 1) * size - (near ? 1 : 4) * big, z: j * n, size: big, pivot: [0, 0, 0], way: 0, cx: (i + 0.5) * n, cy: LIFT, cz: (j + 0.5) * n, r: n * 0.72 });
     }
     if (!built()) return;
-    for (const p of people) {
-      if (steps && !p.down) {
-        wish(p, now);
-        const turnTo = (x, z) => { const off = Math.atan2(z - p.z, x - p.x) - p.way; return off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; };
-        const to = p.goal ? around(p) : p.face;
-        let forward = 0, turn = 0, look = 0;
-        if (to) {
-          const off = turnTo(...to);
-          turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.4, Math.min(0.4, off * 1.3));
-          if (p.goal) forward = Math.abs(off) > 1 ? 0 : 0.6 * (1 - Math.abs(turn)) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
-          look = Math.max(-1, Math.min(1, off));
-        }
-        // Nobody starts or turns all at once
-        const ease = (a, b) => a + Math.max(-0.02 * steps, Math.min(0.02 * steps, b - a));
-        p.forward = ease(p.forward ?? 0, forward); p.turning = ease(p.turning ?? 0, turn);
-        engine._vox_person_order(p.i, p.forward, p.turning, look);
-        // Room between people, and between them and the furniture
-        let dx = 0, dz = 0;
-        for (const o of others(p)) { const x = p.x - o.x, z = p.z - o.z, d = Math.hypot(x, z); if (d > 0.1 && d < 13) { dx += x / d * (13 - d); dz += z / d * (13 - d); } }
-        const [x0, x1, z0, z1] = p.room;
-        dx += Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1); dz += Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
-        if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0);
+    minds(now);
+    const speed = ['x', 'z'].map(k => { const v = dt > 0 ? (walker[k] - (place.last?.[k] ?? walker[k])) / dt : 0; return Math.max(-60, Math.min(60, v)); });
+    place.last = { x: walker.x, z: walker.z };
+    if (steps) for (const p of people) {
+      if (p.down) { engine._vox_person_order(p.i, 0, 0, 0); p.forward = p.turning = 0; continue; }
+      if (!place.minds) wish(p, now);
+      const turnTo = (x, z) => { const off = Math.atan2(z - p.z, x - p.x) - p.way; return off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; };
+      const to = p.goal ? around(p) : p.face;
+      let forward = 0, turn = 0, look = 0;
+      if (to) {
+        const off = turnTo(...to);
+        turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.4, Math.min(0.4, off * 1.3));
+        if (p.goal) forward = Math.abs(off) > 1 ? 0 : 0.6 * (1 - Math.abs(turn)) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
+        look = Math.max(-1, Math.min(1, off));
       }
-      const at = engine._vox_person_step(p.i, steps) >> 2, v_ = engine.HEAPF32.subarray(at, at + PARTS * 10 + 5), more = PARTS * 10;
+      // Nobody starts or turns all at once
+      const ease = (a, b) => a + Math.max(-0.02 * steps, Math.min(0.02 * steps, b - a));
+      p.forward = ease(p.forward ?? 0, forward); p.turning = ease(p.turning ?? 0, turn);
+      engine._vox_person_order(p.i, p.forward, p.turning, look);
+      // Back to where they may go
+      const [x0, x1, z0, z1] = p.room, dx = Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1), dz = Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
+      if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0, 0);
+    }
+    if (steps) engine._vox_people_step(steps, walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0);
+    for (const p of people) {
+      const at = engine._vox_person(p.i) >> 2, v_ = engine.HEAPF32.subarray(at, at + PARTS * 10 + 5), more = PARTS * 10;
       Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[more + 1], left: p.left + (v_[more + 2] - p.left) * 0.1, right: p.right + (v_[more + 3] - p.right) * 0.1 });
-      if (v_[more] && !p.down) { p.down = now; ++p.falls; engine._vox_person_order(p.i, 0, 0, 0); }
-      if (p.down && now - p.down > 2) {
+      if (v_[more] && !p.down) { p.down = 1; ++p.falls; } else if (p.down) p.down += steps; // In sixtieths of their own seconds
+      if (!v_[more] && p.down) { p.took = p.down / 60; Object.assign(p, { down: 0, goal: null, think: now + 1 }); }
+      if (p.down > 1800) { // Stuck somewhere: a hand up
         const [x0, x1, z0, z1] = p.room;
         engine._vox_person_place(p.i, Math.max(x0, Math.min(x1, p.x)), Math.max(z0, Math.min(z1, p.z)), p.way);
-        Object.assign(p, { down: 0, goal: null, think: now + 1, forward: 0, turning: 0 });
+        p.helped = (p.helped ?? 0) + 1;
       }
       if (world.motion !== 'held' || !p.shown || now - p.when > 0.125) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
@@ -848,9 +892,9 @@ void main() {}`;
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
-    const across = (world.retro ? ROWS * 1.7 : canvas.clientHeight) / 2 / tall / Math.max(far, 1); // One voxel, in screen units
+    const across = (world.retro ? ROWS * (indoors ? 1.5 : 1.7) : canvas.clientHeight) / 2 / tall / Math.max(far, 1); // One voxel, in screen units
     let step = 1;
-    while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.4 * coarse) * (now > step ? 1.1 : 1)) step *= 2;
+    while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.4 * (indoors ? Math.min(coarse, 1.3) : coarse)) * (now > step ? 1.1 : 1)) step *= 2;
     return step;
   }
 
@@ -934,15 +978,16 @@ void main() {}`;
     }
     for (const t of own) {
       const far = Math.hypot(t.x - eye[0], t.z - eye[2]);
-      if (far > FOGS[world.fog][0] + t.half) continue;
+      if (far > fogNow()[0] + t.half) continue;
       const step = Math.min(detailFor(Math.max(1, far - t.half), 2), t.half); // Any coarser and small colours are lost
       list.push({ mesh: shape(`own${t.id},${step}`, () => meshOwn(t, step)), x: t.x, y: t.y, z: t.z, size: 1, pivot: [t.half, 0, t.half], way: t.way, cx: t.x, cy: t.y + t.half, cz: t.z, r: t.half * 1.75 });
     }
     return list;
   }
   let triangles = 0;
-  function drawAll(at, list, planes) {
+  function drawAll(at, list, planes, all) {
     for (const o of list) {
+      if (!all && o.seen?.hidden) continue;
       if (!o.mesh.rectangles || !sees(planes, o.cx ?? o.x, o.cy ?? o.y + 5, o.cz ?? o.z, o.r)) continue;
       gl.uniform4f(at.place, o.x, o.y, o.z, o.size);
       gl.uniform3f(at.pivot, ...o.pivot);
@@ -954,6 +999,36 @@ void main() {}`;
       gl.drawElements(gl.TRIANGLES, o.mesh.rectangles * 6, gl.UNSIGNED_INT, 0);
       triangles += o.mesh.rectangles * 2;
     }
+  }
+
+  // Most of a town is behind the rest of it. After a picture is drawn, the graphics chip is asked,
+  // for some pieces, whether any of the box around them could be seen in it. If not, they are left
+  // out of the next pictures, until the answer changes. The answer comes a picture or two later.
+  let turnOf = 0;
+  function peek(camera, planes) {
+    ++turnOf;
+    gl.useProgram(boxes.p);
+    gl.uniformMatrix4fv(boxes.at.camera, false, camera);
+    gl.bindVertexArray(empty);
+    gl.colorMask(false, false, false, false); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    const long = 64 / place.fine, wide = long + 1.5;
+    for (const [which, q] of place.seen) {
+      if (q.asked) {
+        if (!gl.getQueryParameter(q.query, gl.QUERY_RESULT_AVAILABLE)) continue;
+        q.hidden = !gl.getQueryParameter(q.query, gl.QUERY_RESULT); q.asked = false;
+      }
+      const [x, y, z] = q.at;
+      if (!sees(planes, x + long / 2, y + long / 2, z + long / 2, long * 0.87)) { q.hidden = false; continue; } // It may be there at once when you turn
+      if (eye[0] > x - 4 && eye[0] < x + long + 4 && eye[1] > y - 4 && eye[1] < y + long + 4 && eye[2] > z - 4 && eye[2] < z + long + 4) { q.hidden = false; continue; } // In it
+      if (!q.hidden && (turnOf + which) % 6) continue; // What is seen is asked about less often than what is hidden
+      q.query ??= gl.createQuery();
+      gl.uniform4f(boxes.at.box, x - 0.75, y - 0.75, z - 0.75, wide);
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q.query);
+      gl.drawArrays(gl.TRIANGLES, 0, 36);
+      gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
+      q.asked = true;
+    }
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.enable(gl.CULL_FACE);
   }
 
   const shade = { x: 1e9, z: 1e9, matrix: null, light: '' };
@@ -972,7 +1047,7 @@ void main() {}`;
     gl.uniformMatrix4fv(casting.at.camera, false, shade.matrix);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
-    drawAll(casting.at, list, sides(shade.matrix));
+    drawAll(casting.at, list, sides(shade.matrix), true);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -990,7 +1065,7 @@ void main() {}`;
   let lantern = 0;
   let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
   function paint(now, list, castNow, blurs) {
-    const light = (indoors ? place.lights : LIGHTS)[world.light], fog = FOGS[world.fog];
+    const light = (indoors ? place.lights : LIGHTS)[world.light], fog = fogNow();
     const scale = Math.min(devicePixelRatio || 1, 2) * (world.retro ? 1 : sharp);
     let w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1033,6 +1108,7 @@ void main() {}`;
     // Nearest first, so that what they hide costs nothing
     list.sort((p, q) => Math.hypot((p.cx ?? p.x) - eye[0], (p.cz ?? p.z) - eye[2]) - Math.hypot((q.cx ?? q.x) - eye[0], (q.cz ?? q.z) - eye[2]));
     drawAll(scene.at, list, sides(camera));
+    if (indoors && place.walks && place.solid) peek(camera, sides(camera));
 
     gl.bindVertexArray(empty);
     gl.depthFunc(gl.LEQUAL);

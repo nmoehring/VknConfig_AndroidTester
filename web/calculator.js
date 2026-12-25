@@ -843,6 +843,16 @@
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
     if (world.place && world.place.done < world.place.steps) return;
     if (world.place?.grill && world.people.length) { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
+    if (world.place?.minds) { // What whoever is nearest is up to
+      const w = world.walker, far = p => Math.hypot(p.x - w.x, p.z - w.z), p = world.people.reduce((a, b) => far(b) < far(a) ? b : a);
+      if (far(p) < 70) {
+        const who = [['店長', 'Manager'], ['運転手', 'Trucker'], ['学生', 'Student'], ['カウボーイ', 'Cowboy']][p.look];
+        const mood = p.down ? ['起きあがる', 'getting up'] : p.hurt && p.goal && p.wary?.[world.people.length] > 0.35 ? ['あなたを避ける', 'keeping away from you'] : p.sore > 0.3 ? ['痛い', 'sore']
+          : { water: p.goal ? p.thirst > 0.25 ? ['のどが渇いた', 'thirsty'] : ['水のそばへ', 'heading for the trough'] : p.thirst > 0.5 ? ['水がない?', 'is this one dry?'] : ['水のそば', 'by the trough'],
+            someone: p.goal ? ['さびしい', 'looking for company'] : ['おしゃべり', 'enjoying company'], place: p.goal ? ['見に行く', 'off to look around'] : ['見ている', 'looking around'] }[p.wants] ?? ['満足', 'content'];
+        return tell([`${who[0]}: ${mood[0]}・${Math.round(r.fps)} fps`, `${who[1]}: ${mood[1]}. ${Math.round(r.fps)} fps, ${Math.round(r.triangles / 1000)}k`]);
+      }
+    }
     const sharp = r.sharp < 1 ? ` ${Math.round(r.sharp * 100)}%` : '';
     tell([`${Math.round(r.fps)} fps${sharp}・三角 ${r.triangles.toLocaleString('en')}`, `${Math.round(r.fps)} fps${sharp}, ${r.triangles.toLocaleString('en')} triangles`]);
   }

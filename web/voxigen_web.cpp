@@ -11,6 +11,7 @@
 #include "Voxigen/include/VoxGrowth.hpp"
 #include "Voxigen/include/VoxLand.hpp"
 #include "Voxigen/include/VoxSculpt.hpp"
+#include "Voxigen/include/VoxMind.hpp"
 #include "Voxigen/include/VoxPerson.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
 #include "Voxigen/include/VoxWalker.hpp"
@@ -279,6 +280,17 @@ extern "C"
     static std::vector<double> g_stands; // The height each stands at
     static constexpr double STEP = 4;
     static std::vector<std::unique_ptr<voxigen::Person>> g_people;
+    static std::vector<voxigen::Mind> g_minds; // Only where there are spots to want
+    static std::vector<double> g_pain;
+    static int g_lift = 0;
+    /// Whether there is a voxel here that is no floor to someone who stands at this height
+    static bool wallAt(voxigen::Vec3 p, double stands)
+    {
+        if (p.y < stands + STEP + 0.6)
+            return false;
+        const int n = static_cast<int>(g_place->size()), x = static_cast<int>(std::floor(p.x * g_fine)), z = static_cast<int>(std::floor(p.z * g_fine));
+        return x >= 0 && z >= 0 && x < n && z < n && g_place->get(static_cast<uint32_t>(x), static_cast<uint32_t>((p.y - g_lift) * g_fine), static_cast<uint32_t>(z)) != 0;
+    }
     /// The people of the place that was read last
     EMSCRIPTEN_KEEPALIVE void vox_people()
     {
@@ -294,31 +306,99 @@ extern "C"
                 const double y = floorAt(x, z, g_stands[i]);
                 return std::abs(y - g_stands[i]) > STEP ? g_stands[i] : y;
             }, static_cast<voxigen::Person::Look>(p.look)));
+            g_people.back()->rig().solid = [i](voxigen::Vec3 at) { return wallAt(at, g_stands[i]); };
         }
+        g_minds.assign(g_place->spots().empty() ? 0 : g_people.size(), voxigen::Mind{});
+        for (size_t i = 0; i < g_minds.size(); ++i) // Not all of them thirsty at once
+            g_minds[i].needs() = {0.15 * static_cast<double>(i * 7 % 5), 0.15 * static_cast<double>(i * 3 % 5), 0.15 * static_cast<double>(i * 4 % 5), 0};
+        g_pain.assign(g_people.size(), 0);
     }
     EMSCRIPTEN_KEEPALIVE void vox_person_place(int i, float x, float z, float way) { g_stands[i] = floorAt(x, z, -1), g_people[i]->place(x, z, way); }
     EMSCRIPTEN_KEEPALIVE void vox_person_order(int i, float forward, float turn, float look) { g_people[i]->order(forward, turn), g_people[i]->look(look); }
-    EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above) { g_people[i]->push({x, y, z}, above); }
-    /// As vox_walker_step, for fifteen parts, and then: whether they have fallen, their way, the share
+    /// By you, if it hurts
+    EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above, int hurts)
+    {
+        g_people[i]->push({x, y, z}, above);
+        if (hurts)
+            g_pain[i] = std::min(0.6, g_pain[i] + 0.5);
+    }
+    /// Everybody thinks once (see VoxMind.hpp). You are one of those they notice, if you are there.
+    /// For each: whether there is somewhere they want to be, x and z of it, what it is (0 water, 1 someone,
+    /// 2 a place), how thirsty, lonely, bored and sore they are, and how wary of each other, and of you.
+    /// Returns 0 if nobody here has a mind of their own.
+    EMSCRIPTEN_KEEPALIVE const float *vox_minds(float x, float z, int there)
+    {
+        using voxigen::Mind;
+        static std::vector<float> out;
+        if (g_minds.empty())
+            return nullptr;
+        std::vector<Mind::Thing> things;
+        for (const auto &p : g_people)
+        {
+            const auto at = p->pose(voxigen::Person::Pelvis).at;
+            things.push_back({Mind::Someone, at.x, at.z, true, p->down()});
+        }
+        things.push_back({Mind::Someone, there ? x : -9999.0, there ? z : -9999.0});
+        for (const auto &spot : g_place->spots())
+            things.push_back({spot.kind == 2 ? Mind::Place : Mind::Water, static_cast<double>(spot.x) / g_fine, static_cast<double>(spot.z) / g_fine, spot.kind == 1});
+        out.clear();
+        for (size_t i = 0; i < g_people.size(); ++i)
+        {
+            Mind &m = g_minds[i];
+            m.think(things[i].x, things[i].z, things, static_cast<int>(i), g_pain[i]);
+            g_pain[i] = 0;
+            const int w = m.wants();
+            const Mind::Thing t = w < 0 ? Mind::Thing{} : things[static_cast<size_t>(w)];
+            for (double v : {w < 0 ? 0.0 : 1.0, t.x, t.z, static_cast<double>(t.kind), m.needs().thirst, m.needs().lonely, m.needs().bored, m.needs().sore})
+                out.push_back(static_cast<float>(v));
+            for (size_t k = 0; k <= g_people.size(); ++k)
+                out.push_back(static_cast<float>(m.wary(static_cast<int>(k))));
+        }
+        return out.data();
+    }
+    /// Moves everybody on together, by some sixtieths of a second. You stand among them, unless tall is 0.
+    EMSCRIPTEN_KEEPALIVE void vox_people_step(int frames, float x, float feet, float z, float vx, float vz, float tall)
+    {
+        std::vector<voxigen::Person *> all;
+        for (const auto &p : g_people)
+            all.push_back(p.get());
+        std::vector<voxigen::Rig::Post> posts;
+        if (tall > 0)
+            posts.push_back({{x, feet, z}, {vx, 0, vz}, tall, 2.6});
+        for (; frames > 0; --frames)
+        {
+            for (size_t i = 0; i < all.size(); ++i)
+            {
+                voxigen::Person &p = *all[i];
+                const auto at = p.pose(voxigen::Person::Pelvis).at;
+                const double under = floorAt(at.x, at.z, g_stands[i]);
+                if (std::abs(under - g_stands[i]) <= STEP)
+                    g_stands[i] = under;
+                double dx = 0, dz = 0;
+                bool near = false;
+                for (auto [u, v] : {std::pair{5, 0}, std::pair{-5, 0}, std::pair{0, 5}, std::pair{0, -5}})
+                {
+                    const bool wall = std::abs(floorAt(at.x + u, at.z + v, g_stands[i]) - g_stands[i]) > STEP;
+                    if (wall)
+                        dx -= u, dz -= v;
+                    near = near || wall || std::abs(floorAt(at.x + 2.6 * u, at.z + 2.6 * v, g_stands[i]) - g_stands[i]) > STEP;
+                }
+                p.rig().walled = near;
+                if ((dx != 0 || dz != 0) && !p.down())
+                    p.push({dx * 0.03, 0, dz * 0.03}, 0);
+            }
+            voxigen::Person::step(all, posts);
+            for (size_t i = 0; i < all.size(); ++i)
+                if (all[i]->rig().bumped > 0.8 && !all[i]->down())
+                    g_pain[i] = std::min(0.3, g_pain[i] + 0.02);
+        }
+    }
+    /// How one of them is: as vox_walker_step, for fifteen parts, and then: whether they are down, their way, the share
     /// of their weight on the left foot and on the right, and whether they are stepping.
-    EMSCRIPTEN_KEEPALIVE const float *vox_person_step(int i, int frames)
+    EMSCRIPTEN_KEEPALIVE const float *vox_person(int i)
     {
         static std::array<float, voxigen::Person::PARTS * 10 + 5> out;
         voxigen::Person &p = *g_people[i];
-        for (; frames > 0; --frames)
-        {
-            const auto at = p.pose(voxigen::Person::Pelvis).at;
-            const double under = floorAt(at.x, at.z, g_stands[i]);
-            if (std::abs(under - g_stands[i]) <= STEP)
-                g_stands[i] = under;
-            double dx = 0, dz = 0;
-            for (auto [u, v] : {std::pair{5, 0}, std::pair{-5, 0}, std::pair{0, 5}, std::pair{0, -5}})
-                if (std::abs(floorAt(at.x + u, at.z + v, g_stands[i]) - g_stands[i]) > STEP)
-                    dx -= u, dz -= v;
-            if (dx != 0 || dz != 0)
-                p.push({dx * 0.03, 0, dz * 0.03}, 0);
-            p.step();
-        }
         float *o = out.data();
         for (int part = 0; part < voxigen::Person::PARTS; ++part)
         {
@@ -328,7 +408,7 @@ extern "C"
             for (double v : {pose.at.x, pose.at.y, pose.at.z, pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w, c.x * k, c.y * k, c.z * k})
                 *o++ = static_cast<float>(v);
         }
-        for (double v : {p.fallen() ? 1.0 : 0.0, p.way(), p.weightOn(0), p.weightOn(1), p.stepping() ? 1.0 : 0.0})
+        for (double v : {p.down() ? 1.0 : 0.0, p.way(), p.weightOn(0), p.weightOn(1), p.stepping() ? 1.0 : 0.0})
             *o++ = static_cast<float>(v);
         return out.data();
     }
@@ -404,7 +484,7 @@ extern "C"
         g_floors.clear();
         if (lift < 0)
             return;
-        g_wide = static_cast<int>(g_place->size()), g_fine = g_place->fine();
+        g_wide = static_cast<int>(g_place->size()), g_fine = g_place->fine(), g_lift = lift;
         const auto all = g_place->floors(FLOORS);
         g_floors.reserve(all.size());
         for (size_t i = 0; i < all.size(); ++i)
