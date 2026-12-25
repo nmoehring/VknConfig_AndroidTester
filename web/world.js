@@ -677,6 +677,11 @@ void main() {
       const d = [p.x - eye[0], p.y - eye[1], p.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
       if (!p.flip && Math.hypot(...d.map((v, i) => v - way[i] * along)) < 4) { p.flip = performance.now() / 1000; return true; }
     }
+    if (place?.build?.parts && indoors) {
+      let hit = null, least = 200;
+      for (const p of place.build.parts) { const d = [p.x - eye[0], p.y - eye[1], p.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2], off = Math.hypot(...d.map((v, i) => v - way[i] * along)); if (along > 0 && off < 12 && off + along * 0.05 < least) { hit = p; least = off + along * 0.05; } }
+      if (hit) { const n = Math.hypot(hit.x - eye[0], hit.z - eye[2]) || 1; nudge(hit, (hit.x - eye[0]) / n, (hit.z - eye[2]) / n); return true; }
+    }
     for (const l of indoors ? people : legs) {
       const d = [l.x - eye[0], l.y - eye[1], l.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
       if (along > 0 && along < most && Math.hypot(...d.map((v, i) => v - way[i] * along)) < 10) { best = l; most = along; }
@@ -877,6 +882,21 @@ void main() {
         out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
       }
     }
+    // A model that was let go: its pieces fall, and its joints hold or don't
+    const b = place.build;
+    if (b && place.solid) {
+      if (!b.parts) letGo();
+      if (steps && b.parts.length) {
+        const many = b.parts.length, at = engine._vox_build_step(steps, walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0) >> 2, all = engine.HEAPF32.slice(at, at + many * 10 + b.links.length);
+        b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
+        b.pulls = b.pulls.map((was, i) => { const v = all[many * 10 + i]; return v < 0 ? -1 : Math.max(v, was * 0.97); }); // Slowly down, or it can't be read
+        stirred = true;
+      }
+      for (const p of b.parts) if (p.v) {
+        const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, 4), k = b.size * step;
+        out.push({ mesh: shape(`build${p.i},${step}`, () => engine._vox_build_mesh(p.i, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k, p.v[8] / k, p.v[9] / k], r: (1 << b.levels) * b.size });
+      }
+    }
     // The patties cook on the side that is down, for as long as they are down
     const done = t => t < 7 ? 0 : t < 15 ? 1 : t < 26 ? 2 : 3;
     for (const p of patties) {
@@ -889,6 +909,16 @@ void main() {
     }
   }
 
+  function letGo() { // Or lift it up and let it go again
+    const b = place.build;
+    b.size = 32 / Math.max(32, 1 << b.levels) * (b.levels > 6 ? 1.5 : 1);
+    for (const [name, mesh] of shapes) if (name.startsWith('build')) { drop(mesh); shapes.delete(name); }
+    const n = engine._vox_build(b.size, place.n / 2, place.n / 2, 5);
+    b.parts = Array.from({ length: n }, (_, i) => ({ i, x: place.n / 2, y: LIFT + 10, z: place.n / 2 }));
+    b.pulls = b.links.map(() => 0);
+    changed = true;
+  }
+  function nudge(p, x, z) { engine._vox_build_push(p.i, x * 45, 12, z * 45); }
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
@@ -1216,8 +1246,8 @@ void main() {
     info: () => ({ pieces: engine._vox_land_pieces(), kilobytes: Math.round(engine._vox_land_bytes() / 1024), heap: engine.HEAPU8.length >> 20 }),
     again() { open(place.text); }, // From another seed
     get place() { return indoors ? place : null; },
-    start(rules, made, text) {
-      if (text) open(text);
+    start(rules, made, text, let_) { // let_: a model to let go there, whose pieces and joints the engine has
+      if (text) { open(text); if (let_) place.build = { ...let_, parts: null, pulls: let_.links.map(() => 0) }; }
       else if (indoors) { indoors = false; dropPlace(); engine._vox_place_ground(-1); if (pieces.size) world.home(); }
       if (text) { /* nothing outside is needed */ }
       else if (rules.join() !== recipe.join() || !pieces.size) {
@@ -1239,6 +1269,8 @@ void main() {
       changed = true;
       if (!running) running = requestAnimationFrame(frame);
     },
+    letGo() { if (place?.build?.parts) letGo(); },
+    nudge() { const all = place?.build?.parts; if (all?.length) { const p = all[Math.floor(Math.random() * all.length)], a = walker.turn + (Math.random() - 0.5); nudge(p, Math.cos(a), Math.sin(a)); } },
     stop() { cancelAnimationFrame(running); running = 0; held.clear(); push.x = push.y = 0; },
     home() { world.zoom = 1; if (indoors) return; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
   };

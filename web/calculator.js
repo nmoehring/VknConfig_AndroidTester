@@ -5,7 +5,7 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const still = { get matches() { return state.move ? state.move === 2 : calm.matches; } };
   // Which materials turn to jelly when things are see-through, and how much they stop
-  const jelly = clear => Array.from({ length: 32 }, (_, i) => clear[i] ?? 1);
+  const jelly = clear => Array.from({ length: 48 }, (_, i) => clear[i] ?? 1);
   const crystal = stop => Object.fromEntries(Array.from({ length: 7 }, (_, i) => [16 + i, stop]));
 
   // Every label is [Japanese, how it's read, English].
@@ -157,8 +157,12 @@
   // The creator. It edits the tree in Voxigen's memory, so build() only puts one there.
   const TOOLS = [['置く', 'おく', 'add'], ['削る', 'けずる', 'take'], ['塗る', 'ぬる', 'paint']];
   const NAMES = ['', ['蜂蜜', 'honey'], ['檸檬', 'lemon'], ['木苺', 'raspberry'], ['苺', 'strawberry'], ['深緑', 'deep teal'], ['薄荷', 'mint'], ['生クリーム', 'cream'], ['桃色', 'pink icing'], ['種', 'seed red'], ['皿', 'plate blue'], ['墨', 'ink'], ['抹茶', 'matcha'], ['チョコ', 'chocolate'], ['石', 'stone'], ['紙', 'paper'],
-    ['結晶 1', 'crystal 1'], ['結晶 2', 'crystal 2'], ['結晶 3', 'crystal 3'], ['結晶 4', 'crystal 4'], ['結晶 5', 'crystal 5'], ['結晶 6', 'crystal 6'], ['結晶 7', 'crystal 7']];
-  const bench = { words: null, levels: 5, id: null, name: null, roots: [], saved: true, sure: false };
+    ['結晶 1', 'crystal 1'], ['結晶 2', 'crystal 2'], ['結晶 3', 'crystal 3'], ['結晶 4', 'crystal 4'], ['結晶 5', 'crystal 5'], ['結晶 6', 'crystal 6'], ['結晶 7', 'crystal 7'],
+    ['肌 1', 'skin 1'], ['髪', 'hair'], ['藍', 'denim'], ['鋼', 'steel'], ['木', 'wood'], ['ガラス', 'glass'], ['肌 2', 'skin 2'], ['肌 3', 'skin 3'], ['革', 'leather'], ['帆布', 'canvas'], ['古い木', 'timber'], ['板', 'plank'], ['瓦', 'shingle'], ['煉瓦', 'brick'], ['真鍮', 'brass'], ['鉄', 'iron'], ['白', 'white']];
+  const MATERIAL_WORDS = 'air amber butter berry rose teal mint cream icing red plate ink matcha chocolate stone paper crystal1 crystal2 crystal3 crystal4 crystal5 crystal6 crystal7 skin hair denim steel wood glass umber bronze leather canvas timber plank shingle brick brass iron white'.split(' '); // As recipes call them
+  // words is the piece being worked on. If there are several, pieces has all of them, and links what holds
+  // them together. text is the recipe it was grown from, as long as nothing else was done to it.
+  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], active: 0, text: null, seed: 1 };
   const maker = { tool: 0, brush: 1, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
   const COUNTS = [1, 3, 10, 30];
   // The blocks to start from: which one, and how many times the voxels double up to its box
@@ -169,55 +173,97 @@
   const MORPHS = { swell: [0, ['膨らむ', 'ふくらむ', 'swell']], thin: [1, ['痩せる', 'やせる', 'thin']], round: [2, ['丸める', 'まるめる', 'round']], crumble: [3, ['崩す', 'くずす', 'crumble']], grow: [4, ['育てる', 'そだてる', 'grow']] };
   programs.make = {
     name: ['作る', 'つくる', 'Create'], short: ['作る', 'つくる', 'create'], height: 0.3, jelly: jelly({ ...crystal(0.12), 7: 0.12, 8: 0.12 }),
-    get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['変形', 'へんけい', 'morph'], ['新しい', 'あたらしい', 'new']]; },
+    get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [], get: () => 0, set() {},
     build() {
-      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); bench.levels = 5; }
-      bench.roots = [];
+      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], active: 0, text: null }); }
+      bench.past = [];
     },
     press(i) {
       if (i === 0) maker.tool = (maker.tool + 1) % 3;
       if (i === 1) maker.brush = (maker.brush + 1) % 5;
       if (i === 2) maker.count = (maker.count + 1) % COUNTS.length;
-      if (i === 3) openMenu(true, 'morphs');
+      if (i === 3) openMenu(true, 'tools');
       if (i === 4) openMenu(true, 'starts');
     }
   };
   function load({ words, levels }) { engine.HEAPU32.set(words, engine._vox_incoming(words.length) >> 2); return engine._vox_load(levels); }
   function readOut() { const at = engine._vox_words() >> 2; return engine.HEAPU32.slice(at, at + engine._vox_word_count()); }
   const colorOf = i => { const c = engine._vox_color(i); return c < 0 ? '#ffffff' : '#' + c.toString(16).padStart(6, '0'); };
-  const palette = () => Array.from({ length: 32 }, (_, i) => { const c = Math.max(0, engine._vox_color(i)); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); });
+  const palette = () => Array.from({ length: 48 }, (_, i) => { const c = Math.max(0, engine._vox_color(i)); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); });
 
-  // After an edit: show it, and keep a copy in this browser in case the page closes.
-  function edited(before) {
-    if (before !== undefined) { bench.roots.push(before); if (bench.roots.length > 200) bench.roots.shift(); }
+  // Everything there is to go back to. Trees are never changed once read out, so this takes no room.
+  const snapshot = () => { const { words, levels, pieces, links, active, text, seed, id, name } = bench; return { words, levels, pieces, links, active, text, seed, id, name }; };
+  function together() { // All the pieces, as one tree to be shown
+    if (!bench.pieces) return bench.words;
+    workshop.lend();
+    engine._vox_pieces_show();
+    const at = engine._vox_words_of(1) >> 2;
+    return engine.HEAPU32.slice(at, at + engine._vox_word_count());
+  }
+  const look = (words, levels) => { view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({})); view.draw(); };
+  const refresh = () => look(together(), bench.levels);
+  // After an edit: show it, and keep a copy in this browser in case the page closes. same says that the
+  // voxels are still what the recipe gives.
+  function edited(before, same) {
+    if (before) { bench.past.push(before); if (bench.past.length > 100) bench.past.shift(); }
     bench.words = readOut();
+    bench.levels = engine._vox_levels();
+    if (!same) bench.text = null;
+    if (bench.pieces) {
+      bench.pieces = bench.pieces.map((w, i) => i === bench.active ? bench.words : w);
+      if (bench.words[0] === 0) { // The last of it is gone, and what held it
+        const gone = bench.active, shift = i => i - (i > gone);
+        bench.links = bench.links.filter(l => l.a !== gone && l.b !== gone).map(l => ({ ...l, a: shift(l.a), b: shift(l.b) }));
+        bench.pieces = bench.pieces.filter((_, i) => i !== gone);
+        bench.active = 0;
+        if (bench.pieces.length < 2) { bench.words = bench.pieces[0]; bench.pieces = null; bench.links = []; }
+        load({ words: bench.pieces ? bench.pieces[0] : bench.words, levels: bench.levels });
+        bench.words = readOut();
+      }
+    }
     bench.saved = bench.sure = false;
-    view.setTree(bench.words, engine._vox_levels(), palette(), state.clear ? programs.make.jelly : jelly({}));
+    refresh();
     keepBench();
   }
+  function goTo(then) { // Back to a snapshot
+    Object.assign(bench, then, { saved: false, sure: false });
+    load(bench);
+    refresh();
+    keepBench();
+    labels();
+  }
+  function activate(i) { bench.active = i; bench.words = bench.pieces[i]; load(bench); keepBench(); labels(); }
   let benchTimer = 0;
   function keepBench() { clearTimeout(benchTimer); benchTimer = setTimeout(writeBench, 400); }
   addEventListener('pagehide', () => { if (benchTimer) writeBench(); });
   function writeBench() {
     benchTimer = 0;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels: engine && state.program === 'make' ? engine._vox_levels() : bench.levels, id: bench.id, name: bench.name, saved: bench.saved, words: bench.words.length < 60000 ? Array.from(bench.words) : null })); } catch { /* full or private */ }
+    const { levels, id, name, saved, words, pieces, links, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 90000;
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, id, name, saved, words: small ? Array.from(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(w => Array.from(w)), links, active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
       const b = JSON.parse(localStorage.getItem('graphilator-bench'));
-      if (Array.isArray(b?.words) && Number.isInteger(b.levels)) Object.assign(bench, { words: Uint32Array.from(b.words), levels: b.levels, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved });
+      if (Array.isArray(b?.words) && Number.isInteger(b.levels)) Object.assign(bench, { words: Uint32Array.from(b.words), levels: b.levels, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
+        ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(w => Uint32Array.from(w)), links: b.links, active: b.active } : {}) });
     } catch { /* nothing there */ }
   }
   function touch(x, y) {
-    const before = engine._vox_root();
-    const n = engine._vox_touch(...view.ray(x, y), maker.tool, 1 << maker.brush, COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
+    if (workshop?.busy) return;
+    const ray = view.ray(x, y), before = snapshot();
+    if (bench.pieces) { // Whichever piece is under the finger is the one to work on
+      workshop.lend();
+      const i = engine._vox_piece_at(...ray);
+      if (i >= 0 && i !== bench.active) { activate(i); buzz('soft'); return tell([`部品 ${i + 1} です。`, `This is piece ${i + 1}. Tap again to work on it.`]); }
+    }
+    const n = engine._vox_touch(...ray, maker.tool, 1 << maker.brush, COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
     if (n) { edited(before); buzz('soft'); }
     else (buzz('no'), tell)(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
   }
   function morph(name) { // Once for each press, so it can be taken as far as wanted
     maker.morph = name;
-    const [how, words_] = MORPHS[name], before = engine._vox_root(), n = engine._vox_morph(how, maker.seed++);
+    const [how, words_] = MORPHS[name], before = snapshot(), n = engine._vox_morph(how, maker.seed++);
     if (!n) return (buzz('no'), tell)(['これ以上変わりません。', 'Nothing more changes.']);
     edited(before);
     tell([`${words_[0]}：${n} 個。「描く」でもう一度。`, `${words_[2]}: ${n} voxels. Draw does it again.`]);
@@ -229,13 +275,12 @@
     view.draw();
   }
   function begin(name) {
-    const [block, levels] = STARTS[name], same = engine._vox_levels() === levels, before = engine._vox_root();
-    if (!same && !certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
+    const [block, levels] = STARTS[name], before = snapshot();
+    if (!certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
     engine._vox_start(levels, block, maker.material);
-    Object.assign(bench, { id: null, name: null, levels });
-    if (!same) bench.roots = [];
+    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], active: 0, text: null });
     openMenu(false);
-    edited(same ? before : undefined);
+    edited(before);
     frameIt();
     bench.saved = true;
     tell(name === 'cell' ? ['一つの細胞から始めます。', 'It starts from one cell.'] : ['好きなだけ削ってください。', 'Shave away as much as you like.']);
@@ -249,10 +294,10 @@
     return false;
   }
   function mirror() { maker.mirror ^= 1; tell(maker.mirror ? ['左右同じにします。', 'Both sides alike.'] : ['片方だけにします。', 'One side only.']); labels(); }
-  function choose(i) { maker.material = (i - 1 + 22) % 22 + 1; tell([NAMES[maker.material][0], NAMES[maker.material][1]]); labels(); }
+  function choose(i) { maker.material = (i - 2 + NAMES.length) % (NAMES.length - 1) + 1; tell([NAMES[maker.material][0], NAMES[maker.material][1]]); labels(); }
 
   // --- the shelf
-  const shelf = makeShelf(() => { if (menuOpen() && menuPage === 'shelf') drawMenu(); });
+  const shelf = makeShelf(() => { if (menuOpen() && (menuPage === 'shelf' || menuPage === 'chosen')) drawMenu(); }, (...a) => workshop.grow(...a));
   let saving = false;
   async function save() {
     if (saving) return;
@@ -265,9 +310,14 @@
     const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height);
     small.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 88, 88);
     try {
-      const kept = await shelf.save({ id, name, levels: engine._vox_levels(), words: readOut(), picture: small.toDataURL('image/jpeg', 0.75) });
+      const picture = small.toDataURL('image/jpeg', 0.75), several = making && bench.pieces;
+      if (!making) await frames(1);
+      const words = several ? together() : readOut(), levels = engine._vox_levels();
+      const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
+      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links } : {}) });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
-      tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
+      if (kept && short) tell([`棚に置きました。${bytes} 文字の言葉です。`, `On the shelf, as ${bytes.toLocaleString('en')} characters of words.`]);
+      else tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
     } catch (error) {
       console.error(error);
       tell(['大きすぎて保存できません。', 'Too big to save.']);
@@ -279,15 +329,65 @@
     try {
       let next;
       if (id === 'graphilator') { engine._vox_graphilator(); next = { words: readOut(), levels: 7, id: null, name: null }; }
-      else { const item = shelf.items.find(t => t.id === id); next = { words: await shelf.unpack(item), levels: item.levels, id, name: item.name }; }
+      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, id, name: item.name, pieces, links: pieces ? item.links : [], text: item.text ?? null, seed: item.seed ?? 1 }; }
       if (!load(next)) throw new Error('damaged');
-      Object.assign(bench, next, { saved: true, sure: false });
+      Object.assign(bench, { pieces: null, links: [], active: 0, text: null }, next, { saved: true, sure: false });
       run('make');
       if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
       tell(id === 'graphilator' ? ['グラフィレーター、全部ボクセル。', 'The Graphilator, all voxels.'] : [next.name, next.name]);
     } catch (error) { console.error(error); openMenu(false); tell(['開けません。', "It can't be opened."]); }
   }
+  // --- the tools (see workshop.js)
+  let chosenFor = null, chooseTitle = ['', '']; // What a model from the shelf is wanted for
+  const workshop = makeWorkshop({
+    bench, maker, snapshot, edited, refresh, look, activate, colorOf: i => colorOf(i), copy: (...a) => copy(...a), tell: m => tell(m),
+    get engine() { return engine; }, get english() { return state.english; },
+    materials: NAMES, get names() { return MATERIAL_WORDS; },
+    put(words, levels) { load({ words, levels }); bench.words = words; bench.levels = levels; }, // Then edited() shows it
+    roomier(levels) { // A bigger box, with all that is in it
+      if (levels === bench.levels) return;
+      const by = ((1 << levels) - (1 << bench.levels)) / 2, bigger = w => { load({ words: w, levels: bench.levels }); engine._vox_in_box(0, levels); const at = engine._vox_words_of(1) >> 2; return engine.HEAPU32.slice(at, at + engine._vox_word_count()); };
+      if (bench.pieces) bench.pieces = bench.pieces.map(bigger);
+      bench.words = bench.pieces ? bench.pieces[bench.active] : bigger(bench.words);
+      bench.links = bench.links.map(l => ({ ...l, at: [l.at[0] + by, l.at[1], l.at[2] + by] }));
+      bench.levels = levels;
+      load(bench);
+    },
+    replace({ words, levels, text, seed, name }) { // Something new altogether
+      const before = snapshot();
+      Object.assign(bench, { id: null, name: name ?? null, pieces: null, links: [], active: 0, text, seed });
+      load({ words, levels });
+      edited(before, true);
+      frameIt();
+      labels();
+    },
+    frame(words, levels) { const mine = readOut(), l = engine._vox_levels(), { turn, tilt } = view; load({ words, levels }); frameIt(); load({ words: mine, levels: l }); Object.assign(view, { turn, tilt }); view.draw(); },
+    choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
+    writeRecipe(text) { writeRecipe(text); },
+    letGo() { big = false; enter('build', ROOM); }
+  });
+  const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
+  async function pickModel(id) { // From the shelf, for a tool
+    const then = chosenFor, item = shelf.items.find(t => t.id === id);
+    chosenFor = null;
+    openMenu(false);
+    if (!item || !then) return;
+    try { then({ words: await shelf.unpack(item), levels: item.levels, name: item.name }); } catch (error) { console.error(error); tell(['開けません。', "It can't be opened."]); }
+  }
+  async function useTool(name) {
+    openMenu(false);
+    if (name === 'import') return $('file').click(); // It has to be asked for at once, or the browser won't
+    if (!big) { await grown(true); if (!big) return; }
+    ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
+  }
+  $('file').addEventListener('change', async () => {
+    const files = [...$('file').files];
+    $('file').value = '';
+    if (!files.length) return;
+    if (!big) await grown(true);
+    workshop.bring(files);
+  });
   let doomed = false;
   function throwAway() {
     if (!bench.id) return tell(['棚にありません。', "This isn't on the shelf."]);
@@ -393,7 +493,7 @@
     const names = walking ? ['pixel', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', 'par', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
     $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (state.retro ? ['なめらか', '', 'smooth'] : ['ドット', '', 'pixels'])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
     if (!big) return $('paints').replaceChildren();
-    if ($('paints').children.length !== 22) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
+    if ($('paints').children.length !== NAMES.length - 1) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
   }
 
@@ -403,7 +503,7 @@
     p.build(state);
     const start = engine._vox_words() >> 2;
     view.height = p.height;
-    view.setTree(engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
+    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
     useSettings();
     if (rise && !building()) grow(); else stop();
     keep();
@@ -690,9 +790,10 @@
   }
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
-  const placeKeys = () => [...(world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const placeKeys = () => [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
   function placeKey(i) {
     const p = world.people[0];
+    if (world.place.build && i < 3) return i === 1 ? world.nudge() : i === 2 ? world.letGo() : undefined;
     if (i < 2 && !p) return;
     if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
     if (i === 1) { const a = Math.random() < 0.5 ? 1.57 : -1.57; world.shove(p, Math.cos(a), Math.sin(a)); }
@@ -719,13 +820,13 @@
       engine._vox_graphilator();
       made.push({ id: 'graphilator', levels: 7, words: readOut() });
       load({ words: kept, levels });
-      bench.roots = [];
     }
     await frames(2);
     walking = true;
     $('land').hidden = false;
     document.body.classList.add('playing');
-    world.start([state.top, state.middle, state.bottom, state.seed], made, text);
+    if (which === 'build') { engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); }
+    world.start([state.top, state.middle, state.bottom, state.seed], made, text, which === 'build' ? { levels: bench.levels, links: bench.links } : null);
     if (text) world.place.name = known.name;
     labels();
     await fly(true);
@@ -744,6 +845,7 @@
     labels();
     view.draw();
     if (trying) openRecipe(trying); // Back to where it was being written
+    else if (game === 'build' && building()) { load(bench); refresh(); await grown(true); workshop.pieces(); }
   }
   // --- recipes: places written down as text (the guide is recipes/LANGUAGE.md in the engine).
   // The ones that come with it can't be spoiled: changing one makes a copy.
@@ -765,7 +867,30 @@
     $('verdict').textContent = r.wrong ? (r.line ? `${state.english ? 'Line ' : ''}${r.line}${state.english ? '' : '行目'}: ` : '') + r.wrong : state.english ? `${r.steps} steps, ${n} characters` : `${r.steps} 手順・${n} 文字`;
     $('growit').disabled = !!r.wrong;
     if (!r.wrong) $('recipename').textContent = r.name;
+    $('makeit').hidden = !!r.wrong || !small($('words').value);
+    slide();
     return r;
+  }
+  const small = text => /^\s*world\s+(16|32|64|128)\b(?!.*fine\s+2)/im.test(text); // Small enough to be a model
+  // Whatever sliders the recipe has are here to be moved. They change the number in the words.
+  let slidersNow = '';
+  function slide() {
+    const found = Sliders.find($('words').value), key = JSON.stringify(found.map(s => [s.k, s.name, s.from, s.to, s.value]));
+    if (key === slidersNow && $('sliders').childElementCount === found.length) return;
+    slidersNow = key;
+    if (document.activeElement?.closest?.('#sliders')) return;
+    $('sliders').replaceChildren(...found.map(s => {
+      const label = document.createElement('label'), value = Object.assign(document.createElement('output'), { textContent: s.value }), input = Object.assign(document.createElement('input'), { type: 'range', min: s.from, max: s.to, step: 1, value: s.value });
+      input.addEventListener('input', () => { value.textContent = input.value; const t = $('words'), top = t.scrollTop; t.value = Sliders.set(t.value, s.k, +input.value); t.scrollTop = top; t.dispatchEvent(new Event('input')); });
+      label.append(s.name, value, input);
+      return label;
+    }));
+  }
+  function writeRecipe(text) { // One of your own, with these words in it
+    const id = `r${Date.now().toString(36)}`;
+    written_.push({ id, name: (/^\s*name\s+(.+)$/im.exec(text)?.[1] ?? 'model').slice(0, 40), text });
+    keepNotes();
+    (async () => { if (big) await grown(false); openRecipe(id); })();
   }
   function openRecipe(id) {
     reading = id;
@@ -774,7 +899,7 @@
     $('recipe').hidden = false;
     $('binit').hidden = !written_.some(r => r.id === id);
     binning = 0;
-    for (const [k, w] of Object.entries({ growit: ['育てる', 'Grow'], copyit: ['写す', 'Copy'], askit: ['AIに頼む', 'For an AI'], binit: ['捨てる', 'Delete'] })) $(k).textContent = pick(w);
+    for (const [k, w] of Object.entries({ growit: ['育てる', 'Grow'], copyit: ['写す', 'Copy'], askit: ['AIに', 'Ask AI'], makeit: ['作品に', 'Model'], binit: ['捨てる', 'Delete'] })) $(k).textContent = pick(w);
     $('recipename').textContent = '';
     judge();
     $('words').scrollTop = 0;
@@ -793,7 +918,9 @@
       try { done = document.execCommand('copy'); } catch { /* neither */ }
       t.remove();
     }
-    $('verdict').textContent = done ? pick(said) : pick(['写せませんでした。', 'It couldn\'t be copied.']);
+    said ??= ['写しました。', 'Copied.'];
+    const told = done ? said : ['写せませんでした。', 'It couldn\'t be copied.'];
+    if ($('recipe').hidden) tell(told); else $('verdict').textContent = pick(told);
   }
   // The keyboard takes half the screen away
   function room() { const v = window.visualViewport; if (v && !$('recipe').hidden) { $('recipe').style.height = `${v.height}px`; $('recipe').style.top = `${v.offsetTop}px`; } }
@@ -826,6 +953,15 @@
     trying = reading;
     enter(RECIPES[reading] ? reading : 'own', text);
   });
+  $('makeit').addEventListener('click', async () => {
+    const text = $('words').value;
+    if (judge().wrong) return;
+    $('words').blur();
+    $('recipe').hidden = true;
+    run('make'); // What was there can be had back with undo
+    await grown(true);
+    workshop.part(text);
+  });
   $('copyit').addEventListener('click', () => copy($('words').value, ['写しました。', 'Copied.']));
   $('askit').addEventListener('click', () => copy(`${GUIDE}\n---\n\nHere is a recipe in that language:\n\n${$('words').value}\n\n---\n\nWrite me a new one, or change this one. Answer with the whole recipe and nothing else. What I would like: `, ['説明書とレシピを写しました。どのAIにも貼れます。', 'Copied, with the guide. Paste it to any AI and say what you want.']));
   $('binit').addEventListener('click', () => { // Asks once
@@ -843,6 +979,12 @@
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
     if (world.place && world.place.done < world.place.steps) return;
     if (world.place?.grill && world.people.length) { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
+    if (world.place?.build) {
+      const b = world.place.build, broke = b.links.map((l, i) => b.pulls[i] < 0 ? i : -1).filter(i => i >= 0), name = i => `${b.links[i].a + 1}–${b.links[i].b + 1}`;
+      const most = b.links.reduce((m, l, i) => l.holds > 0 && b.pulls[i] >= 0 && b.pulls[i] / l.holds > m[0] ? [b.pulls[i] / l.holds, i] : m, [0, -1]), fps_ = `${Math.round(r.fps)} fps`;
+      if (broke.length) return tell([`${fps_}・${broke.map(name).join('、')} が外れました`, `${fps_}. Broke: ${broke.map(name).join(', ')}`]);
+      return tell(most[1] < 0 ? [fps_, fps_] : [`${fps_}・${name(most[1])} に力の ${Math.round(most[0] * 100)}%`, `${fps_}. Joint ${name(most[1])} at ${Math.round(most[0] * 100)}% of its strength`]);
+    }
     if (world.place?.minds) { // What whoever is nearest is up to
       const w = world.walker, far = p => Math.hypot(p.x - w.x, p.z - w.z), p = world.people.reduce((a, b) => far(b) < far(a) ? b : a);
       if (far(p) < 70) {
@@ -897,6 +1039,9 @@
     games: { name: ['遊ぶ', 'Games'], items: ['shop', 'town', 'woods', 'world', 'legs', 'recipes'] },
     recipes: { name: ['レシピ', 'Recipes'], get items() { return [...Object.keys(RECIPES), ...written_.map(r => r.id), 'blank']; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
+    tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'pieces', 'own', 'inwords', 'morphs'] },
+    parts: { name: ['何を育てますか', 'Grow which?'], items: Object.keys(PARTS) },
+    chosen: { name: ['棚', 'Shelf'], get items() { return shelf.items.map(t => t.id); } },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
@@ -904,6 +1049,10 @@
     shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
     world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], recipes: ['レシピ', 'レシピ', 'recipes'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
+  Object.assign(places, {
+    parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
+    stairs: ['階段', 'かいだん', 'stairs'], spiral: ['螺旋階段', 'らせん', 'spiral'], wall: ['壁', 'かべ', 'wall'], roof: ['屋根', 'やね', 'roof'], dome: ['ドーム', 'どーむ', 'dome'], table: ['机と椅子', 'つくえ', 'table'], tree: ['木', 'き', 'tree']
+  });
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
   let menuPage = 'main';
@@ -913,7 +1062,7 @@
     const page = pages[menuPage];
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
-      const b = document.createElement('button'), made = menuPage === 'shelf' && shelf.items.find(t => t.id === name);
+      const b = document.createElement('button'), made = (menuPage === 'shelf' || menuPage === 'chosen') && shelf.items.find(t => t.id === name);
       const own = menuPage === 'recipes' && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own ? [own.name, 'レシピ', 'recipe'] : (menuPage === 'main' && programs[name]?.short) || places[name];
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
@@ -927,6 +1076,9 @@
     spoken = false;
     if (menuPage === 'shelf') return open(name);
     if (menuPage === 'starts') return begin(name);
+    if (menuPage === 'chosen') return pickModel(name);
+    if (menuPage === 'tools') return useTool(name);
+    if (menuPage === 'parts') { openMenu(false); return workshop.part(PARTS[name]); }
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
     if (menuPage === 'recipes') return openRecipe(name);
     if (name === 'shelf' || name === 'games' || name === 'recipes') return openMenu(true, name);
@@ -988,7 +1140,7 @@
       if (menuOpen()) return openMenu(menuPage !== 'main' && !building());
       if (walking) return leave();
       if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
-      if (state.program === 'make' && bench.roots.length) { engine._vox_restore(bench.roots.pop()); edited(); return tell(['戻りました。', 'Back.']); }
+      if (state.program === 'make' && bench.past.length) { goTo(bench.past.pop()); return tell(['戻りました。', 'Back.']); }
       if (state.program === 'make') return tell(['これ以上戻れません。', 'Nothing further back.']);
       if (!past.length) return tell(['これ以上戻れません。', 'Nothing further back.']);
       const program = state.program, english = state.english;
@@ -1096,6 +1248,12 @@
     + key('flip', 'o') + key('prev', '') + key('next', '') + key('save', '') + key('draw', 'go');
 
   const icon = {
+    parts: '<path d="M4 34v-7h8v-7h8v-7h8V6h8v28z" fill="#c9906b" stroke="#26331f" stroke-width="2"/>', import: '<path d="M6 24v10h28V24h-5v5H11v-5zM17 5h6v11h7L20 27 10 16h7z" fill="#c9527f"/>',
+    cut: '<path d="M6 16h28v18H6z" fill="#ffd66b"/><path d="M20 16h14v18z" fill="#f0647a"/><path d="M32 4 12 36" stroke="#26331f" stroke-width="3"/>', join: '<path d="M4 18h18v16H4z" fill="#3fb6b0"/><path d="M18 6h18v16H18z" fill="#ffa9c0"/><path d="M18 18h4v4h-4z" fill="#26331f"/>',
+    pieces: '<path d="M4 22h13v12H4zM23 22h13v12H23zM13 5h14v11H13z" fill="#f58a5b"/><path d="M18 16h4v6h-4zM17 26h6v4h-6z" fill="#26331f"/>', own: '<path d="M16 4h8v8h-8zM8 12h8v8H8zM24 12h8v8h-8zM16 20h8v8h-8zM8 28h8v8H8zM24 28h8v8h-8z" fill="#6f4aa8"/>',
+    inwords: '<path d="M6 4h28v32H6z" fill="#fff1ea" stroke="#26331f" stroke-width="2"/><path d="M11 11h18M11 17h12M11 23h18M11 29h9" stroke="#b8365a" stroke-width="2.500"/>', morphs: '<path d="M4 12h12v12H4z" fill="#ffd66b"/><circle cx="29" cy="18" r="8" fill="#f0647a"/><path d="M12 32h16M24 28l4 4-4 4" stroke="#26331f" stroke-width="2" fill="none"/>',
+    stairs: '<path d="M4 34v-7h8v-7h8v-7h8V6h8v28z" fill="#b9794c"/>', spiral: '<path d="M18 3h4v34h-4z" fill="#26331f"/><path d="M22 6h13v5H22zM5 14h13v5H5zM22 22h13v5H22zM5 30h13v5H5z" fill="#c9a06e"/>', wall: '<path d="M4 8h32v26H4z" fill="#b5533c"/><path d="M9 14h9v11H9zM22 14h9v11h-9z" fill="#9fd0e6" stroke="#fff" stroke-width="2"/>',
+    roof: '<path d="M2 28 20 9l18 19z" fill="#5c5470"/>', dome: '<path d="M4 32a16 18 0 0 1 32 0z" fill="#b5533c"/><path d="M16 32v-9h8v9z" fill="#26331f"/>', table: '<path d="M4 13h32v5H4zM7 18h4v16H7zM29 18h4v16h-4z" fill="#b9794c"/>', tree: '<path d="M17 20h6v16h-6z" fill="#b9794c"/><circle cx="20" cy="14" r="11" fill="#8fbf5a"/>',
     cake: '<path d="M4 15 28 6l8 9z" fill="#ffa9c0"/><path d="M4 15h32v4H4z" fill="#fff1ea"/><path d="M4 19h32v5H4z" fill="#ffd66b"/><path d="M4 24h32v5H4z" fill="#b8365a"/><path d="M4 29h32v5H4z" fill="#3fb6b0"/><path d="M19 5h6v6h-6z" fill="#e8394f"/>',
     crystal: [0, 1, 2, 3].map(i => `<path d="M${16 - i * 4} ${6 + i * 7}h${8 + i * 8}v7H${16 - i * 4}z" fill="${['#ffe08a', '#f58a5b', '#b8478f', '#2f7fa3'][i]}"/>`).join(''),
     rule: (() => { // Rule 90, drawn by Rule 90
@@ -1278,6 +1436,7 @@
   window.graphilator = { back() {
     if (inFlight) return true;
     if (!$('recipe').hidden) { closeRecipe(); return true; }
+    if (workshop.busy) { workshop.panel.back(); return true; }
     if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
     if (walking) { leave(); return true; }
     if (big) { grown(false); return true; }

@@ -1,11 +1,15 @@
 package com.nathanielmoehring.vknconfig
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.webkit.ConsoleMessage
+import android.webkit.ValueCallback
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -14,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -30,6 +35,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var frame: FrameLayout
     private var page: WebView? = null
     private val testing by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+
+    // Importing a model: Android asks which files, and the page gets those and no others
+    private var asked: ValueCallback<Array<Uri>>? = null
+    private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val many = data?.clipData
+        val files = when {
+            result.resultCode != RESULT_OK || data == null -> null
+            many != null -> Array(many.itemCount) { many.getItemAt(it).uri }
+            else -> data.data?.let { arrayOf(it) }
+        }
+        asked?.onReceiveValue(files)
+        asked = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +88,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true // Saved models and settings
             allowFileAccess = false
-            allowContentAccess = false
+            allowContentAccess = true // For the files chosen to import. The page is our own, and goes nowhere.
             textZoom = 100 // The keys and the screen are drawn to fit
         }
         web.webViewClient = object : WebViewClient() {
@@ -93,6 +112,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                asked?.onReceiveValue(null) // One at a time
+                asked = callback
+                // Of any kind, as few phones know what a .glb is
+                val ask = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                try {
+                    chooser.launch(ask)
+                } catch (error: ActivityNotFoundException) {
+                    Log.w(TAG, "Nothing here can choose files", error)
+                    asked = null
+                    return false
+                }
+                return true
+            }
+
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "${message.message()} (${message.lineNumber()})")
                 return true

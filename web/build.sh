@@ -5,9 +5,9 @@ ENGINE=$(realpath "${1:-../app/src/main/cpp/VknConfig_SubModule}")
 cd "$(dirname "$0")"
 em++ -std=c++20 -O3 -fwasm-exceptions -I"$ENGINE" voxigen_web.cpp "$ENGINE"/Voxigen/VoxDag.cpp "$ENGINE"/Voxigen/VoxGrowth.cpp \
     "$ENGINE"/Voxigen/VoxMesh.cpp "$ENGINE"/Voxigen/VoxLand.cpp "$ENGINE"/Voxigen/VoxSculpt.cpp "$ENGINE"/Voxigen/VoxAlgebra.cpp "$ENGINE"/Voxigen/VoxWalker.cpp \
-  "$ENGINE"/Voxigen/VoxRig.cpp "$ENGINE"/Voxigen/VoxPerson.cpp "$ENGINE"/Voxigen/VoxMind.cpp "$ENGINE"/Voxigen/VoxRecipe.cpp "$ENGINE"/Voxigen/VoxGrove.cpp \
+  "$ENGINE"/Voxigen/VoxRig.cpp "$ENGINE"/Voxigen/VoxPerson.cpp "$ENGINE"/Voxigen/VoxMind.cpp "$ENGINE"/Voxigen/VoxRecipe.cpp "$ENGINE"/Voxigen/VoxGrove.cpp "$ENGINE"/Voxigen/VoxWorkshop.cpp "$ENGINE"/Voxigen/VoxBuild.cpp \
     -sMODULARIZE=1 -sEXPORT_NAME=Voxigen -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web \
-    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,HEAPF32 -o voxigen.js
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,HEAP32,HEAPF32 -o voxigen.js
 # The places that come with it, and the guide to writing one
 python3 - "$ENGINE/Voxigen/recipes" > recipes.js <<'PY'
 import json, sys
@@ -15,6 +15,10 @@ read = lambda name: json.dumps(open(f'{sys.argv[1]}/{name}', encoding='utf8').re
 print('// Made by build.sh from the engine\'s recipes')
 print('const RECIPES = {')
 print(',\n'.join(f'  {k}: {read(k + ".txt")}' for k in ('shop', 'town', 'woods')))
+print('};')
+print('// Models that grow, with sliders')
+print('const PARTS = {')
+print(',\n'.join(f'  {k}: {read("parts/" + k + ".txt")}' for k in ('stairs', 'spiral', 'wall', 'roof', 'column', 'dome', 'table', 'tree')))
 print('};')
 print(f'const GUIDE = {read("LANGUAGE.md")};')
 PY

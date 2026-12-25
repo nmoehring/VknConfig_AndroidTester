@@ -18,8 +18,8 @@ uniform vec3 eye, target;
 uniform float lens;       // Bigger is more zoomed in
 uniform int levels;
 uniform float top;        // Everything above this height is cut away
-uniform vec3 palette[32];
-uniform float solid[32];  // How much light one voxel's depth of each material stops, 0 to 1
+uniform vec3 palette[48];
+uniform float solid[48];  // How much light one voxel's depth of each material stops, 0 to 1
 // SHAPE is filled in below: 0 cubes, 1 truncated octahedra, 2 rhombic dodecahedra, 3 spheres, 4 none
 uniform int fine;         // Rays along each side of a pixel, or 0 to split the pixel as needed
 out vec4 outColor;
@@ -144,7 +144,7 @@ float sunlight(vec3 from) {
     uint m = at(cell, cubeSize);
     advance(from, dir, inv, m == 0u, cubeSize, cell, t, normal);
     if (m != 0u) {
-      float s = solid[min(m, 31u)];
+      float s = solid[min(m, 47u)];
       left *= s >= 1.0 ? 0.0 : pow(1.0 - s, min(t, end) - was);
       if (left < 0.03) return 0.0;
     }
@@ -155,7 +155,7 @@ float sunlight(vec3 from) {
 vec3 surface(uint m, vec3 hit, vec3 normal, float t, bool shadow) {
   float light = max(dot(normal, sun), 0.0);
   if (light > 0.0 && shadow) light *= 0.25 + 0.75 * sunlight(hit + normal * (SHAPE == 0 ? 0.02 : 1.2) + sun * 0.02);
-  vec3 color = palette[min(m, 31u)] * (0.66 + 0.10 * abs(normal.x) + 0.42 * light);
+  vec3 color = palette[min(m, 47u)] * (0.66 + 0.10 * abs(normal.x) + 0.42 * light);
   if (SHAPE == 0) { // Faint seams between voxels, once they are big enough on screen to see
     float pixel = t * 2.0 / (lens * min(screen.x, screen.y));
     vec3 seam = abs(fract(hit) - 0.5) * (1.0 - abs(normal));
@@ -223,7 +223,7 @@ vec3 drift(vec3 from, vec3 dir, out float left) {
     }
     if (amount(p) > 0.5) {
       uint m = closest(p);
-      float s = solid[min(m, 31u)], hit = t;
+      float s = solid[min(m, 47u)], hit = t;
       if (m != before) {
         if (before == 0u) { // Close in on the exact crossing
           float a = max(t - pace, 0.0), b = t;
@@ -271,7 +271,7 @@ vec3 march(vec3 from, vec3 dir, out float left) {
       if (till <= was) { before = 0u; continue; }
     }
     if (m != 0u) {
-      float s = solid[min(m, 31u)];
+      float s = solid[min(m, 47u)];
       if (m != before) { skin = surface(m, from + dir * was, facing, was, first || s >= 1.0); first = false; }
       if (s >= 1.0) { color += left * skin; left = 0.0; return color; }
       float taken = 1.0 - pow(1.0 - s, till - was);

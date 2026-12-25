@@ -1,6 +1,8 @@
 // The shelf: voxel trees that have been saved. Each is the numbers flatten() writes, squeezed.
 // They are kept with the page, so they are there on any device, with a copy in this browser.
-function makeShelf(changed) {
+// If words were found that give the same tree back, those are kept instead (text). A model of several
+// pieces also keeps each piece, and the joints between them.
+function makeShelf(changed, grow) {
   const KEY = 'graphilator-shelf', FORMAT = 1, MOST = 600000; // Characters in one saved tree
   let db = null, items = [];
 
@@ -14,8 +16,10 @@ function makeShelf(changed) {
     return new Uint32Array(bytes.buffer, 0, bytes.length / 4);
   }
 
-  const good = t => t && t.format === FORMAT && Number.isInteger(t.levels) && t.levels >= 1 && t.levels <= 7 && typeof t.tree === 'string' && typeof t.name === 'string' && Number.isFinite(t.made);
-  const clean = (id, t) => ({ id, format: FORMAT, name: t.name.slice(0, 40), levels: t.levels, tree: t.tree, made: t.made, picture: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t.picture) ? t.picture : '' });
+  const good = t => t && t.format === FORMAT && Number.isInteger(t.levels) && t.levels >= 1 && t.levels <= 7 && typeof t.tree === 'string' && typeof t.name === 'string' && Number.isFinite(t.made)
+    && (t.text === undefined || typeof t.text === 'string') && (t.pieces === undefined || Array.isArray(t.pieces) && t.pieces.length <= 40 && t.pieces.every(p => typeof p === 'string') && goodLinks(t.links, t.pieces.length));
+  const goodLinks = (all, n) => Array.isArray(all) && all.every(l => [l.a, l.b].every(i => Number.isInteger(i) && i >= 0 && i < n) && Array.isArray(l.at) && l.at.length === 3 && [...l.at, l.holds, l.stiff].every(Number.isFinite));
+  const clean = (id, t) => ({ id, format: FORMAT, name: t.name.slice(0, 40), levels: t.levels, tree: t.tree, made: t.made, picture: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t.picture) ? t.picture : '', ...(t.text ? { text: t.text, seed: t.seed | 0 } : {}), ...(t.pieces ? { pieces: t.pieces, links: t.links.map(({ a, b, at, holds, stiff }) => ({ a, b, at, holds, stiff })) } : {}) });
   const order = () => items.sort((a, b) => b.made - a.made);
   function local(mine) { try { if (mine) localStorage.setItem(KEY, JSON.stringify(items)); else return JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { return []; } }
 
@@ -48,17 +52,25 @@ function makeShelf(changed) {
 
   return {
     get items() { return items; },
-    unpack: item => unpack(item.tree),
-    async save({ id, name, levels, words, picture }) {
-      const tree = await pack(words);
+    unpack: async item => {
+      if (!item.text) return unpack(item.tree);
+      const made = grow(item.text, item.seed, item.levels);
+      if (!made || made.levels !== item.levels) throw new Error('These words give something else now.');
+      return made.words;
+    },
+    pieces: item => Promise.all((item.pieces ?? []).map(unpack)),
+    // found is words that give the same tree. They are kept if they are shorter than the tree.
+    async save({ id, name, levels, words, picture, found, seed = 1, pieces, links }) {
+      const packed = await pack(words), short = !pieces && found && found.length < packed.length, tree = short ? '' : packed;
       if (tree.length > MOST) throw new Error('too big');
-      const item = { id, format: FORMAT, name, levels, tree, made: Date.now(), picture, waiting: true };
+      const item = { id, format: FORMAT, name, levels, tree, made: Date.now(), picture, waiting: true, ...(short ? { text: found, seed } : {}), ...(pieces ? { pieces: await Promise.all(pieces.map(pack)), links } : {}) };
+      if (pieces && item.pieces.reduce((n, p) => n + p.length, tree.length) > MOST) throw new Error('too big');
       items = [item, ...items.filter(t => t.id !== id)];
       local(true);
       changed();
       let kept = false;
       try { kept = await send(item); } catch (error) { console.warn(error); }
-      return kept;
+      return { kept, short, bytes: short ? found.length : packed.length, voxels: packed.length };
     },
     async remove(id) {
       items = items.filter(t => t.id !== id);

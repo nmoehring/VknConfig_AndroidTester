@@ -1,0 +1,384 @@
+// The tools that work on a whole model: growing parts with sliders, importing, cutting, joining,
+// pieces and joints, automata, and finding words. All the work is done by the engine
+// (VoxWorkshop.hpp). Here is what is on the screen: one panel, with a model that changes while you slide.
+//
+// host is what the calculator lends: engine, bench, and a few of its functions.
+
+// The sliders written in a recipe: slider steps 12 3:40   # What it is called
+const Sliders = {
+  find: text => [...text.matchAll(/^([ \t]*slider[ \t]+([a-z_]\w*)[ \t]+)(-?\d+)([ \t]+(-?\d+)[ \t]*:[ \t]*(-?\d+))([^\n#]*)(?:#[ \t]*([^\n]*))?/gmi)]
+    .map(m => ({ k: m[2].toLowerCase(), name: m[8]?.trim() || m[2], value: +m[3], from: +m[5], to: +m[6], at: m.index + m[1].length, long: m[3].length })).filter(s => s.to > s.from),
+  set(text, k, value) { const s = Sliders.find(text).find(s => s.k === k); return s ? text.slice(0, s.at) + value + text.slice(s.at + s.long) : text; }
+};
+
+function makePanel(host) {
+  const $ = id => document.getElementById(id), make = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids); return e; };
+  const say = w => Array.isArray(w) ? w[host.english ? 1 : 0] : w;
+  let now = null, due = 0;
+  const later = () => { if (!due) due = requestAnimationFrame(() => { due = 0; now?.change?.(now.values); }); };
+  function row(r, values) {
+    const label = make('span', { textContent: say(r.name), className: 'name' });
+    if (r.type === 'note') return make('p', { textContent: say(r.name) });
+    if (r.type === 'button') return make('button', { textContent: say(r.name), className: 'wide', onclick: r.act });
+    if (r.type === 'choice') {
+      const box = make('div', { className: 'choices' });
+      const draw = () => box.replaceChildren(...r.options.map(([v, w, color]) => {
+        const b = make('button', { textContent: color ? '' : say(w), className: `${values[r.k] === v ? 'on' : ''}${color ? ' color' : ''}`, onclick: () => { values[r.k] = v; draw(); box.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); r.then?.(v, values); later(); } });
+        if (color) b.style.background = color;
+        b.setAttribute('aria-label', say(w)); b.setAttribute('aria-pressed', values[r.k] === v);
+        return b;
+      }));
+      draw();
+      requestAnimationFrame(() => { const on = box.querySelector('.on'); if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - 60; });
+      return make('div', { className: 'row' }, label, box);
+    }
+    if (r.type === 'counts') { // Which numbers of neighbours, 0 to r.most
+      const box = make('div', { className: 'counts' });
+      const draw = () => box.replaceChildren(...Array.from({ length: r.most() + 1 }, (_, i) => { const b = make('button', { textContent: i, className: values[r.k] >>> i & 1 ? 'on' : '', onclick: () => { values[r.k] = (values[r.k] ^ (1 << i)) >>> 0; draw(); later(); } }); b.setAttribute('aria-pressed', !!(values[r.k] >>> i & 1)); return b; }));
+      draw();
+      return make('div', { className: 'row' }, label, box);
+    }
+    const show = make('output', { textContent: r.show?.(values[r.k]) ?? values[r.k] });
+    const input = make('input', { type: 'range', min: r.from, max: r.to, step: 1, value: values[r.k] });
+    input.setAttribute('aria-label', say(r.name));
+    const set = v => { v = Math.max(r.from, Math.min(r.to, v)); values[r.k] = v; input.value = v; show.textContent = r.show?.(v) ?? v; later(); };
+    input.addEventListener('input', () => set(+input.value));
+    const nudge = (by, w) => { const b = make('button', { textContent: by < 0 ? '−' : '+', className: 'nudge', onclick: () => set(values[r.k] + by) }); b.setAttribute('aria-label', `${say(r.name)} ${w}`); return b; };
+    return make('label', { className: 'row slide' }, label, show, nudge(-1, 'less'), input, nudge(1, 'more'));
+  }
+  function open(panel) { // { title, rows, values, change(values), done(values), cancel(), ok }
+    now = panel;
+    draw();
+    $('panel').hidden = false;
+    document.body.classList.add('adjusting');
+    $('panelrows').scrollTop = 0;
+    later();
+  }
+  function draw() { // Again, after the rows have changed
+    const top = $('panelrows').scrollTop;
+    $('panelname').textContent = say(now.title);
+    $('panelok').hidden = !now.done;
+    $('panelok').textContent = say(now.ok ?? ['決める', 'Keep']);
+    $('panelno').textContent = say(now.done ? ['やめる', 'Cancel'] : ['閉じる', 'Close']);
+    $('panelrows').replaceChildren(...(typeof now.rows === 'function' ? now.rows(now.values) : now.rows).map(r => row(r, now.values)));
+    $('panelrows').scrollTop = top;
+  }
+  function close() { cancelAnimationFrame(due); due = 0; now = null; $('panel').hidden = true; document.body.classList.remove('adjusting'); }
+  $('panelok').addEventListener('click', () => { const p = now; if (due) { cancelAnimationFrame(due); due = 0; p.change?.(p.values); } close(); p.done(p.values); });
+  $('panelno').addEventListener('click', () => { const p = now; close(); p.cancel?.(); });
+  return { open, close, draw, later, get isOpen() { return !!now; }, back() { $('panelno').click(); } };
+}
+
+function makeWorkshop(host) {
+  const panel = makePanel(host), { bench } = host;
+  const E = () => host.engine;
+  const materialRow = (k, name, extra = []) => ({ type: 'choice', k, name, options: [...extra, ...host.materials.map((w, i) => [i, w, host.colorOf(i)]).slice(1)] });
+  const words = which => { const at = E()._vox_words_of(which) >> 2; return E().HEAPU32.slice(at, at + E()._vox_word_count()); };
+  const levels = which => E()._vox_levels_of(which);
+  const takeIn = (which, w, l) => { E().HEAPU32.set(w, E()._vox_incoming(w.length) >> 2); return E()._vox_take_in(which, l); };
+  const putText = text => { const b = new TextEncoder().encode(text); E().HEAPU8.set(b, E()._vox_text(b.length)); };
+  const getText = () => { const at = E()._vox_text(-1); return new TextDecoder().decode(E().HEAPU8.slice(at, at + E()._vox_text_length())); };
+  const box = which => { const at = E()._vox_bounds(which) >> 2; return Array.from(E().HEAP32.slice(at, at + 6)); };
+  const empty = w => !w || w[0] === 0;
+  const preview = () => host.look(words(1), levels(1));
+  const back = () => host.refresh();
+  const kb = n => n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`;
+
+  // Grows a recipe as a model. Gives its words, or null after saying what is wrong
+  function grow(text, seed = 1, least = 5) {
+    putText(text);
+    const r = E()._vox_part(seed, least);
+    if (r === 1) return { words: words(1), levels: levels(1) };
+    host.tell([getText(), `${r < -1 ? `Line ${-1 - r}: ` : ''}${getText()}`]);
+    return null;
+  }
+
+  // --- growing something from a recipe with sliders
+  function part(text) {
+    const title = /^\s*name\s+(.+)$/im.exec(text)?.[1] ?? ['育てる', 'Grow'];
+    let seed = bench.text === text ? bench.seed ?? 1 : 1;
+    const found = Sliders.find(text), values = Object.fromEntries(found.map(s => [s.k, s.value]));
+    const stuff = s => s.from === 1 && s.to === host.materials.length - 1; // From the first material to the last is a colour
+    const rows = found.map(s => stuff(s) ? materialRow(s.k, s.name) : s.from === 0 && s.to === 1 ? { type: 'choice', k: s.k, name: s.name, options: [[0, ['なし', 'off']], [1, ['あり', 'on']]] } : { k: s.k, name: s.name, from: s.from, to: s.to });
+    if (/\bany\s*\(|\bgrow\b|\bsprout\b|\brooms\b|\bseed\b/.test(text)) rows.push({ type: 'button', name: ['ほかの育ち方', 'Another one'], act: () => { seed = seed % 999 + 1; panel.later(); } });
+    rows.push({ type: 'button', name: ['言葉を見る', 'See its words'], act: () => { panel.close(); back(); host.writeRecipe(text); } });
+    panel.open({
+      title, rows, values,
+      change(v) {
+        for (const s of found) text = Sliders.set(text, s.k, v[s.k]);
+        const made = grow(text, seed);
+        if (made) { host.look(made.words, made.levels); host.frame(made.words, made.levels); }
+      },
+      done() {
+        const made = grow(text, seed);
+        if (!made) return back();
+        host.replace({ ...made, text, seed, name: null });
+        host.tell(['育ちました。', `Grown from ${text.length} characters.`]);
+      },
+      cancel: back
+    });
+  }
+
+  // --- importing
+  async function bring(files) {
+    let model;
+    host.tell(['読んでいます。', 'Reading it.']);
+    try { model = await importModel(files); }
+    catch (error) { console.warn(error); return host.tell(error.said ?? ['読めません。', "It can't be read."]); }
+    const e = E(), n = model.triangles;
+    e.HEAPF32.set(model.places, e._vox_model_room(0, n) >> 2);
+    if (model.all.length) { e.HEAPF32.set(model.onPicture, e._vox_model_room(1, n) >> 2); e.HEAP32.set(model.pictures, e._vox_model_room(3, n) >> 2); }
+    e.HEAPU32.set(model.colors, e._vox_model_room(2, n) >> 2);
+    for (const p of model.all) e.HEAPU32.set(p.pixels, e._vox_model_picture(p.wide, p.tall) >> 2);
+    let good = false, was = 0;
+    host.tell(['下で細かさを選べます。', 'Choose how fine it is.']);
+    panel.open({
+      title: [model.name, model.name], values: { size: 64, solid: 1, up: model.up, turn: 0 },
+      rows: [
+        { k: 'size', name: ['細かさ', 'Resolution'], from: 8, to: 128 },
+        { type: 'choice', k: 'solid', name: ['中身', 'Inside'], options: [[1, ['詰まる', 'solid']], [0, ['空', 'hollow']]] },
+        { type: 'choice', k: 'up', name: ['上', 'Which way is up'], options: [[1, 'y'], [2, 'z'], [0, 'x']] },
+        { type: 'choice', k: 'turn', name: ['向き', 'Turned'], options: [[0, '0°'], [1, '90°'], [2, '180°'], [3, '270°']] },
+        { type: 'note', name: [`三角 ${n.toLocaleString('en')} 枚`, `${n.toLocaleString('en')} triangles. Colours become the closest material.`] }
+      ],
+      change(v) {
+        good = !!e._vox_voxelize(v.size, v.solid, v.up, v.turn);
+        if (!good) return host.tell([getText(), getText()]);
+        preview();
+        if (levels(1) !== was) { was = levels(1); host.frame(words(1), was); }
+      },
+      done() { e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
+      cancel() { e._vox_model_forget(); back(); }
+    });
+  }
+
+  // --- cutting
+  function cut(tool = null) {
+    if (empty(bench.words)) return host.tell(['何もありません。', 'There is nothing to cut.']);
+    const n = 1 << bench.levels, [x0, x1, y0, y1, z0, z1] = box(0), wide = Math.max(4, Math.round((x1 - x0) / 2)), tall = Math.max(4, Math.round((y1 - y0) / 2)), deep = Math.max(4, Math.round((z1 - z0) / 2));
+    if (tool) takeIn(3, tool.words, tool.levels);
+    const names = [['箱', 'box'], ['球', 'ball'], ['筒', 'tube'], ['円錐', 'cone'], ['斜め', 'wedge']];
+    const hows = [[0, ['取る', 'take away']], [1, ['残す', 'keep only this']], [2, ['分ける', 'split off']], [3, ['塗る', 'paint']], [4, ['埋める', 'fill']]];
+    const act = (v, how) => E()._vox_cut(v.shape, (x0 + x1) / 2 + v.x, y0 + v.y, (z0 + z1) / 2 + v.z, v.w, v.h, v.d, v.turn, v.tilt, how, v.stuff);
+    panel.open({
+      title: ['切る', 'Cut'], values: { shape: tool ? 5 : 0, how: 0, x: Math.round(wide / 2), y: y1 - y0 - Math.round(tall / 2), z: 0, w: wide, h: tall, d: Math.max(4, z1 - z0 + 2), turn: 0, tilt: 0, stuff: host.maker.material },
+      rows: v => [
+        { type: 'choice', k: 'shape', name: ['形', 'Cut with'], options: [...names.map((w, i) => [i, w]), ...(tool ? [[5, [tool.name, tool.name]]] : [])] },
+        ...(tool ? [] : [{ type: 'button', name: ['棚の作品で切る', 'Cut with a model from the shelf'], act: () => { panel.close(); back(); host.choose(['何で切りますか', 'Cut with which?'], cut); } }]),
+        { type: 'choice', k: 'how', name: ['どうする', 'What to do'], options: hows, then: () => panel.draw() },
+        ...(v.how > 2 ? [materialRow('stuff', ['素材', 'Material'])] : []),
+        { k: 'x', name: ['前後', 'Along'], from: -n, to: n }, { k: 'y', name: ['高さ', 'Height'], from: -16, to: n }, { k: 'z', name: ['左右', 'Sideways'], from: -n, to: n },
+        { k: 'w', name: ['長さ', 'Length'], from: 1, to: n * 2 }, { k: 'h', name: ['丈', 'Tall'], from: 1, to: n * 2 }, { k: 'd', name: ['幅', 'Width'], from: 1, to: n * 2 },
+        { k: 'turn', name: ['回す', 'Turn'], from: -180, to: 180, show: a => `${a}°` }, { k: 'tilt', name: ['傾ける', 'Tilt'], from: -90, to: 90, show: a => `${a}°` }
+      ],
+      change(v) { act(v, -1); preview(); },
+      done(v) {
+        const before = host.snapshot();
+        act(v, v.how);
+        const left = words(1), off = v.how === 2 ? words(2) : null;
+        if (empty(left) && v.how < 3) { back(); return host.tell(['何も残りません。', 'Nothing would be left.']); }
+        if (v.how === 2) {
+          if (empty(off)) { back(); return host.tell(['何も切れていません。', 'It cut nothing off.']); }
+          split(left, off);
+        } else host.put(left, bench.levels);
+        host.edited(before);
+        host.tell(v.how === 2 ? [`${bench.pieces.length} つの部品になりました。`, `Now it is ${bench.pieces.length} pieces. Joints are under Pieces.`] : ['切れました。', 'Done.']);
+        if (v.how === 2) pieces();
+      },
+      cancel: back
+    });
+  }
+
+  // --- pieces: bench.pieces are the words of each, bench.links the joints between them
+  function lend() { // All of them to the engine
+    const e = E();
+    e._vox_pieces_clear();
+    for (const w of bench.pieces ?? [bench.words]) { e.HEAPU32.set(w, e._vox_incoming(w.length) >> 2); e._vox_piece_add(bench.levels); }
+  }
+  function contact(a, b) { const at = E()._vox_contact(a, b) >> 2; return Array.from(E().HEAPF32.slice(at, at + 4)); }
+  const joint = (a, b, [x, y, z]) => ({ a, b, at: [x, y, z], holds: 5, stiff: 100 });
+  function split(left, off) {
+    const mine = bench.active ?? 0;
+    bench.pieces ??= [bench.words];
+    bench.pieces = [...bench.pieces];
+    bench.pieces[mine] = left;
+    bench.pieces.push(off);
+    const other = bench.pieces.length - 1;
+    lend();
+    // Whatever hung on what came off goes with it
+    bench.links = bench.links.map(l => {
+      if (l.a !== mine && l.b !== mine) return l;
+      const far = l.a === mine ? l.b : l.a, [, , , here] = contact(far, mine), [x, y, z, there] = contact(far, other);
+      return there > here ? { ...l, a: far, b: other, at: [x, y, z] } : l;
+    });
+    const c = contact(mine, other);
+    if (c[3]) bench.links.push(joint(mine, other, c));
+    host.put(left, bench.levels);
+  }
+  function fuse() {
+    const before = host.snapshot();
+    lend(); E()._vox_pieces_show();
+    const all = words(1), l = levels(1);
+    Object.assign(bench, { pieces: null, links: [], active: 0 });
+    host.put(all, l); host.edited(before);
+    host.tell(['一つになりました。', 'One piece again.']);
+  }
+  function pieces() {
+    if (!bench.pieces) return host.tell(['一つだけです。「切る」の「分ける」か「足す」で増えます。', 'It is all one piece. Split it with Cut, or add to it with Join.']);
+    const before = host.snapshot(), HOLDS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 12, 20, 40, 0];
+    const values = {}, tuck = () => {
+      values.active = bench.active;
+      bench.links.forEach((l, i) => { values[`h${i}`] = Math.max(0, HOLDS.indexOf(l.holds)); values[`s${i}`] = l.stiff; });
+    };
+    tuck();
+    panel.open({
+      title: ['部品', 'Pieces'], values,
+      rows: () => [
+        { type: 'choice', k: 'active', name: ['どの部品', 'Working on'], options: bench.pieces.map((_, i) => [i, `${i + 1}`]), then: i => { host.activate(i); panel.draw(); } },
+        ...bench.links.flatMap((l, i) => l.a === bench.active || l.b === bench.active ? [
+          { k: `h${i}`, name: [`${l.a + 1} と ${l.b + 1} の強さ`, `Joint ${l.a + 1}–${l.b + 1} holds`], from: 0, to: HOLDS.length - 1, show: v => HOLDS[v] ? `${HOLDS[v]}×` : '∞' },
+          { k: `s${i}`, name: [`${l.a + 1} と ${l.b + 1} の硬さ`, `Joint ${l.a + 1}–${l.b + 1} stiffness`], from: 0, to: 100, show: v => `${v}` },
+          { type: 'button', name: [`${l.a + 1} と ${l.b + 1} を離す`, `Undo joint ${l.a + 1}–${l.b + 1}`], act: () => { bench.links = bench.links.filter(k => k !== l); tuck(); panel.draw(); } }] : []),
+        { type: 'note', name: ['強さは全体の重さの何倍まで持つか。硬さ0は蝶番のように回ります。', 'Holds: how many times the weight of all of it. Stiffness 0 swings freely, 100 is glued.'] },
+        { type: 'button', name: ['手を離す', 'Let it go'], act: () => { panel.close(); host.edited(before, true); lend(); host.letGo(); } },
+        { type: 'button', name: ['全部くっつける', 'Make it one piece'], act: () => { panel.close(); fuse(); } }
+      ],
+      change(v) { bench.links = bench.links.map((l, i) => ({ ...l, holds: HOLDS[v[`h${i}`]] ?? l.holds, stiff: v[`s${i}`] ?? l.stiff })); },
+      done() { host.edited(before, true); }
+    });
+  }
+
+  // --- joining another model to it
+  function join(tool) {
+    if (!tool) return host.choose(['何を足しますか', 'Join which model?'], join);
+    if (!takeIn(3, tool.words, tool.levels)) return host.tell(['開けません。', "It can't be opened."]);
+    const least = Math.max(bench.levels, tool.levels, 5), whole = !bench.pieces;
+    const [, , , y1] = box(0);
+    let shown = 0;
+    if (bench.pieces) { lend(); E()._vox_pieces_show(); } // It rests on all of them
+    const all = bench.pieces ? words(1) : bench.words, rest = v => { const mine = bench.words; if (bench.pieces) host.put(all, bench.levels); const y = E()._vox_rest(v.room, v.x, v.z, v.turn); if (bench.pieces) host.put(mine, bench.levels); return y; };
+    const act = v => E()._vox_join(v.room, v.x, v.y, v.z, v.turn);
+    const values = { room: Math.min(7, least + (y1 + 1 > (1 << least) * 0.6 ? 1 : 0)), x: 0, y: 0, z: 0, turn: 0, as: whole ? 0 : 1 };
+    values.y = rest(values);
+    panel.open({
+      title: [tool.name, tool.name], values,
+      rows: [
+        { type: 'choice', k: 'as', name: ['つなぎ方', 'As'], options: [[0, ['一体に', 'one piece']], [1, ['関節で', 'a piece with a joint']]] },
+        { k: 'x', name: ['前後', 'Along'], from: -64, to: 64 }, { k: 'y', name: ['高さ', 'Height'], from: -64, to: 127 }, { k: 'z', name: ['左右', 'Sideways'], from: -64, to: 64 },
+        { type: 'button', name: ['上に置く', 'Set it down on top'], act: () => { values.y = rest(values); panel.draw(); panel.later(); } },
+        { type: 'choice', k: 'turn', name: ['向き', 'Turned'], options: [[0, '0°'], [1, '90°'], [2, '180°'], [3, '270°']] },
+        ...(least < 7 ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].filter(l => l >= least).map(l => [l, `${1 << l}`]) }] : [])
+      ],
+      change(v) { act(v); preview(); if (shown !== v.room) { shown = v.room; host.frame(words(1), v.room); } },
+      done(v) {
+        const before = host.snapshot();
+        act(v);
+        const both = words(1), off = words(2);
+        if (empty(off)) { back(); return host.tell(['箱の外です。', 'It is outside of the box.']); }
+        host.roomier(v.room);
+        if (!v.as && whole) host.put(both, v.room);
+        else {
+          const mine = bench.active ?? 0;
+          bench.pieces = [...(bench.pieces ?? [bench.words]), off];
+          lend();
+          const other = bench.pieces.length - 1;
+          let best = null; // It hangs on whatever it touches most
+          for (let i = 0; i < other; ++i) { const c = contact(i, other); if (c[3] && c[3] > (best?.c[3] ?? 0)) best = { i, c }; }
+          if (best) bench.links = [...bench.links, joint(best.i, other, best.c)];
+          host.put(bench.pieces[mine], v.room);
+          host.edited(before);
+          host.tell(best ? ['関節でつながりました。', 'Joined where they touch.'] : ['触れていないので、離れたままです。', "They don't touch, so nothing holds them together."]);
+          return pieces();
+        }
+        host.edited(before);
+        host.tell(['足しました。', 'Joined.']);
+      },
+      cancel: back
+    });
+  }
+
+  // --- an automaton of one's own
+  const bits = (...all) => all.reduce((m, a) => { const [f, t = f] = [].concat(a); for (let i = f; i <= t; ++i) m |= 1 << i; return m; }, 0) >>> 0;
+  const RULES = [ // Starting points. Each number can be changed.
+    [['結晶', 'crystal'], 0, bits(1), bits([0, 6])], [['珊瑚', 'coral'], 1, bits(1, 4), bits([0, 26])], [['泡', 'foam'], 1, bits([4, 6]), bits([2, 9])],
+    [['命', 'life'], 1, bits(5), bits(4, 5)], [['雲', 'cloud'], 1, bits(13, 14, [17, 19]), bits([13, 26])], [['殻', 'shell'], 1, bits([5, 7]), bits([9, 17])], [['膨らむ', 'swell'], 0, bits([1, 6]), bits([0, 6])]
+  ];
+  const sayRule = (v, of = 0) => { // The same thing as a step in a recipe
+    const n = 1 << v.room, count = v.corners ? '26-near(air)' : '6-side(air)', most = v.corners ? 26 : 6;
+    const when = mask => { const out = []; for (let i = 0; i <= most; ++i) if (mask >>> i & 1) { let j = i; while (j < most && mask >>> (j + 1) & 1) ++j; out.push(i === j ? `${count}==${i}` : `(${count}>=${i} & ${count}<=${j})`); i = j; } return out.length ? out.join(' | ') : '0'; };
+    const stuff = v.stuff < 0 ? 'crystal1+step%7' : host.names[v.stuff || of || 7], all = bits([0, most]);
+    return `live 0:${n} 0:${n} 0:${n} ${v.steps}\n  become ${stuff} if here==air & (${when(v.birth)})${v.chance < 100 ? ` & any(100,x,y,z,step)<${v.chance}` : ''}\n${(v.stay & all) >>> 0 === all ? '' : `  become air if here!=air & !(${when(v.stay)})\n`}end\n`;
+  };
+  const madeOf = w => { const all = new Set(); for (let i = 0; i < w.length; ++i) if (w[i] & 0x80000000) all.add(w[i] & 0x7fffffff); return [...all]; };
+  // A rule says more in less than what it made. So if what it started from has words too, those and
+  // the rule are the recipe, once it is sure that they give the same.
+  function asRule(v) {
+    if (v.chance < 100 || bench.pieces) return null; // Chances are drawn another way in a recipe
+    const start = madeOf(bench.words);
+    if (!v.stuff && start.length > 1) return null;
+    E()._vox_in_box(0, v.room);
+    const from = describe(1, 'Grown by a rule');
+    if (!from || from.length > 6000) return null;
+    const text = from + sayRule(v, start[0]);
+    E()._vox_automaton(v.room, v.corners, v.birth, v.stay, v.steps, v.chance, v.stuff, v.seed);
+    E()._vox_fit(1);
+    const want = words(1), size = levels(1), got = grow(text);
+    return got && got.levels === size && got.words.length === want.length && got.words.every((w, i) => w === want[i]) ? { ...got, text } : null;
+  }
+  function automaton() {
+    if (empty(bench.words)) return host.tell(['何もありません。', 'It needs something to start from.']);
+    const [, corners, birth, stay] = RULES[0];
+    let shown = 0;
+    const act = v => E()._vox_automaton(v.room, v.corners, v.birth, v.stay, v.steps, v.chance, v.stuff, v.seed);
+    const values = { rule: 0, corners, birth, stay, steps: 6, chance: 100, stuff: 0, room: Math.min(7, Math.max(bench.levels, 6)), seed: 1 };
+    panel.open({
+      title: ['自分のルール', 'Your own rule'], values,
+      rows: v => [
+        { type: 'choice', k: 'rule', name: ['例', 'Start from'], options: RULES.map((r, i) => [i, r[0]]), then: i => { [, v.corners, v.birth, v.stay] = RULES[i]; panel.draw(); } },
+        { k: 'steps', name: ['歩数', 'Steps'], from: 0, to: 60 },
+        { type: 'choice', k: 'corners', name: ['隣とは', 'Neighbours are'], options: [[0, ['面で接する6', 'the 6 at its sides']], [1, ['周り26', 'all 26 around it']]], then: () => panel.draw() },
+        { type: 'counts', k: 'birth', name: ['生まれる数', 'An empty voxel fills in with'], most: () => v.corners ? 26 : 6 },
+        { type: 'counts', k: 'stay', name: ['残る数', 'A full one stays with'], most: () => v.corners ? 26 : 6 },
+        { k: 'chance', name: ['確率', 'Chance'], from: 1, to: 100, show: a => `${a}%` },
+        materialRow('stuff', ['素材', 'New ones are'], [[0, ['隣と同じ', 'like those beside']], [-1, ['歩ごと', 'by age']]]),
+        ...(bench.levels < 7 ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].filter(l => l >= bench.levels).map(l => [l, `${1 << l}`]) }] : []),
+        { type: 'button', name: ['ほかの偶然', 'Other chances'], act: () => { v.seed = v.seed % 999 + 1; panel.later(); } },
+        { type: 'button', name: ['レシピ用に写す', 'Copy it for a recipe'], act: () => host.copy(sayRule(v, madeOf(bench.words)[0])) }
+      ],
+      change(v) { act(v); preview(); if (shown !== v.room) { shown = v.room; host.frame(words(1), v.room); } },
+      done(v) {
+        const before = host.snapshot();
+        act(v);
+        const w = words(1);
+        if (empty(w)) { back(); return host.tell(['全部消えました。', 'Nothing survived.']); }
+        const rule = asRule(v);
+        if (rule) { host.replace({ ...rule, seed: 1, name: null }); return host.tell(['育ちました。', `Grown, and kept as ${rule.text.length} characters.`]); }
+        host.roomier(v.room);
+        host.put(w, v.room);
+        host.edited(before);
+        host.tell(['育ちました。', 'Grown.']);
+      },
+      cancel: back
+    });
+  }
+
+  // --- the words for it: the recipe it was grown from, or the shortest that can be found
+  function describe(which = 0, name = 'model', asShape = 0) { putText(name); return E()._vox_describe(which, asShape) ? getText() : ''; }
+  function showWords() {
+    if (empty(bench.words)) return host.tell(['何もありません。', 'There is nothing here.']);
+    if (bench.pieces) { lend(); E()._vox_pieces_show(); }
+    const which = bench.pieces ? 1 : 0, voxels = words(which).length * 4, name = (bench.name ?? 'model').replace(/[\n#]/g, ' ');
+    const text = !bench.pieces && bench.text || describe(which, name), shape = describe(which, 'model', 1);
+    if (!text) return host.tell([`短い言葉が見つかりません（${kb(voxels)} バイト）。`, `No shorter words were found for this. It stays voxels, ${kb(voxels)} bytes.`]);
+    panel.open({
+      title: ['言葉', 'In words'], values: {},
+      rows: [
+        { type: 'note', name: [`${text.length} 文字（ボクセルでは ${kb(voxels)} バイト）。`, `${text.length.toLocaleString('en')} characters, where the voxels take ${kb(voxels)} bytes. ${!bench.pieces && bench.text ? 'It is kept as the recipe it was grown from.' : 'Found by looking for boxes that repeat, and checked voxel for voxel.'}`] },
+        { type: 'button', name: ['レシピとして開く', 'Open it as a recipe'], act: () => { panel.close(); host.writeRecipe(text); } },
+        ...(shape ? [{ type: 'button', name: ['形として写す（場所に置ける）', 'Copy it as a shape, to put in a place'], act: () => host.copy(`${shape}\n# put model 32 0 32\n`) }] : [])
+      ]
+    });
+  }
+
+  return { panel, part, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
+}

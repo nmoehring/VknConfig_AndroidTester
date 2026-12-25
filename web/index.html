@@ -138,6 +138,41 @@ canvas[hidden]{display:none}
 .wide.making #line{left:112px;right:120px;background:none}
 </style>
 <style>
+/* The panel of a tool: sliders under the model, which takes the rest of the screen. */
+#panel{flex:none;display:flex;flex-direction:column;max-height:52%;background:var(--lcd);color:var(--lcdink);border-top:2px solid var(--lcdink);z-index:2}
+#panel[hidden]{display:none}
+#panel header{display:flex;align-items:center;gap:6px;background:var(--lcdink);color:var(--lcd);padding:5px 5px 5px 12px}
+#panel h2{flex:1;margin:0;font:inherit;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lcd #panel button{border-radius:8px;min-height:40px;padding:0 13px;background:#26331f1f;color:var(--lcdink);font-size:15px}
+#lcd #panel header button{background:#e9f0dc26;color:var(--lcd)}
+#lcd #panel header #panelok{background:#c9527f;color:#fff}
+#panel button[hidden]{display:none}
+#panelrows{overflow:hidden auto;padding:4px 10px max(10px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+#panel .row{display:block;padding:6px 0 4px;border-bottom:1px solid #26331f22}
+#panel .slide{display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:center}
+#panel .slide input{grid-column:1/3;grid-row:2;margin:0 50px;height:42px;min-width:0;accent-color:#c9527f;touch-action:pan-y}
+#lcd #panel .nudge{grid-row:2;grid-column:1/3;width:42px;padding:0;font-size:20px;z-index:1}
+#panel .nudge:last-child{justify-self:end}
+#panel output{font-variant-numeric:tabular-nums}
+#panel .choices{display:flex;gap:5px;overflow:auto hidden;padding:5px 0;scrollbar-width:none;touch-action:pan-x pan-y}
+#panel .choices button{flex:none;white-space:nowrap}
+#lcd #panel button.on{background:#c9527f;color:#fff}
+#lcd #panel .color{width:40px;padding:0;border:2px solid #26331f55}
+#lcd #panel .color.on{border:4px solid #26331f;outline:2px solid #c9527f;outline-offset:-1px}
+#panel .counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;padding:5px 0}
+#lcd #panel .counts button{padding:0}
+#panel p{margin:9px 0;font-size:14px;line-height:1.35}
+#lcd #panel .wide{display:block;width:100%;margin:7px 0}
+.adjusting #soft,.adjusting #tools,.adjusting #paints,.adjusting #expand{display:none!important}
+.adjusting #view{min-height:44%}
+.wide.adjusting #lcd{grid-template-columns:minmax(110px,auto) minmax(0,1fr) minmax(270px,38%)}
+.wide.adjusting #panel{grid-area:1/3/3/4;max-height:none;border:0;border-left:2px solid var(--lcdink);min-height:0}
+#sliders{flex:none;max-height:38%;overflow:auto;padding:4px 12px;background:#fff;color:var(--ink)}
+#sliders:empty{display:none}
+#sliders label{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:4px 0;font-size:14px}
+#sliders input{grid-column:1/3;width:100%;height:32px;margin:0;accent-color:#b8365a}
+</style>
+<style>
 /* A recipe being written. It has the whole page, less what the keyboard takes. */
 #recipe{position:fixed;left:0;top:0;width:100%;height:100%;z-index:20;background:var(--key);color:var(--ink);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
 #recipe[hidden]{display:none}
@@ -149,13 +184,14 @@ canvas[hidden]{display:none}
 #verdict{border:0;background:var(--lcdink);color:var(--lcd);text-align:left;padding:7px 12px;font-size:14px;line-height:1.3;min-height:33px}
 #recipe.wrong #verdict{background:#a3203f;color:#fff}
 #recipe footer{display:flex;gap:7px;padding:8px 10px max(8px,env(safe-area-inset-bottom));background:var(--key)}
-#recipe footer button{flex:1;height:44px;border-radius:11px;color:var(--ink);background:#fff;box-shadow:inset 0 -4px 0 #eab7ca;font-weight:800;font-size:15px;white-space:nowrap}
+#recipe footer button{flex:1;height:44px;border-radius:11px;color:var(--ink);background:#fff;box-shadow:inset 0 -4px 0 #eab7ca;font-weight:800;font-size:14px;white-space:nowrap}
 #recipe footer #growit{flex:1.5;background:var(--draw);color:#fff;box-shadow:inset 0 -4px 0 #0c4652}
 #recipe footer button:disabled{opacity:.45}
 #recipe footer button:active{transform:scale(.95)}
 #recipe footer [hidden]{display:none}
 </style>
-<section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
+<section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="sliders"></div><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="makeit" hidden></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
+<input type="file" id="file" hidden multiple accept=".glb,.gltf,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp,model/*,application/octet-stream,image/*">
 <p id="splash" lang="ja" aria-hidden="true">カオスケーキ</p>
 <div id="stage">
 <main>
@@ -173,6 +209,7 @@ canvas[hidden]{display:none}
         <div id="formula" hidden></div>
         <div id="line"><span id="say" role="status">準備中</span><span id="typed"></span></div>
       </div>
+      <div id="panel" hidden><header><h2 id="panelname"></h2><button id="panelno"></button><button id="panelok"></button></header><div id="panelrows"></div></div>
       <div id="soft"></div>
       <div id="menu" hidden><header id="menutop"><h2 id="menuname">メニュー</h2><button id="menuclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="apps"></div></div>
     </div>
@@ -229,6 +266,8 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 <script src="recipes.js"></script>
 <script src="shelf.js"></script>
 <script src="shell.js"></script>
+<script src="import.js"></script>
+<script src="workshop.js"></script>
 <script src="editor.js"></script>
 <script src="calculator.js"></script>
 </body>
