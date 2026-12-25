@@ -178,6 +178,8 @@ canvas[hidden]{display:none}
 #recipe[hidden]{display:none}
 #recipe header{display:flex;align-items:center;background:var(--fn);color:#fff;padding-left:14px}
 #recipe h2{flex:1;margin:0;font:800 17px/1.2 "M PLUS Rounded 1c",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pinit{height:32px;padding:0 10px;margin-right:2px;border-radius:9px;background:#ffffff26;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}
+#pinit.on{background:#fff;color:var(--ink)}
 #recipeclose{width:52px;height:46px;display:grid;place-items:center;background:none}
 #recipeclose svg{width:17px;height:17px;fill:#fff}
 #words{flex:1;min-height:0;width:100%;resize:none;border:0;border-radius:0;outline:0;margin:0;padding:10px 12px;background:var(--lcd);color:var(--lcdink);font:13px/1.5 ui-monospace,"Roboto Mono",monospace;white-space:pre;overflow:auto;user-select:text;-webkit-user-select:text}
@@ -190,7 +192,7 @@ canvas[hidden]{display:none}
 #recipe footer button:active{transform:scale(.95)}
 #recipe footer [hidden]{display:none}
 </style>
-<section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="sliders"></div><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="makeit" hidden></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
+<section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="pinit" hidden></button><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="sliders"></div><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="makeit" hidden></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
 <input type="file" id="file" hidden multiple accept=".glb,.gltf,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp,model/*,application/octet-stream,image/*">
 <p id="splash" lang="ja" aria-hidden="true">カオスケーキ</p>
 <div id="stage">

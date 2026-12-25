@@ -34,38 +34,52 @@
     detail: [['自然', 'しぜん', 'natural', 'natural'], ['8ビット', 'はちビット', '8-bit', 'blocky']]
   };
 
-  // The three programs. rule() lists the numbers that decide the picture.
-  const programs = {
-    cake: {
-      name: ['カオスケーキ', 'kaosu kēki', 'Chaos Cake'], short: ['ケーキ', 'kēki', 'cake'],
-      height: 0.245, max: 255, // Cells that are off turn to jelly, so the cells that are on show in the round.
-      jelly: jelly({ 1: 0.03, 3: 0.03, 5: 0.03, 7: 0.05, 8: 0.08 }),
-      soft: [['上段', 'じょうだん', 'top'], ['中段', 'ちゅうだん', 'middle'], ['下段', 'げだん', 'bottom'], ['食べる', 'たべる', 'eat'], ['種', 'たね', 'seed']],
-      numbers: s => [s.top, s.middle, s.bottom],
-      build: s => engine._vox_cake(s.top, s.middle, s.bottom, s.eaten, s.seed),
-      press(i, s) {
-        if (i < 3) { s.layer = i; return tell(words3(this.soft[i], `ルール ${this.numbers(s)[i]}`, `Rule ${this.numbers(s)[i]}`)); }
-        remember();
-        if (i === 3) { s.eaten = (s.eaten + 1) % 5; show(); tell([['お召し上がりください。', 'Please, have some.'], ['いただきます。', 'Thank you for the food.'], ['もう一切れ。', 'Another slice.'], ['最後の一切れです。', 'This is the last slice.'], ['ごちそうさまでした。', 'That was a feast.']][s.eaten]); }
-        else { s.seed = (s.seed + 1) % 100; show(); tell(['種を変えました。', 'A different seed.']); }
-      },
-      on: s => s.layer, get: s => s[['top', 'middle', 'bottom'][s.layer]], set: (s, n) => { s[['top', 'middle', 'bottom'][s.layer]] = n; }
-    },
-    crystal: {
-      name: ['結晶', 'けっしょう', 'Crystal'], short: ['結晶', 'けっしょう', 'crystal'],
-      height: 0.2, max: 1023, jelly: jelly(crystal(0.05)),
-      presets: [686, 942, 614, 452, 4],
-      soft: [], numbers: s => [s.code], build: s => engine._vox_crystal(s.code),
-      get: s => s.code, set: (s, n) => { s.code = n; }
-    },
-    rule: {
-      name: ['一次元', 'いちじげん', 'One dimension'], short: ['一次元', 'いちじげん', '1D rule'],
-      height: 0.02, max: 255, jelly: jelly({ 7: 0.15, ...crystal(0.45) }),
-      presets: [30, 90, 110, 73, 150],
-      soft: [], numbers: s => [s.rule], build: s => engine._vox_rule(s.rule),
-      get: s => s.rule, set: (s, n) => { s.rule = n; }
-    }
+  // Everything on the menu is a program, and all but the graph and the creator are texts, in the
+  // language of recipes/LANGUAGE.md in the engine. They can be opened in the library and changed. A
+  // changed one that came with the calculator can always be had back.
+  const BUILT = { ...PROGRAMS, ...RECIPES };
+  const textOf = id => written_.find(r => r.id === id)?.text ?? (Object.hasOwn(BUILT, id) ? BUILT[id] : undefined);
+  const small = text => /^\s*world\s+(16|32|64|128)\b(?!.*fine\s+2)/im.test(text); // Small enough to be a model
+  const isWorld = text => /^[ \t]*(walk|stand|person)\b/im.test(text) || (/^[ \t]*world\b/im.test(text) && !small(text)); // One is walked in, the other is looked at
+  const three = t => { const a = t.split(' / ').map(p => p.trim()); return a.length < 2 ? [t, t, t] : a.length === 2 ? [a[0], a[0], a[1]] : a; }; // As it is written in them: 上段 / じょうだん / top
+  const two = t => { const a = three(t); return [a[0], a[2]]; };
+  const titled = text => /^[ \t]*name[ \t]+(.+)$/im.exec(text)?.[1].trim().slice(0, 80) ?? '?';
+  let running = null; // The one on the screen: its id, what the engine says about it, and how high it is
+  const talk = { // To the engine, and back
+    put(text) { const b = new TextEncoder().encode(text); engine.HEAPU8.set(b, engine._vox_text(b.length)); },
+    get() { const at = engine._vox_text(-1); return new TextDecoder().decode(engine.HEAPU8.slice(at, at + engine._vox_text_length())); }
   };
+  function growProgram(id, own, follows) {
+    const attempt = text => {
+      talk.put(Object.entries(own).map(e => e.join(' ')).join('\n'));
+      engine._vox_given(follows ? 1 : 0);
+      talk.put(text);
+      const wrong = engine._vox_program(1);
+      return wrong ? { wrong: talk.get(), line: wrong - 1 } : null;
+    };
+    const no = attempt(textOf(id));
+    if (no) { // Something is wrong with it since it was changed
+      if (!BUILT[id] || attempt(BUILT[id])) throw Object.assign(new Error(no.wrong), { line: no.line });
+    }
+    engine._vox_about(0);
+    const about = JSON.parse(talk.get());
+    running = { id, about, high: engine._vox_reach(1) / 1000 };
+    return about;
+  }
+  const textual = id => programs[id] ??= {
+    text: true,
+    get about() { return running?.id === id ? running.about : null; },
+    get name() { return three(this.about?.name ?? titled(textOf(id) ?? '')); },
+    get short() { return places[id] ?? this.name; },
+    get height() { return (running?.high ?? 0.5) * 0.42; },
+    get jelly() { return jelly(Object.fromEntries(Object.entries(this.about?.jelly ?? {}).map(([m, p]) => [m, p / 100]))); },
+    get soft() { return [1, 2, 3, 4, 5].map(i => { const k = this.about?.keys.find(k => k[0] === `f${i}`); return k ? three(k[1] || `F${i}`) : ['', '', '']; }); },
+    on() { return [1, 2, 3, 4, 5].flatMap(i => this.about?.keys.some(k => k[0] === `f${i}` && k[2]) ? [i - 1] : []); },
+    numbers() { return this.about ? this.about.sliders.slice(0, 3).map(k => this.about.state[k]) : []; },
+    build(s, follows) { ranText = textOf(id); const own = Object.entries(s.own[id] ?? {}), kept = follows ? own : own.filter(([k]) => Sliders.find(ranText).some(f => f.k === k)); s.own[id] = growProgram(id, Object.fromEntries(kept), follows).state; },
+    press(i) { pressed(`f${i + 1}`); }
+  };
+  const programs = {};
   // Graphs. An expression is plain text, in the language of VoxAlgebra.hpp: brackets, exponents,
   // multiplication and addition. Nothing is taken away or divided, and nothing is worked out for you.
   const REACH = [2, 4, 8, 16, 32];
@@ -115,7 +129,7 @@
   programs.graph = {
     name: ['グラフ', 'gurafu', 'Graph'], short: ['グラフ', 'gurafu', 'graph'], height: 0.57, jelly: jelly({ ...crystal(0.07) }),
     get soft() { const r = REACH[state.reach]; return [state.by ? ['z で', 'ぜっと', 'by z'] : ['x で', 'えっくす', 'by x'], [`±${r}`, '', `±${r}`], state.filled ? ['中まで', 'なかまで', 'filled'] : ['面', 'めん', 'surface'], ['例', 'れい', 'example'], ['+C', 'ていすう', '+C']]; },
-    on: () => -1, numbers: () => [], get: () => 0, set() {},
+    on: () => -1, numbers: () => [],
     build(s) { algebra.put(s.f); if (!engine._vox_graph(REACH[s.reach], s.filled)) { s.f = EXAMPLES[0]; algebra.put(s.f); engine._vox_graph(REACH[s.reach], s.filled); } },
     press(i, s) {
       if (i === 0) { s.by ^= 1; return keep(); }
@@ -174,7 +188,7 @@
   programs.make = {
     name: ['作る', 'つくる', 'Create'], short: ['作る', 'つくる', 'create'], height: 0.3, jelly: jelly({ ...crystal(0.12), 7: 0.12, 8: 0.12 }),
     get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
-    on: () => -1, numbers: () => [], get: () => 0, set() {},
+    on: () => -1, numbers: () => [],
     build() {
       if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], active: 0, text: null }); }
       bench.past = [];
@@ -261,6 +275,11 @@
     if (n) { edited(before); buzz('soft'); }
     else (buzz('no'), tell)(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
   }
+  function fingerOn(x, y) { // On a program that wants to know
+    const n = running.about.size, [a, b, c, ...way] = view.ray(x, y), k = n / (1 << engine._vox_levels());
+    if (happens(engine._vox_tap(0, a * k, b * k, c * k, ...way, 1e5))) buzz('soft');
+    keep();
+  }
   function morph(name) { // Once for each press, so it can be taken as far as wanted
     maker.morph = name;
     const [how, words_] = MORPHS[name], before = snapshot(), n = engine._vox_morph(how, maker.seed++);
@@ -306,7 +325,7 @@
     const count = shelf.items.filter(t => /^作品 \d+$/.test(t.name)).reduce((m, t) => Math.max(m, +t.name.slice(3)), 0) + 1;
     const making = building();
     const id = making && bench.id ? bench.id : Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-    const name = making ? bench.name ?? `作品 ${count}` : state.program === 'graph' ? `y = ${inLine(state.f)}`.slice(0, 40) : `${p.short[0]} ${p.numbers(state).join(' ')}`;
+    const name = making ? bench.name ?? `作品 ${count}` : state.program === 'graph' ? `y = ${inLine(state.f)}`.slice(0, 40) : `${p.short[0]} ${p.numbers(state).join(' ')}`.trim();
     const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height);
     small.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 88, 88);
     try {
@@ -400,27 +419,25 @@
     tell(['棚から捨てました。', 'Gone from the shelf.']);
   }
 
-  for (const p of [programs.crystal, programs.rule]) {
-    p.soft = p.presets.map(n => [`${n}`, `${n}`, `${n}`]);
-    p.press = (i, s) => { remember(); p.set(s, p.presets[i]); show(true); tell(drawn()); };
-    p.on = s => p.presets.indexOf(p.get(s));
-  }
-
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
+  let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let caret = 0, chosen = null, lastRewrite = null; // Where typing goes, which part is chosen, and the last ∂ or ∫
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
+  const numeric = ['shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
-    if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
+    if (!saved || typeof saved.program !== 'string') return;
+    if (saved.top !== undefined && !saved.own) saved.own = { cake: { top: saved.top, middle: saved.middle, bottom: saved.bottom, layer: saved.layer, eaten: saved.eaten, seed_: saved.seed }, crystal: { code: saved.code }, rule: { code: saved.rule } }; // From before they were texts
+    if (saved.own && typeof saved.own === 'object') for (const [id, own] of Object.entries(saved.own)) if (textOf(id) && own) state.own[id] = Object.fromEntries(Object.entries(own).filter(([k, v]) => /^[a-z_]\w*$/.test(k) && Number.isInteger(v)));
+    if (Array.isArray(saved.pins)) state.pins = saved.pins.filter(p => typeof p === 'string');
+    else state.pins.push(...written_.map(w => w.id));
+    const limits = { shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
-    state.program = saved.program;
+    if (['graph', 'make'].includes(saved.program) || textOf(saved.program) && !isWorld(textOf(saved.program))) state.program = saved.program;
     state.english = !!saved.english;
   }
   function keep() { try { localStorage.setItem('graphilator', JSON.stringify(state)); } catch { /* private mode */ } }
@@ -428,9 +445,8 @@
 
   // --- the screen
   const pick = label => label[state.english ? 1 : 0];
-  const words3 = (label, ja, en) => [`${label[0]} ${ja}`, `${label[2]}: ${en}`];
-  const program = () => programs[state.program];
-  const drawn = () => { const n = program().get(state); return [`ルール ${n} を描きました。`, `Rule ${n}, drawn.`]; };
+  const program = () => programs[state.program] ?? textual(state.program);
+  const cakeNow = () => { const c = state.own.cake ?? {}; return [c.top ?? 30, c.middle ?? 90, c.bottom ?? 170, c.seed_ ?? 0]; };
   // What is being worked on in a formula is shown by its operator. A message takes its place until
   // the next key.
   let spoken = false;
@@ -457,16 +473,16 @@
     }
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
-    $('rules').textContent = walking && world.place ? '' : (walking ? programs.cake : p).numbers(state).join(' ');
+    $('rules').textContent = walking && world.place ? '' : (walking ? cakeNow().slice(0, 3) : p.numbers(state)).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
-    const on = setting || walking ? -1 : p.on(state);
+    const on = setting ? -1 : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
     const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
-    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
+    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
     drawTools();
     if (setting) $('mode').textContent = state.english ? 'Settings' : '設定';
-    if (walking && !places[game]) $('mode').textContent = world.place?.name ?? ''; else if (walking) $('mode').textContent = places[game][state.english ? 2 : 0].replace(/^./, c => c.toUpperCase());
+    if (walking && !places[game]) $('mode').textContent = two(world.place?.name ?? '')[+state.english]; else if (walking) $('mode').textContent = places[game][state.english ? 2 : 0].replace(/^./, c => c.toUpperCase());
     soft.forEach((w, i) => $(`f${i}`).setAttribute('aria-label', `F${i + 1}: ${w[0]}, ${w[2]}`));
     if (menuOpen()) drawMenu();
     // An expression is written large across the top. A rule's number is small, in the corner.
@@ -498,17 +514,68 @@
   }
 
   // Runs the rule in C++, then hands the tree to the GPU.
-  function show(rise) {
-    const p = program();
-    p.build(state);
-    const start = engine._vox_words() >> 2;
-    view.height = p.height;
-    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
+  // fresh: seen from where it is best seen from. follows: it is the same one, with other numbers.
+  function show(rise, fresh, follows) {
+    let p = program();
+    try { p.build(state, follows); } catch (error) {
+      if (!p.text || state.program === 'cake') throw error;
+      const line = error.line;
+      state.program = 'cake';
+      show(false, true);
+      return tell([`このプログラムは ${line} 行目が読めません。`, `That program can't be read: line ${line}. ${error.message}`]);
+    }
+    if (fresh) view.home(pose());
+    picture(p);
     useSettings();
     if (rise && !building()) grow(); else stop();
     keep();
+    if (p.text) { came = performance.now(); happens(engine._vox_pass(0, 0, -1e5, -1e5)); }
     labels();
   }
+  function picture(p) {
+    const start = engine._vox_words() >> 2;
+    view.height = p.height;
+    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
+  }
+
+  // --- what programs do. The engine works it out, and says what came of it.
+  let came = 0, nested = 0;
+  function happens(any, rise) {
+    if (!any || nested > 3) return false;
+    const h = JSON.parse(talk.get()), about = running.about, before = JSON.stringify(about.keys);
+    Object.assign(about, { state: h.state, keys: h.keys });
+    state.own[running.id] = h.state;
+    if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');
+    if (h.again) { nested++; try { show(rise, false, true); } finally { nested--; } }
+    else if (h.painted) { picture(program()); view.draw(); }
+    if (h.wrong) about.timed = 0; // Time stands still, or it would go wrong again and again
+    if (h.wrong) tell([`${h.line} 行目で止まりました。`, `Stopped at line ${h.line}: ${h.wrong}`]);
+    else if (h.said) tell(two(h.said));
+    if (h.open) openNamed(h.open);
+    else if (!h.again && before !== JSON.stringify(h.keys)) labels();
+    else $('rules').textContent = program().numbers(state).join(' ');
+    return true;
+  }
+  function pressed(key, typedNow = -1) { // Whether this program has such a key
+    const p = program();
+    if (!p.text || !running?.about.keys.some(k => k[0] === key)) { if (/^f\d$/.test(key)) { buzz('no'); tell(['このキーは空いています。', 'Nothing is on this key.']); } return false; }
+    const before = JSON.stringify(state), own = JSON.stringify(state.own);
+    talk.put(key);
+    happens(engine._vox_press(0, typedNow), key === 'draw');
+    if (own !== JSON.stringify(state.own)) { past.push(before); if (past.length > 50) past.shift(); }
+    keep();
+    return true;
+  }
+  function openNamed(name) {
+    const id = [...Object.keys(BUILT), ...written_.map(w => w.id)].find(id => id === name || titled(textOf(id)).toLowerCase().split(' / ').some(n => n.trim() === name));
+    if (id && id !== state.program) setTimeout(() => run(id)); else if (!id) tell(['そのプログラムはありません。', `There is no program called ${name}.`]);
+  }
+  setInterval(() => { // Time goes by for whatever waits for it
+    const now = performance.now(), gone = Math.min(500, now - came);
+    came = now;
+    if (!engine || !view || !program().text || running?.id !== state.program || !running.about.timed || walking || inFlight || moving || document.hidden || menuOpen() || !$('recipe').hidden) return;
+    happens(engine._vox_pass(0, gone, -1e5, -1e5));
+  }, 40);
 
   // --- settings
   function useSettings() { view.shape = state.shape; view.rays = [1, 3, 0][state.rays]; }
@@ -790,9 +857,11 @@
   }
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
-  const placeKeys = () => [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const ownKeys = () => world.place?.about.keys.length ? ['f1', 'f2', 'f3'].map(f => world.place.about.keys.find(k => k[0] === f)) : null;
+  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
   function placeKey(i) {
     const p = world.people[0];
+    if (ownKeys() && i < 3) return world.pressed(`f${i + 1}`);
     if (world.place.build && i < 3) return i === 1 ? world.nudge() : i === 2 ? world.letGo() : undefined;
     if (i < 2 && !p) return;
     if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
@@ -800,7 +869,7 @@
     if (i === 2) { if (world.place.grill) world.patty(); else world.again(); }
     if (i === 3) { state.light = (state.light + 1) % outside.light.length; useOutside(); keep(); }
   }
-  async function enter(which = 'world', text = RECIPES[which]) {
+  async function enter(which = 'world', text = textOf(which)) {
     if (inFlight) return;
     const known = text && check(text);
     if (known?.wrong) return tell(['レシピが読めません。', 'This recipe can\'t be read.']);
@@ -826,8 +895,16 @@
     $('land').hidden = false;
     document.body.classList.add('playing');
     if (which === 'build') { engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); }
-    world.start([state.top, state.middle, state.bottom, state.seed], made, text, which === 'build' ? { levels: bench.levels, links: bench.links } : null);
+    world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, links: bench.links } : null);
     if (text) world.place.name = known.name;
+    world.happened = h => {
+      if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');
+      if (h.again) world.place.name = known.name;
+      quiet = Math.max(quiet, performance.now() + (h.said || h.wrong ? 4000 : 0));
+      if (h.wrong) tell([`${h.line} 行目で止まりました。`, `Stopped at line ${h.line}: ${h.wrong}`]); else if (h.said) tell(two(h.said));
+      if (h.open) leave().then(() => openNamed(h.open));
+      labels();
+    };
     labels();
     await fly(true);
   }
@@ -847,13 +924,14 @@
     if (trying) openRecipe(trying); // Back to where it was being written
     else if (game === 'build' && building()) { load(bench); refresh(); await grown(true); workshop.pieces(); }
   }
-  // --- recipes: places written down as text (the guide is recipes/LANGUAGE.md in the engine).
-  // The ones that come with it can't be spoiled: changing one makes a copy.
+  // --- the library: programs and worlds as text (the guide is recipes/LANGUAGE.md in the engine).
+  // Changing one that came with the calculator keeps the changed one under the same name, and it can be put back.
   const NOTES = 'graphilator-recipes';
   let written_ = [], reading = null, trying = null; // Which one is open, and which one is being tried out
   try { written_ = (JSON.parse(localStorage.getItem(NOTES)) ?? []).filter(r => typeof r?.id === 'string' && typeof r.text === 'string' && typeof r.name === 'string'); } catch { /* none kept */ }
   const keepNotes = () => { try { localStorage.setItem(NOTES, JSON.stringify(written_)); return true; } catch { return false; } };
-  const BLANK = 'name My tree\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\n\n# Change a number, and it is another tree\nkind mine life 34 bare 10 split 4 angle 55 around 137 share 90 up 0 light 8 wander 8 leaves 5 thick 6\nsprout 40 0 32 mine leaf icing\n\nwalk 6 32\n';
+  const BLANK_WORLD = 'name My tree\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\n\n# Change a number, and it is another tree\nkind mine life 34 bare 10 split 4 angle 55 around 137 share 90 up 0 light 8 wander 8 leaves 5 thick 6\nsprout 40 0 32 mine leaf icing\n\nwalk 6 32\n';
+  const BLANK = 'name My program\nworld 32\nslider high 6 1:20        # How high\nvalue presses 0\n\nbox 0:32 0 0:32 cream\nbox 12:20 1:1+high 12:20 berry\n\nkey f1 taller\n  set high high+1\nend\nkey f2 ball\n  set presses presses+1\n  ball 4+presses*5%24 3 26 5 amber+presses%8\n  say That makes {presses}.\nend\nwhen tap\n  box besidex besidey besidez mint\nend\n';
   function check(text) { // Whether it can be read, and if not, what is wrong and where
     const bytes = new TextEncoder().encode(text);
     engine.HEAPU8.set(bytes, engine._vox_text(bytes.length));
@@ -866,12 +944,11 @@
     $('verdict').dataset.line = r.line ?? 0;
     $('verdict').textContent = r.wrong ? (r.line ? `${state.english ? 'Line ' : ''}${r.line}${state.english ? '' : '行目'}: ` : '') + r.wrong : state.english ? `${r.steps} steps, ${n} characters` : `${r.steps} 手順・${n} 文字`;
     $('growit').disabled = !!r.wrong;
-    if (!r.wrong) $('recipename').textContent = r.name;
+    if (!r.wrong) $('recipename').textContent = two(r.name)[+state.english];
     $('makeit').hidden = !!r.wrong || !small($('words').value);
     slide();
     return r;
   }
-  const small = text => /^\s*world\s+(16|32|64|128)\b(?!.*fine\s+2)/im.test(text); // Small enough to be a model
   // Whatever sliders the recipe has are here to be moved. They change the number in the words.
   let slidersNow = '';
   function slide() {
@@ -882,30 +959,42 @@
     $('sliders').replaceChildren(...found.map(s => {
       const label = document.createElement('label'), value = Object.assign(document.createElement('output'), { textContent: s.value }), input = Object.assign(document.createElement('input'), { type: 'range', min: s.from, max: s.to, step: 1, value: s.value });
       input.addEventListener('input', () => { value.textContent = input.value; const t = $('words'), top = t.scrollTop; t.value = Sliders.set(t.value, s.k, +input.value); t.scrollTop = top; t.dispatchEvent(new Event('input')); });
-      label.append(s.name, value, input);
+      label.append(two(s.name)[+state.english], value, input);
       return label;
     }));
   }
   function writeRecipe(text) { // One of your own, with these words in it
     const id = `r${Date.now().toString(36)}`;
-    written_.push({ id, name: (/^\s*name\s+(.+)$/im.exec(text)?.[1] ?? 'model').slice(0, 40), text });
+    written_.push({ id, name: titled(text), text });
+    state.pins.push(id);
+    keep();
     keepNotes();
     (async () => { if (big) await grown(false); openRecipe(id); })();
+  }
+  const inMenu = id => id === 'cake' || state.pins.includes(id);
+  function marks() { // What can be done with this one depends on whose it is
+    const mine = written_.some(r => r.id === reading), built = Object.hasOwn(BUILT, reading);
+    binning = 0;
+    $('binit').hidden = !mine;
+    $('binit').textContent = pick(built ? ['元に戻す', 'Restore'] : ['捨てる', 'Delete']);
+    $('pinit').hidden = !mine && !built || reading === 'cake';
+    $('pinit').classList.toggle('on', inMenu(reading));
+    $('pinit').textContent = pick(inMenu(reading) ? ['★ メニュー', '★ In menu'] : ['☆ メニュー', '☆ In menu']);
   }
   function openRecipe(id) {
     reading = id;
     openMenu(false);
-    $('words').value = RECIPES[id] ?? written_.find(r => r.id === id)?.text ?? BLANK;
+    $('words').value = textOf(id) ?? (id === 'blankworld' ? BLANK_WORLD : BLANK);
     $('recipe').hidden = false;
-    $('binit').hidden = !written_.some(r => r.id === id);
-    binning = 0;
-    for (const [k, w] of Object.entries({ growit: ['育てる', 'Grow'], copyit: ['写す', 'Copy'], askit: ['AIに', 'Ask AI'], makeit: ['作品に', 'Model'], binit: ['捨てる', 'Delete'] })) $(k).textContent = pick(w);
+    for (const [k, w] of Object.entries({ growit: ['動かす', 'Run'], copyit: ['写す', 'Copy'], askit: ['AIに', 'Ask AI'], makeit: ['作品に', 'Model'] })) $(k).textContent = pick(w);
+    marks();
     $('recipename').textContent = '';
     judge();
     $('words').scrollTop = 0;
     room();
   }
-  function closeRecipe() { $('words').blur(); $('recipe').hidden = true; trying = null; openMenu(true, 'recipes'); }
+  $('pinit').addEventListener('click', () => { state.pins = inMenu(reading) ? state.pins.filter(p => p !== reading) : [...state.pins, reading]; keep(); marks(); });
+  function closeRecipe() { $('words').blur(); $('recipe').hidden = true; trying = null; if (program().text && textOf(state.program) !== ranText) { if (textOf(state.program)) show(); else run('cake'); } openMenu(true, 'library'); }
   let binning = 0;
   async function copy(text, said) {
     let done = false;
@@ -928,13 +1017,19 @@
   window.visualViewport?.addEventListener('scroll', room);
   let soon = 0;
   $('words').addEventListener('input', () => {
-    if (!written_.some(r => r.id === reading)) { written_.push({ id: `r${Date.now().toString(36)}`, name: '', text: '' }); reading = written_.at(-1).id; $('binit').hidden = false; }
+    if (!written_.some(r => r.id === reading)) { // A new one, or a change to one that came with the calculator
+      const id = Object.hasOwn(BUILT, reading) ? reading : `r${Date.now().toString(36)}`;
+      written_.push({ id, name: '', text: $('words').value });
+      if (id !== reading) { state.pins.push(id); keep(); }
+      reading = id;
+      marks();
+    }
     clearTimeout(soon);
     soon = setTimeout(() => {
       const r = judge(), mine = written_.find(w => w.id === reading);
       if (!mine) return;
       mine.text = $('words').value;
-      mine.name = r.name || mine.name || (/^\s*name\s+(.+)$/im.exec(mine.text)?.[1] ?? '?').slice(0, 40);
+      mine.name = r.name || mine.name || titled(mine.text);
       if (!keepNotes()) $('verdict').textContent = pick(['保存できませんでした。', 'It couldn\'t be kept.']);
     }, 250);
   });
@@ -951,7 +1046,13 @@
     $('words').blur();
     $('recipe').hidden = true;
     trying = reading;
-    enter(RECIPES[reading] ? reading : 'own', text);
+    if (isWorld(text)) return enter(reading, text);
+    const mine = written_.find(w => w.id === reading);
+    if (mine) mine.text = text; else if (!Object.hasOwn(BUILT, reading)) { reading = trying = `r${Date.now().toString(36)}`; written_.push({ id: reading, name: titled(text), text }); state.pins.push(reading); }
+    keepNotes();
+    delete state.own[reading]; // From the numbers that are in it now
+    run(reading);
+    past = [];
   });
   $('makeit').addEventListener('click', async () => {
     const text = $('words').value;
@@ -968,7 +1069,11 @@
     if (!binning++) { $('binit').textContent = pick(['本当に？', 'Sure?']); return; }
     clearTimeout(soon);
     written_ = written_.filter(r => r.id !== reading);
+    delete state.own[reading];
     keepNotes();
+    if (Object.hasOwn(BUILT, reading)) { openRecipe(reading); $('verdict').textContent = pick(['最初の姿に戻しました。', 'As it came.']); return; }
+    state.pins = state.pins.filter(p => p !== reading);
+    keep();
     closeRecipe();
   });
   $('recipeclose').addEventListener('click', closeRecipe);
@@ -1014,13 +1119,15 @@
   }
 
   // --- movement
-  const poses = { cake: {}, crystal: { zoom: 1.3 }, rule: { tilt: 1.15, turn: Math.PI / 2 }, make: {}, get graph() { return graphPose(); } };
+  const flat = () => !!program().text && (running?.high ?? 1) < 0.06; // Best seen from above
+  const pose = () => state.program === 'graph' ? graphPose() : flat() ? { tilt: 1.15, turn: Math.PI / 2 } : state.program === 'crystal' ? { zoom: 1.3 } : {};
+  const highest = () => program().text ? Math.min(1, (running?.high ?? 1) + 0.03) : 1;
   let moving = 0;
   function stop() { if (moving) { cancelAnimationFrame(moving); moving = 0; view.cut = 1; } }
   function grow() { // Builds the picture from the bottom up
     stop();
-    const tall = { cake: 0.62, crystal: 0.5, rule: 0.05, graph: 1 }[state.program];
-    if (still.matches || state.program === 'rule') { view.cut = 1; return view.draw(); }
+    const tall = highest();
+    if (still.matches || flat()) { view.cut = 1; return view.draw(); }
     const began = performance.now(), turn = view.turn;
     const step = now => {
       const t = Math.min(1, (now - began) / 1500), ease = 1 - (1 - t) ** 3;
@@ -1035,9 +1142,9 @@
   // --- the keys
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
-    main: { name: ['メニュー', 'Menu'], items: ['cake', 'crystal', 'rule', 'graph', 'make', 'shelf', 'games', 'settings'] },
-    games: { name: ['遊ぶ', 'Games'], items: ['shop', 'town', 'woods', 'world', 'legs', 'recipes'] },
-    recipes: { name: ['レシピ', 'Recipes'], get items() { return [...Object.keys(RECIPES), ...written_.map(r => r.id), 'blank']; } },
+    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)))]; } },
+    worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs']; } },
+    library: { name: ['図書館', 'Library'], get items() { return ['blank', 'blankworld', ...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'pieces', 'own', 'inwords', 'morphs'] },
     parts: { name: ['何を育てますか', 'Grow which?'], items: Object.keys(PARTS) },
@@ -1046,8 +1153,8 @@
     shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
   };
   const places = {
-    shelf: ['棚', 'たな', 'shelf'], games: ['遊ぶ', 'あそぶ', 'games'], settings: ['設定', 'せってい', 'settings'],
-    world: ['世界', 'せかい', 'world'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], recipes: ['レシピ', 'レシピ', 'recipes'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
+    shelf: ['棚', 'たな', 'shelf'], worlds: ['世界', 'せかい', 'worlds'], library: ['図書館', 'としょかん', 'library'], cake: ['ケーキ', 'kēki', 'cake'], crystal: ['結晶', 'けっしょう', 'crystal'], rule: ['一次元', 'いちじげん', '1D rule'], life: ['ライフ', 'raifu', 'life'], sand: ['砂', 'すな', 'sand'], cabin: ['小屋', 'こや', 'cabin'], blankworld: ['新世界', 'しんせかい', 'new world'], settings: ['設定', 'せってい', 'settings'],
+    world: ['ケーキ国', 'けーきこく', 'cake land'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   Object.assign(places, {
     parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
@@ -1063,12 +1170,13 @@
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
       const b = document.createElement('button'), made = (menuPage === 'shelf' || menuPage === 'chosen') && shelf.items.find(t => t.id === name);
-      const own = menuPage === 'recipes' && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own ? [own.name, 'レシピ', 'recipe'] : (menuPage === 'main' && programs[name]?.short) || places[name];
+      const own = !made && ['main', 'worlds', 'library'].includes(menuPage) && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own && !Object.hasOwn(BUILT, name) ? three(own.name) : (menuPage === 'main' && programs[name] && !programs[name].text && programs[name].short) || places[name];
+      const changed = own && Object.hasOwn(BUILT, name) && menuPage === 'library'; // Not as it came
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
-      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own ? icon.recipes : icon.make)}</svg>`;
+      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own ? isWorld(own.text) ? icon.world : icon.recipes : icon.make)}</svg>`;
       b.append(Object.assign(document.createElement('span'), { textContent: w[0] }));
-      if (!made) b.append(Object.assign(document.createElement('small'), { textContent: state.english ? w[2] : w[1] }));
+      if (!made) b.append(Object.assign(document.createElement('small'), { textContent: changed ? (state.english ? 'changed' : '変えた') : state.english ? w[2] : w[1] }));
       return b;
     }));
   }
@@ -1080,41 +1188,39 @@
     if (menuPage === 'tools') return useTool(name);
     if (menuPage === 'parts') { openMenu(false); return workshop.part(PARTS[name]); }
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
-    if (menuPage === 'recipes') return openRecipe(name);
-    if (name === 'shelf' || name === 'games' || name === 'recipes') return openMenu(true, name);
+    if (menuPage === 'library') return openRecipe(name);
+    if (name === 'shelf' || name === 'worlds' || name === 'library') return openMenu(true, name);
     trying = null;
     run(name);
   }
+  let ranText = '';
   function run(name) {
     chosen = lastRewrite = null;
     caret = 0;
-    if (name === 'world' || name === 'legs' || RECIPES[name]) return enter(name);
+    if (name === 'world' || name === 'legs' || textOf(name) && isWorld(textOf(name))) return enter(name);
     if (name === 'settings') return openSettings();
     setting = false;
     remember();
     state.program = name;
     typed = '';
     openMenu(false);
-    view.home(poses[state.program]);
-    show(true);
+    message = ['', ''];
+    show(true, true);
     if (name === 'make') frameIt();
     if (name === 'graph') { spoken = false; return labels(); }
-    tell(name === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : name === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+    if (!message[0]) tell(greeting()); else say(); // It may have said something itself
   }
+  const greeting = () => state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : [program().name[0], program().name[2]];
 
   function step(by) {
-    const p = program();
-    if (state.program === 'graph') return p.press(1, state);
-    remember();
-    p.set(state, (p.get(state) + by + p.max + 1) % (p.max + 1));
     typed = '';
-    show();
-    tell(drawn());
+    if (state.program === 'graph') return program().press(1, state);
+    if (!pressed(by > 0 ? 'next' : 'prev')) { buzz('no'); tell(['このキーは空いています。', 'Nothing is on this key.']); }
+    labels();
   }
 
   function draw() {
-    const p = program();
-    if (!typed) { show(true); if (state.program !== 'graph') tell(drawn()); return; }
+    if (!typed) { if (!pressed('draw') || !moving && !running.about.timed) { stop(); grow(); } return labels(); }
     if (state.program === 'graph' || /\D/.test(typed)) {
       const text = Editor.tidy(typed), { said } = algebra.run(text, 0);
       if (!said) { buzz('no'); return tell(['まだ式になっていません。', "That isn't an expression yet."]); }
@@ -1122,13 +1228,10 @@
       if (still_) { algebra.put(text); const high = Math.abs(engine._vox_at(0, 0)), fits = REACH.findIndex(r => high < r * 0.8); if (fits > state.reach || high * 8 < REACH[state.reach]) { remember(); state.reach = fits < 0 ? REACH.length - 1 : fits; } } // Nothing is worked out. It only has to be in sight.
       return graphOf(text);
     }
-    const n = Number(typed);
+    const n = Math.min(999999, Number(typed));
     typed = '';
-    if (n > p.max) { labels(); return tell([`ルールは ${p.max} までです。`, `Rules go up to ${p.max}.`]); }
-    remember();
-    p.set(state, n);
-    show(true);
-    tell(drawn());
+    if (!pressed('draw', n)) { buzz('no'); tell(['このプログラムは数を使いません。', 'This program has no use for a number.']); }
+    labels();
   }
 
   const actions = {
@@ -1142,25 +1245,26 @@
       if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
       if (state.program === 'make' && bench.past.length) { goTo(bench.past.pop()); return tell(['戻りました。', 'Back.']); }
       if (state.program === 'make') return tell(['これ以上戻れません。', 'Nothing further back.']);
+      if (!past.length && trying && trying === state.program) return openRecipe(trying);
       if (!past.length) return tell(['これ以上戻れません。', 'Nothing further back.']);
-      const program = state.program, english = state.english;
-      state = { ...JSON.parse(past.pop()), english };
-      if (state.program !== program) view.home(poses[state.program]);
+      const { program, english, pins } = state;
+      state = { ...JSON.parse(past.pop()), english, pins };
+      if (state.program !== 'graph' && state.program !== 'make' && !textOf(state.program)) state.program = 'cake';
       typed = '';
       chosen = lastRewrite = null;
-      show();
+      show(false, state.program !== program, state.program === program);
       tell(['戻りました。', 'Back.']);
     },
-    home() { stop(); if (building()) frameIt(); else view.home(poses[state.program]); tell(['全体です。', 'The whole of it.']); },
+    home() { stop(); if (building()) frameIt(); else view.home(pose()); tell(['全体です。', 'The whole of it.']); },
     words() { state.english = !state.english; keep(); labels(); },
-    up: () => cut(1 / 64), down: () => cut(-1 / 64),
-    left: () => { stop(); view.turn += 0.13; view.draw(); }, right: () => { stop(); view.turn -= 0.13; view.draw(); },
+    up: () => pressed('up') || cut(1 / 64), down: () => pressed('down') || cut(-1 / 64),
+    left: () => { if (pressed('left')) return; stop(); view.turn += 0.13; view.draw(); }, right: () => { if (pressed('right')) return; stop(); view.turn -= 0.13; view.draw(); },
     del() { typed = typed.slice(0, -1); caret = typed.length; labels(); }, clear() { typed = ''; caret = 0; chosen = null; labels(); },
     prev: () => step(-1), next: () => step(1), draw
   };
   function cut(by) {
     stop();
-    const tall = { cake: 0.62, crystal: 0.5, rule: 0.04, graph: 1 }[state.program];
+    const tall = highest();
     view.cut = Math.min(1, Math.max(1 / 64, Math.min(view.cut, tall) + by));
     if (view.cut >= tall) view.cut = 1;
     view.draw();
@@ -1229,6 +1333,10 @@
       if (key === 'turn' || key === 'done') return actions[key]();
       if (key === '+' || key === '×') { zoom(key === '+' ? 1.25 : 0.8); return view.draw(); }
     }
+    if (program().text && !setting && !menuOpen()) {
+      if (key === 'flip' && !typed && pressed('flip')) return;
+      if (/^\d$/.test(key) && !algebraic() && pressed('number', +key)) return;
+    }
     if (key === '∂' || key === '∫') return change2(key === '∂' ? 1 : 2);
     if (key === 'flip') return flip();
     if (/^([\dxz+×]|pow|par)$/.test(key)) return type(key);
@@ -1268,7 +1376,12 @@
   icon.town = '<path d="M3 12h13v20H3zm20 4h14v16H23z" fill="#b8365a"/><path d="M1 8h17v5H1zm20 4h18v5H21z" fill="#6b4030"/><path d="M7 20h5v12H7zm20 3h6v9h-6z" fill="#3a1530"/><path d="M0 32h40v4H0z" fill="#ffd66b"/><path d="M19 22h2v10h-2zm-3 2h3v2h-3z" fill="#6f9a45"/>';
   icon.woods = '<path d="M0 32h40v4H0z" fill="#8fbf5a"/><path d="M9 24h4v8H9zm19 0h4v8h-4z" fill="#6b4030"/><path d="M10 4h2v4h2v5h3v5h3v6H2v-6h3v-5h3V8h2z" fill="#176b7c"/><path d="M24 9h12v3h3v9h-3v3H24v-3h-3v-9h3z" fill="#ffa9c0"/>';
   icon.recipes = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M12 13h12v2H12zm0 5h16v2H12zm3 5h12v2H15zm0 5h8v2h-8z" fill="#4a1230"/>';
+  icon.library = '<path d="M4 6h8v26H4z" fill="#b8365a"/><path d="M13 10h7v22h-7z" fill="#3fb6b0"/><path d="M21 6h6v26h-6z" fill="#ffd66b"/><path d="m28 11 6-2 5 22-6 2z" fill="#8e2453"/><path d="M6 10h4v3H6zm9 4h3v3h-3zm7.500-4h3v3h-3z" fill="#fff1ea"/><path d="M2 32h36v4H2z" fill="#6b4030"/>';
+  icon.life = '<path d="M4 4h32v32H4z" fill="#fff1ea"/><path d="M17 7h7v7h-7zM25 16h7v7h-7zM8 25h7v7H8zM17 25h7v7h-7zM25 25h7v7h-7z" fill="#f0647a"/>';
+  icon.sand = '<path d="M18 2h4v14h-4z" fill="#ffd66b"/><path d="M20 13 34 31H6z" fill="#f2a93b"/><path d="M20 13 24 18l-10 13H6z" fill="#ffd66b"/><path d="M2 24h4v9h28v-9h4v13H2z" fill="#176b7c"/>';
+  icon.cabin = '<path d="M2 20 20 5l18 15z" fill="#5c5470"/><path d="M6 20h28v15H6z" fill="#b9794c"/><path d="M10 24h7v11h-7z" fill="#3a1530"/><path d="M22 24h8v6h-8z" fill="#ffd66b"/>';
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
+  icon.blankworld = icon.blank;
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
   const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;
@@ -1283,7 +1396,7 @@
   });
   icon.graph = '<path d="M19 4h2v32h-2zM4 19h32v2H4z" fill="#26331f"/>' + Array.from({ length: 13 }, (_, i) => { const u = (i - 6) / 6, y = Math.round((16 - u * u * 13 + 4) / 2.4) * 2.4 + 6; return `<path d="M${(4.4 + i * 2.4).toFixed(1)} ${(40 - y - 8).toFixed(1)}h2.400v5h-2.400z" fill="${['#2f7fa3', '#6f4aa8', '#b8478f', '#e85d75', '#f58a5b'][Math.min(4, Math.floor(u * u * 5))]}"/>`; }).join('');
   icon.shelf = '<path d="M3 17h34v3H3zm0 17h34v3H3z" fill="#6b4030"/><path d="M6 8h9v9H6z" fill="#ffa9c0"/><path d="M20 5h7v12h-7z" fill="#3fb6b0"/><path d="M30 11h5v6h-5z" fill="#f2a93b"/><path d="M9 25h12v9H9z" fill="#b8365a"/><path d="M26 23h8v11h-8z" fill="#ffd66b"/>';
-  icon.games = '<path d="M5 13h30v14H5z" fill="#8e2453"/><path d="M9 18h8v3H9zm2.500-2.500h3v8h-3z" fill="#fff1ea"/><path d="M24 20h4v4h-4z" fill="#ffd66b"/><path d="M29 15h4v4h-4z" fill="#3fb6b0"/><path d="M5 27h7v5H5zm23 0h7v5h-7z" fill="#8e2453"/>';
+  icon.worlds = '<path d="M5 13h30v14H5z" fill="#8e2453"/><path d="M9 18h8v3H9zm2.500-2.500h3v8h-3z" fill="#fff1ea"/><path d="M24 20h4v4h-4z" fill="#ffd66b"/><path d="M29 15h4v4h-4z" fill="#3fb6b0"/><path d="M5 27h7v5H5zm23 0h7v5h-7z" fill="#8e2453"/>';
   icon.graphilator = '<path d="M9 2h22v36H9z" fill="#ffa9c0"/><path d="M11 5h18v13H11z" fill="#3a1530"/><path d="M12 6h16v11H12z" fill="#e9f0dc"/><path d="M15 10h10v5H15z" fill="#b8365a"/><path d="M15 8h10v2H15z" fill="#ffa9c0"/><path d="M11 21h5v4h-5zm7 0h5v4h-5zm7 0h4v4h-4zm-14 6h5v4h-5zm7 0h5v4h-5zm-7 6h5v3h-5zm7 0h5v3h-5z" fill="#fff1ea"/><path d="M25 27h4v4h-4z" fill="#ffd66b"/><path d="M25 33h4v3h-4z" fill="#176b7c"/>';
 
   $('expand').addEventListener('click', () => grown(true));
@@ -1329,7 +1442,7 @@
     stop();
     view.draw();
     if (fingers.size === 2) pinch = spread();
-    tap = fingers.size === 1 && building() ? { x: e.offsetX, y: e.offsetY } : null;
+    tap = fingers.size === 1 && (building() || !setting && running?.id === state.program && running.about.taps) ? { x: e.offsetX, y: e.offsetY } : null;
   });
   canvas.addEventListener('pointermove', e => {
     const f = fingers.get(e.pointerId);
@@ -1342,7 +1455,7 @@
     else if (fingers.size === 1) { view.turn += dx * 0.009; view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + dy * 0.008)); }
     view.draw();
   });
-  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (tap && x === 'pointerup' && fingers.has(e.pointerId)) touch(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
+  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (tap && x === 'pointerup' && fingers.has(e.pointerId)) (building() ? touch : fingerOn)(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
   function zoom(by) { view.zoom = Math.min(8, Math.max(0.5, view.zoom * by)); }
   canvas.addEventListener('wheel', e => { if (!view) return; e.preventDefault(); stop(); zoom(Math.exp(-e.deltaY * 0.0015)); view.draw(); }, { passive: false });
 
@@ -1404,12 +1517,12 @@
       state.f = modern(state.f) || EXAMPLES[0];
       typed = modern(typed);
       caret = typed.length;
-      view.home(poses[state.program]);
-      show(false);
+      if (building()) view.home();
+      show(false, !building());
       if (building()) frameIt();
       if (!plays()) { if (!building()) show(true); }
       else {
-        const rises = !building() && state.program !== 'rule' && !still.matches;
+        const rises = !building() && !flat() && !still.matches;
         if (rises) { view.cut = 1 / 128; view.draw(); } // Bare graph paper, until it has landed
         view.rough = true;
         mark('first picture');
@@ -1424,7 +1537,7 @@
         if (rises) grow();
       }
       if (state.program === 'graph') { spoken = false; return labels(); }
-      tell(state.program === 'cake' ? ['カオスケーキ', 'Chaos Cake'] : state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : drawn());
+      tell(greeting());
     } catch (error) {
       document.body.classList.remove('arriving');
       inFlight = false;
@@ -1441,6 +1554,7 @@
     if (walking) { leave(); return true; }
     if (big) { grown(false); return true; }
     if (setting) { actions.undo(); return true; }
+    if (trying && trying === state.program) { openRecipe(trying); return true; }
     return false;
   } };
 

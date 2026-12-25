@@ -13,7 +13,7 @@ const Sliders = {
 
 function makePanel(host) {
   const $ = id => document.getElementById(id), make = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids); return e; };
-  const say = w => Array.isArray(w) ? w[host.english ? 1 : 0] : w;
+  const say = w => Array.isArray(w) ? w[host.english ? 1 : 0] : typeof w === 'string' && w.includes(' / ') ? w.split(' / ').at(host.english ? -1 : 0).trim() : w;
   let now = null, due = 0;
   const later = () => { if (!due) due = requestAnimationFrame(() => { due = 0; now?.change?.(now.values); }); };
   function row(r, values) {

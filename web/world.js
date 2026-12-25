@@ -687,6 +687,7 @@ void main() {
       if (along > 0 && along < most && Math.hypot(...d.map((v, i) => v - way[i] * along)) < 10) { best = l; most = along; }
     }
     if (best) { const n = Math.hypot(best.x - eye[0], best.z - eye[2]); shove(best, (best.x - eye[0]) / n, (best.z - eye[2]) / n); }
+    if (!best && indoors && place?.about.taps && built()) return happens(engine._vox_tap(1, eye[0] * place.fine, (eye[1] - LIFT) * place.fine, eye[2] * place.fine, ...way, 130 * place.fine));
     return !!best;
   }
 
@@ -698,7 +699,12 @@ void main() {
   const people = [], patties = [];
   const PARTS = 15, SMALL = 1 / 3; // People are made of smaller voxels
   function dropPlace() { for (const [name, mesh] of shapes) if (name.startsWith('place')) { drop(mesh); shapes.delete(name); } }
-  function open(text, seed = Math.floor(wild() * 1e6)) { // Grown again every time
+  // Text goes in and out of the engine by way of vox_text
+  const put = text => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); };
+  const said = () => { const at = engine._vox_text(-1); return new TextDecoder().decode(engine.HEAPU8.slice(at, at + engine._vox_text_length())); };
+  function open(text, seed = Math.floor(wild() * 1e6), state = null) { // Grown again every time. With a state, it goes on where it was
+    if (state) { put(Object.entries(state).map(e => e.join(' ')).join('\n')); engine._vox_given(1); }
+    const stays = state && place?.solid ? { ...walker } : null;
     const read = () => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); return engine._vox_place(seed); };
     const steps = read();
     if (steps < 0) throw new Error('This recipe can\'t be read.');
@@ -709,6 +715,7 @@ void main() {
     const turn = degrees * Math.PI / 180;
     Object.assign(walker, { x, z, y: LIFT + y + (walks ? TALL_AS : 0), turn, tilt: walks ? -0.05 : -0.2 });
     walker.feet = walks ? LIFT + y : 0;
+    if (stays) Object.assign(walker, stays);
     eye = [walker.x, walker.y, walker.z];
     for (let i = 0; i < count; ++i) {
       const mine = Int32Array.from(all.subarray(12 + i * 7, 19 + i * 7)), look = mine[0], [px, pz, x0, x1, z0, z1] = [...mine.subarray(1)].map(long), way = Math.atan2(z - pz, x - px);
@@ -721,7 +728,9 @@ void main() {
     // or would look into the sun
     const light = k => { const l = INSIDE[k], c = Math.cos(turn), s = Math.sin(turn), [a, b, d] = l.sun; return { ...l, sun: [a * c - d * s, b, a * s + d * c] }; };
     place?.seen.forEach(q => q.query && gl.deleteQuery(q.query));
-    place = { text, name: '', n, fine, waits: [], chunks: new Map(), seen: new Map(), side: 1, up: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
+    engine._vox_about(1);
+    const about = JSON.parse(said());
+    place = { text, seed, about, name: '', n, fine, waits: [], chunks: new Map(), seen: new Map(), side: 1, up: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
     indoors = true;
     owed = 0;
     changed = true;
@@ -765,7 +774,25 @@ void main() {
       changed = true;
     }
   }
-  const built = () => place.done >= place.steps && !place.waits.length && place.solid;
+  const built = () => place.ready ||= place.done >= place.steps && !place.waits.length && place.solid;
+  // What its keys do, and what happens when. It may paint, and then some pieces are drawn again.
+  let passed = 0;
+  function happens(any) {
+    if (!any) return false;
+    const h = JSON.parse(said());
+    if (h.painted) {
+      const at = engine._vox_place_grow(0) >> 2, many = engine.HEAPU32[at];
+      place.waits = [...new Set([...place.waits, ...engine.HEAPU32.subarray(at + 3, at + 3 + many)])];
+      engine._vox_place_ground(LIFT);
+    }
+    if (h.go) { Object.assign(walker, { x: (h.go[0] + 0.5) / place.fine, z: (h.go[1] + 0.5) / place.fine }); if (h.go[2] >= 0) walker.turn = h.go[2] * Math.PI / 180; }
+    Object.assign(place.about, { state: h.state, keys: h.keys });
+    if (h.wrong) place.about.lively = 0; // Time stands still, or it would go wrong again and again
+    if (h.again) open(place.text, place.seed, h.state);
+    world.happened?.(h);
+    return true;
+  }
+  function pressed(key) { if (!built()) return false; put(key); return happens(engine._vox_press(1, -1)); }
   const burning = () => patties.some(p => p.down > 26);
   // In a place with spots to want, everybody decides for themselves, in the engine (see VoxMind.hpp)
   let thought = 0;
@@ -840,6 +867,7 @@ void main() {
       out.push({ mesh: shapes.get('place around' + (near ? 1 : 4)), x: i * n, y: LIFT + (place.under + 1) * size - (near ? 1 : 4) * big, z: j * n, size: big, pivot: [0, 0, 0], way: 0, cx: (i + 0.5) * n, cy: LIFT, cz: (j + 0.5) * n, r: n * 0.72 });
     }
     if (!built()) return;
+    if (place.about.lively && now - passed > 0.1) { const gone = Math.min(1000, (now - passed) * 1000); passed = now; if (happens(engine._vox_pass(1, gone, walker.x * place.fine, walker.z * place.fine)) && !built()) return; }
     minds(now);
     const speed = ['x', 'z'].map(k => { const v = dt > 0 ? (walker[k] - (place.last?.[k] ?? walker[k])) / dt : 0; return Math.max(-60, Math.min(60, v)); });
     place.last = { x: walker.x, z: walker.z };
@@ -1239,7 +1267,7 @@ void main() {
   }
 
   const world = {
-    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke,
+    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, pressed, happened: null,
     patty() { const p = patties.reduce((a, b) => a.down + a.up > b.down + b.up ? a : b); p.down = p.up = p.flip = 0; }, // The oldest makes way for a fresh one
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },

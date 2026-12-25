@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <utility>
 
 #include "Voxigen/include/VoxAlgebra.hpp"
 #include "Voxigen/include/VoxBuild.hpp"
@@ -27,25 +29,6 @@ static void keep(voxigen::VoxDag world) { g_tree = std::move(world); }
 
 extern "C"
 {
-    EMSCRIPTEN_KEEPALIVE void vox_cake(int top, int middle, int bottom, int eaten, int seed)
-    {
-        voxigen::CakeRecipe recipe;
-        recipe.top = static_cast<uint8_t>(top);
-        recipe.middle = static_cast<uint8_t>(middle);
-        recipe.bottom = static_cast<uint8_t>(bottom);
-        recipe.eaten = static_cast<uint32_t>(eaten);
-        recipe.seed = static_cast<uint32_t>(seed);
-        keep(voxigen::growCake(7, recipe));
-    }
-    EMSCRIPTEN_KEEPALIVE void vox_crystal(int code)
-    {
-        keep(voxigen::growCrystal(7, voxigen::GrowthRule::fromCode(static_cast<uint32_t>(code))));
-    }
-    EMSCRIPTEN_KEEPALIVE void vox_rule(int rule)
-    {
-        keep(voxigen::growRule(7, static_cast<uint8_t>(rule)));
-    }
-
     EMSCRIPTEN_KEEPALIVE void vox_graphilator() { keep(voxigen::growGraphilator()); }
 
     /// The tree in the layout described in VoxDag.hpp, ready for the GPU or to be saved.
@@ -640,13 +623,105 @@ extern "C"
     }
     EMSCRIPTEN_KEEPALIVE void vox_person_mesh(int part, int look, int step) { g_mesh = voxigen::meshTree(voxigen::Person::growPart(part, static_cast<voxigen::Person::Look>(look)), static_cast<uint32_t>(step)); }
 
+    // --- Programs: recipes that say what keys do. The one on the calculator's screen is 0, and the
+    // place you are in is 1. What there is to say about them is written in JSON, in vox_text.
+    static std::unique_ptr<voxigen::Recipe> g_program;
+    static voxigen::Recipe::State g_given;
+    static bool g_follows = false;
+    static voxigen::Recipe &running(int which) { return which ? *g_place : *g_program; }
+    static std::string quoted(const std::string &s)
+    {
+        std::string out = "\"";
+        for (char c : s)
+            if (c == '"' || c == '\\') out += '\\', out += c;
+            else if (static_cast<unsigned char>(c) >= 32) out += c;
+        return out + '"';
+    }
+    static std::string about(voxigen::Recipe &p)
+    {
+        std::string out = "\"state\":{", more;
+        for (const auto &[name, v] : p.state())
+            out += std::exchange(more, ",") + quoted(name) + ":" + std::to_string(v);
+        out += "},\"keys\":[", more.clear();
+        const auto shown = p.shown();
+        for (size_t i = 0; i < shown.size(); ++i)
+            out += std::exchange(more, ",") + "[" + quoted(p.keys()[i].name) + "," + quoted(shown[i].label) + "," + (shown[i].lit ? "1]" : "0]");
+        return out + "]";
+    }
+    /// The state the next one is to start with: a name and a number on each line of vox_text.
+    /// follows: it goes on from the one before it
+    EMSCRIPTEN_KEEPALIVE void vox_given(int follows)
+    {
+        std::istringstream in(g_text);
+        std::string name;
+        g_given.clear();
+        for (int v; in >> name >> v;)
+            g_given[name] = v;
+        g_follows = follows;
+    }
+    /// Reads and grows the program in vox_text, onto the screen. The answer is 0, or the line that is
+    /// wrong and one more, with why in vox_text.
+    EMSCRIPTEN_KEEPALIVE int vox_program(int seed)
+    {
+        auto next = std::make_unique<voxigen::Recipe>(g_text, static_cast<uint32_t>(seed), std::exchange(g_given, {}));
+        const bool follows = std::exchange(g_follows, false);
+        if (!next->good())
+        {
+            g_text = next->error();
+            return 1 + next->line();
+        }
+        if (follows && g_program)
+            next->follow(*g_program);
+        g_program = std::move(next);
+        g_program->grow(g_program->steps());
+        keep(g_program->tree());
+        return 0;
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_about(int which)
+    {
+        voxigen::Recipe &p = running(which);
+        std::string out = "{\"name\":" + quoted(p.name()) + ",\"size\":" + std::to_string(p.size()) + ",\"lively\":" + (p.lively() ? "1" : "0") + ",\"timed\":" + (p.timed() ? "1" : "0") + ",\"taps\":" + (p.taps() ? "1" : "0") + ",\"sliders\":[", more;
+        for (const auto &name : p.sliders())
+            out += std::exchange(more, ",") + quoted(name);
+        out += "],\"jelly\":{", more.clear();
+        for (const auto &[material, percent] : p.jelly())
+            out += std::exchange(more, ",") + quoted(std::to_string(material)) + ":" + std::to_string(percent);
+        g_text = out + "}," + about(p) + "}";
+    }
+    static int happened(int which, const voxigen::Recipe::Happened &h)
+    {
+        voxigen::Recipe &p = running(which);
+        if (!which && h.painted)
+            keep(p.tree());
+        if (!h.any)
+            return 0;
+        g_text = "{" + about(p) + ",\"again\":" + (h.again ? "1" : "0") + ",\"painted\":" + (h.painted ? "1" : "0") + ",\"buzz\":" + std::to_string(h.buzz) + ",\"said\":" + quoted(h.said) + ",\"open\":" + quoted(h.open)
+            + ",\"wrong\":" + quoted(h.wrong) + ",\"line\":" + std::to_string(p.line());
+        if (h.go)
+            g_text += ",\"go\":[" + std::to_string((*h.go)[0]) + "," + std::to_string((*h.go)[1]) + "," + std::to_string((*h.go)[2]) + "]";
+        g_text += "}";
+        return 1;
+    }
+    /// The key in vox_text. These three say whether anything happened, and what is in vox_text then.
+    EMSCRIPTEN_KEEPALIVE int vox_press(int which, int typed) { const std::string key = g_text; return happened(which, running(which).press(key, typed)); }
+    EMSCRIPTEN_KEEPALIVE int vox_pass(int which, int time, float x, float z) { return happened(which, running(which).pass(time, static_cast<int>(std::floor(x)), static_cast<int>(std::floor(z)))); }
+    /// A finger, along this ray in voxels
+    EMSCRIPTEN_KEEPALIVE int vox_tap(int which, float x, float y, float z, float dx, float dy, float dz, float most)
+    {
+        const auto t = running(which).look({x, y, z}, {dx, dy, dz}, most);
+        return t ? happened(which, running(which).tap(t->at, t->beside)) : 0;
+    }
+
     // --- Places grown from a text (see VoxRecipe.hpp)
     /// Reads the recipe in vox_text, and says how many steps it has. If it can't be read, the
     /// answer is minus the line that is wrong, less one, and vox_text says why. If it can, vox_text
     /// is its name.
     EMSCRIPTEN_KEEPALIVE int vox_place(int seed)
     {
-        g_place = std::make_unique<voxigen::Recipe>(g_text, static_cast<uint32_t>(seed));
+        const auto before = std::move(g_place);
+        g_place = std::make_unique<voxigen::Recipe>(g_text, static_cast<uint32_t>(seed), std::exchange(g_given, {}));
+        if (std::exchange(g_follows, false) && before)
+            g_place->follow(*before);
         g_text = g_place->good() ? g_place->name() : g_place->error();
         return g_place->good() ? static_cast<int>(g_place->steps()) : -1 - g_place->line();
     }
