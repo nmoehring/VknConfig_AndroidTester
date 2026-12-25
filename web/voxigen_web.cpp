@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <utility>
 
@@ -652,11 +651,14 @@ extern "C"
     /// follows: it goes on from the one before it
     EMSCRIPTEN_KEEPALIVE void vox_given(int follows)
     {
-        std::istringstream in(g_text);
-        std::string name;
         g_given.clear();
-        for (int v; in >> name >> v;)
-            g_given[name] = v;
+        for (size_t at = 0; at < g_text.size();)
+        {
+            const size_t end = std::min(g_text.find('\n', at), g_text.size()), space = g_text.find(' ', at);
+            if (space < end)
+                g_given[g_text.substr(at, space - at)] = std::atoi(g_text.c_str() + space + 1);
+            at = end + 1;
+        }
         g_follows = follows;
     }
     /// Reads and grows the program in vox_text, onto the screen. The answer is 0, or the line that is
