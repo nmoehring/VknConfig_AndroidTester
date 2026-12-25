@@ -40,6 +40,12 @@ page() { # Opens the page, presses keys, and expects this on its screen
     adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" --es keys "'$1'" > /dev/null
     for _ in $(seq 40); do sleep 3; said | grep -qE "$2" && break; done
     sleep 6
+    # The emulator's Play services sometimes restart, and close whatever uses them. That says nothing about the app.
+    if [ -z "${4:-}" ] && adb logcat -d | grep -q "Killing.*$APP.*depends on provider com.google.android.gms"; then
+        echo "Play services closed the app. Once more."
+        page "$1" "$2" "$3" again
+        return
+    fi
     echo "== $3"; said
     adb exec-out screencap -p > "shots/$3.png"
     said | grep -qE "$2" || { echo "FAILED: $3"; failed=1; adb logcat -d | grep -E 'AndroidRuntime: |FATAL|chromium|Graphilator|Killing|has died' | tail -40; }
