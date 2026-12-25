@@ -706,9 +706,9 @@ void main() {}`;
     owed = 0;
     changed = true;
   }
-  function build(now) { // A few more steps of the recipe at a time, so that it takes about three seconds
+  function build(now, dt) { // A few more steps of the recipe at a time, so that it takes about three seconds
     if (!place.waits.length && place.done < place.steps && now >= place.next) {
-      place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / (place.n > 128 ? 26 : 36))));
+      place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / (place.n > 128 ? 18 : 36))));
       place.next = now + 0.085;
       const at = engine._vox_place_grow(place.done) >> 2, [many, side, up] = engine.HEAPU32.subarray(at, at + 3);
       Object.assign(place, { side, up, waits: [...engine.HEAPU32.subarray(at + 3, at + 3 + many)] });
@@ -723,7 +723,7 @@ void main() {}`;
       place.fresh = [];
     }
     // Only what is different is drawn again, a few pieces in each frame, and shown all at once
-    for (const began = performance.now(); place.waits.length && performance.now() - began < 9;) {
+    for (const began = performance.now(); place.waits.length && performance.now() - began < Math.max(10, dt * 500);) {
       const which = place.waits.pop();
       engine._vox_place_chunk(which, 1);
       place.fresh.push([which, take()]);
@@ -758,7 +758,7 @@ void main() {}`;
     owed = Math.min(owed + dt * 60, 4);
     const steps = Math.floor(owed);
     owed -= steps;
-    build(now);
+    build(now, dt);
     const n = place.n, size = 1 / place.fine, long = 64 * size;
     let making = built() ? 1 : 0; // One simpler piece a frame, for what is far away
     for (const which of place.chunks.keys()) {

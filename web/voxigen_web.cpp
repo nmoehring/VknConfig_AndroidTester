@@ -405,14 +405,10 @@ extern "C"
         if (lift < 0)
             return;
         g_wide = static_cast<int>(g_place->size()), g_fine = g_place->fine();
-        for (int z = 0; z < g_wide; ++z)
-            for (int x = 0; x < g_wide; ++x)
-                for (int k = 0, y = 0; k < FLOORS; ++k)
-                {
-                    y = y < 0 ? -1 : g_place->floor(x, z, y);
-                    g_floors.push_back(y < 0 ? (k ? -1.0f : static_cast<float>(lift) - 1.0f) : static_cast<float>(lift) + static_cast<float>(y) / static_cast<float>(g_fine));
-                    y = y < 0 ? -1 : y + 1;
-                }
+        const auto all = g_place->floors(FLOORS);
+        g_floors.reserve(all.size());
+        for (size_t i = 0; i < all.size(); ++i)
+            g_floors.push_back(all[i] < 0 ? (i % FLOORS ? -1.0f : static_cast<float>(lift) - 1.0f) : static_cast<float>(lift) + static_cast<float>(all[i]) / static_cast<float>(g_fine));
     }
     /// Whether there is something over this place
     EMSCRIPTEN_KEEPALIVE int vox_place_roof(float x, float y, float z)
