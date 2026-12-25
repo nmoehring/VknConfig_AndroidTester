@@ -158,8 +158,7 @@ function makeWorkshop(host) {
           e._vox_model_forget();
           host.replace({ words: pieces[0], levels: l, text: null, name: model.name, pieces, links: skeleton.links, names: skeleton.names });
           host.tell([`骨のある部品 ${pieces.length} 個になりました。`, `Now it is voxels, with ${pieces.length} bones.`]);
-          if (model.take.clips.length) return moves(model);
-          return;
+          return model.take.clips.length ? moves(model) : joints();
         }
         e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
       cancel() { e._vox_model_forget(); back(); }
@@ -191,7 +190,7 @@ function makeWorkshop(host) {
     const pc = v => `${v}%`, values = { kind: 0, facing: 0, hips: 50, neck: 84, wide: 0, legs: 45, front: 78, back: 22, knees: 50, elbows: 50, count: 8 };
     { const [x0, x1, , , z0, z1] = box(0); values.facing = x1 - x0 > z1 - z0 + 1 ? 1 : 0; } // A person is wider than deep
     const plan = v => E()._vox_bones_plan(v.kind, v.facing, v.kind ? v.legs : v.hips, v.kind ? v.front : v.neck, v.kind ? v.back : v.wide, v.knees, v.elbows, v.count);
-    let good = false;
+    let good = false, plannedNow = null;
     const undo = () => { host.load(bench); back(); };
     panel.open({
       title: ['骨を入れる', 'Bones'], values, ok: ['入れる', 'Put them in'],
@@ -204,7 +203,7 @@ function makeWorkshop(host) {
         { type: 'note', name: ['色ごとに一つの骨です。', 'Each colour is a bone. For anything else, cut it into pieces yourself, and name them under Pieces.'] },
         { type: 'button', name: ['町の人を使う', 'Use one of the people of the town'], act: () => { panel.close(); undo(); choosePerson(); } }
       ],
-      change(v) { good = !!plan(v); if (!good) return host.tell([getText(), getText()]); E()._vox_pieces_colors(); preview(); },
+      change(v) { good = !!plan(v); if (!good) return host.tell([getText(), getText()]); plannedNow = JSON.parse(getText()); E()._vox_pieces_colors(); preview(); },
       done(v) {
         if (!plan(v)) return undo();
         const { names, links } = JSON.parse(getText()), pieces = lentWords();
@@ -212,10 +211,11 @@ function makeWorkshop(host) {
         host.put(pieces[0], bench.levels);
         host.edited(before);
         host.tell([`骨が ${pieces.length} 本入りました。`, `It has ${pieces.length} bones now.`]);
-        moves();
+        joints();
       },
       cancel: undo
     });
+    look3(() => { const s = plannedNow; return s && { joints: s.links.map(l => ({ at: l.at, from: s.links.find(k => k.b === l.a)?.at ?? null })) }; });
   }
   function choosePerson() {
     const before = host.snapshot();
@@ -225,6 +225,94 @@ function makeWorkshop(host) {
       change(v) { E()._vox_bones_person(v.look); E()._vox_pieces_show(); preview(); host.frame(words(1), levels(1)); },
       done(v) { person(v.look); moves(); },
       cancel: () => host.goTo(before, true)
+    });
+  }
+  // --- the joints, drawn over the model, where a finger can take hold of them. what() gives the places, and
+  // take(i) and so on are there only where they can be moved.
+  let shownBones = null, bonesTimer = 0;
+  function look3(what, hands = null) {
+    cancelAnimationFrame(bonesTimer);
+    shownBones = { what, hands, dots: [], held: -1 };
+    const svg = document.getElementById('bones'), mine = shownBones;
+    let last = '';
+    svg.removeAttribute('hidden');
+    const tick = () => {
+      if (shownBones !== mine || !panel.isOpen) { if (shownBones === mine) { shownBones = null; svg.setAttribute('hidden', ''); svg.replaceChildren(); } return; }
+      bonesTimer = requestAnimationFrame(tick);
+      const now = mine.what(), view = host.view;
+      if (!now || !view) return;
+      mine.dots = now.joints.map(j => view.project(j.at));
+      const f = n => n.toFixed(1), lines = now.joints.map((j, i) => { if (!j.from) return ''; const a = view.project(j.from), b = mine.dots[i]; return `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`; });
+      const on = now.on ?? -1, dots = mine.dots.map((d, i) => `<circle cx="${f(d[0])}" cy="${f(d[1])}" r="${i === on ? 11 : mine.hands ? 7.5 : 5}" class="${i === on ? 'on' : i === now.twin ? 'twin' : ''}"/>`);
+      const name = on >= 0 && now.name ? `<text x="${f(mine.dots[on][0] + 15)}" y="${f(mine.dots[on][1] - 9)}">${now.name.replace(/[<&]/g, '')}</text>` : '', all = lines.join('') + dots.join('') + (on >= 0 ? dots[on] : '') + name;
+      if (all !== last) svg.innerHTML = last = all;
+    };
+    tick();
+  }
+  function grab(x, y) { // The nearest joint to a finger, if it is near enough
+    if (!shownBones?.hands || !panel.isOpen) return false;
+    let best = -1, least = 30;
+    shownBones.dots.forEach((d, i) => { const far = Math.hypot(d[0] - x, d[1] - y); if (far < least) { least = far; best = i; } });
+    if (best < 0) return false;
+    shownBones.held = best;
+    shownBones.off = [shownBones.dots[best][0] - x, shownBones.dots[best][1] - y]; // It stays as far from the finger as it was
+    shownBones.hands.take(best);
+    return true;
+  }
+  function drag(x, y) { if (shownBones?.held >= 0) shownBones.hands.move(shownBones.held, x + shownBones.off[0], y + shownBones.off[1]); }
+  function drop(really) { if (shownBones?.held >= 0) { shownBones.held = -1; shownBones.hands.leave(really); } }
+
+  function joints() {
+    if (!bench.names || !bench.links.length) return bones();
+    const before = host.snapshot(), values = { on: 0, both: 1, cut: 1, colors: 1 }, history = [];
+    let at = null, twin = -1, moved = false; // at: where the one in hand is now
+    const lent = () => { lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet(); };
+    const childOf = i => E()._vox_joint_child(i), nameOf = i => bench.names[childOf(i)] || `${childOf(i) + 1}`;
+    const show = () => { lent(); if (values.colors) E()._vox_pieces_colors(); else E()._vox_pieces_show(); preview(); };
+    const goes = (i, p) => { // Asks the engine to move it, and takes what comes back
+      const pieces = lentWords, was = { pieces: bench.pieces, links: bench.links };
+      if (!E()._vox_joint_move(i, ...p, values.cut, values.both)) return host.tell([getText(), getText()]);
+      const { links } = JSON.parse(getText());
+      history.push(was);
+      bench.pieces = pieces();
+      bench.links = bench.links.map((l, k) => ({ ...l, at: links[k].at }));
+      show();
+      host.tell([`${nameOf(i)} の関節を動かしました。`, `Moved the joint of ${nameOf(i)}${values.both && E()._vox_joint_twin(i) >= 0 ? ', on both sides' : ''}.`]);
+    };
+    const nudge = by => { const l = bench.links[values.on]; goes(values.on, l.at.map((v, k) => v + by[k])); };
+    show();
+    panel.open({
+      title: ['関節', 'Joints'], values,
+      rows: v => [
+        { type: 'note', name: ['丸を指で動かせます。切り口も一緒に動きます。', 'Drag a dot to move that joint. Drag anywhere else to turn the model.'] },
+        { type: 'choice', k: 'on', name: ['関節', 'Joint'], options: bench.links.map((_, i) => [i, nameOf(i)]) },
+        { type: 'choice', k: 'both', name: ['左右', 'Left and right'], options: [[1, ['一緒に', 'move together']], [0, ['別々に', 'each by itself']]] },
+        { type: 'choice', k: 'cut', name: ['動かすと', 'Moving one'], options: [[1, ['切り直す', 'cuts there instead']], [0, ['軸だけ', 'only moves the hinge']]] },
+        { type: 'choice', k: 'colors', name: ['見た目', 'Show'], options: [[1, ['骨ごとの色', 'a colour for each bone']], [0, ['そのまま', 'as it is']]] },
+        ...(history.length ? [{ type: 'button', name: ['一つ戻す', 'Take back the last move'], act: () => { Object.assign(bench, history.pop()); show(); panel.draw(); } }] : []),
+        { type: 'button', name: ['上へ', 'Up a little'], act: () => { nudge([0, 1, 0]); panel.draw(); } }, { type: 'button', name: ['下へ', 'Down a little'], act: () => { nudge([0, -1, 0]); panel.draw(); } },
+        { type: 'button', name: ['動かしてみる', 'See it move'], act: () => { panel.close(); keepIt(); moves(); } },
+        { type: 'button', name: ['骨を入れ直す', 'Start over with new bones'], act: () => { panel.close(); keepIt(); bones(); } }
+      ],
+      change: show,
+      done() { keepIt(); host.tell([`関節 ${bench.links.length} 個です。`, `${bench.links.length} joints, as you left them.`]); },
+      cancel() { host.goTo(before, true); }
+    });
+    function keepIt() { if (history.length) { host.put(bench.pieces[bench.active], bench.levels); host.edited(before); } else back(); }
+    look3(() => ({
+      on: values.on, twin: values.both ? twin : -1, name: nameOf(values.on),
+      joints: bench.links.map((l, i) => { const up = bench.links.findIndex((k, j) => j !== i && childOf(j) === (l.a === childOf(i) ? l.b : l.a)); return { at: at && at.i === i ? at.p : l.at, from: up < 0 ? null : at && at.i === up ? at.p : bench.links[up].at }; })
+    }), {
+      take(i) { values.on = i; twin = E()._vox_joint_twin(i); at = { i, p: [...bench.links[i].at] }; moved = false; panel.draw(); },
+      move(i, x, y) { // In the middle of what is under the finger, or else as deep as it was
+        const [ex, ey, ez, ...way] = host.view.ray(x, y), from = bench.links[i].at, k = E()._vox_joint_middle(i, ex, ey, ez, ...way) >> 2, found = E().HEAPF32.slice(k, k + 4);
+        if (found[3]) at.p = Array.from(found.subarray(0, 3));
+        else { const far = (from[0] - ex) * way[0] + (from[1] - ey) * way[1] + (from[2] - ez) * way[2]; at.p = [ex + way[0] * far, ey + way[1] * far, ez + way[2] * far]; }
+        const n = 1 << bench.levels;
+        at.p = at.p.map(v => Math.min(n, Math.max(0, v)));
+        moved = moved || Math.hypot(...at.p.map((v, a) => v - from[a])) > 0.7;
+      },
+      leave(really) { const { i, p } = at; at = null; if (really && moved) { goes(i, p); panel.draw(); } }
     });
   }
   const titleOf = text => /^[ \t]*motion[ \t]+(.+)$/im.exec(text)?.[1].trim() ?? '?';
@@ -534,5 +622,5 @@ function makeWorkshop(host) {
     });
   }
 
-  return { panel, part, bones, moves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
+  return { panel, part, bones, joints, grab, drag, drop, moves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
 }

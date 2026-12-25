@@ -18,8 +18,8 @@ function makeShelf(changed, grow) {
   }
 
   const good = t => t && t.format === FORMAT && Number.isInteger(t.levels) && t.levels >= 1 && t.levels <= 7 && typeof t.tree === 'string' && typeof t.name === 'string' && Number.isFinite(t.made)
-    && (t.text === undefined || typeof t.text === 'string') && (t.pieces === undefined || Array.isArray(t.pieces) && t.pieces.length <= 40 && t.pieces.every(p => typeof p === 'string') && goodLinks(t.links, t.pieces.length))
-    && (t.names === undefined || goodWords(t.names, 40, 40)) && (t.motions === undefined || goodWords(t.motions, 24, 60000));
+    && (t.text === undefined || typeof t.text === 'string') && (t.pieces === undefined || Array.isArray(t.pieces) && t.pieces.length <= 64 && t.pieces.every(p => typeof p === 'string') && goodLinks(t.links, t.pieces.length))
+    && (t.names === undefined || goodWords(t.names, 64, 40)) && (t.motions === undefined || goodWords(t.motions, 24, 60000));
   const goodWords = (all, most, long) => Array.isArray(all) && all.length <= most && all.every(w => typeof w === 'string' && w.length <= long);
   const goodLinks = (all, n) => Array.isArray(all) && all.every(l => [l.a, l.b].every(i => Number.isInteger(i) && i >= 0 && i < n) && Array.isArray(l.at) && l.at.length === 3 && [...l.at, l.holds, l.stiff].every(Number.isFinite));
   const clean = (id, t) => ({ id, format: FORMAT, name: t.name.slice(0, 40), levels: t.levels, tree: t.tree, made: t.made, picture: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t.picture) ? t.picture : '', ...(t.text ? { text: t.text, seed: t.seed | 0 } : {}), ...(t.pieces ? { pieces: t.pieces, links: t.links.map(({ a, b, at, holds, stiff }) => ({ a, b, at, holds, stiff })), ...(t.names ? { names: t.names, motions: t.motions ?? [] } : {}) } : {}) });

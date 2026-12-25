@@ -405,7 +405,7 @@ void main() {
   const view = {
     turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1, height: 0.25,
     shape: 0, rays: 3, // What the shader calls shape and fine, for a still picture
-    draw, setTree, home, ray, lost: false, rough: false
+    draw, setTree, home, ray, project, lost: false, rough: false
   };
   function camera() {
     const size = 1 << tree.levels, far = 2.6 * size, target = [size / 2, view.height * size, size / 2];
@@ -420,6 +420,14 @@ void main() {
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const on = unit(target.map((k, i) => k - eye[i])), right = unit(cross(on, [0, 1, 0])), up = cross(right, on);
     return [...eye, ...unit(on.map((k, i) => k * lens + right[i] * u + up[i] * v))];
+  }
+  // And back: where a place in the tree is on the drawing, and how far away
+  function project([x, y, z]) {
+    const { target, eye, lens } = camera(), wide = canvas.clientWidth, high = canvas.clientHeight, least = Math.min(wide, high);
+    const unit = a => { const l = Math.hypot(...a); return a.map(k => k / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const on = unit(target.map((k, i) => k - eye[i])), right = unit(cross(on, [0, 1, 0])), up = cross(right, on), d = [x - eye[0], y - eye[1], z - eye[2]], far = dot(d, on);
+    return [(dot(d, right) * lens / far * least + wide) / 2, (high - dot(d, up) * lens / far * least) / 2, far];
   }
   function home(to) { Object.assign(view, { turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1 }, to); draw(); }
 

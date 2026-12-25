@@ -390,7 +390,7 @@
     frame(words, levels) { const mine = readOut(), l = engine._vox_levels(), { turn, tilt } = view; load({ words, levels }); frameIt(); load({ words: mine, levels: l }); Object.assign(view, { turn, tilt }); view.draw(); },
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
-    load, goTo, get big() { return big; }, said: t => two(t)[+state.english],
+    load, goTo, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; enter('build', ROOM); },
     watch(text) { big = false; watching = text; enter('build', ROOM); }
@@ -408,7 +408,7 @@
     openMenu(false);
     if (name === 'import') return $('file').click(); // It has to be asked for at once, or the browser won't
     if (!big) { await grown(true); if (!big) return; }
-    ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), bones: () => workshop.bones(), moves: () => workshop.moves(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
+    ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), bones: () => bench.names ? workshop.joints() : workshop.bones(), moves: () => workshop.moves(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
   }
   $('file').addEventListener('change', async () => {
     const files = [...$('file').files];
@@ -640,7 +640,33 @@
   const main = document.querySelector('main');
   // The calculator only stands one way up. If the phone is turned, it lies on its side, as a real
   // one would. What is through the screen can use the whole width.
+  // The sky behind the calculator: clouds of large pixels, like those over the worlds. Always the same ones.
+  let skyIs = '';
+  function drawSky() {
+    const S = 4, w = Math.ceil(innerWidth / S), h = Math.ceil(innerHeight / S);
+    if (skyIs === `${w},${h}`) return;
+    skyIs = `${w},${h}`;
+    const sky = $('sky'), g = sky.getContext('2d'), full = new Uint8Array(w * h);
+    Object.assign(sky, { width: w, height: h });
+    let seed = 7;
+    const any = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff * n;
+    const cloud = (cx, foot, long) => { // Puffs side by side on a flat foot, the largest in the middle
+      for (let x = -long; x <= long; x += 3 + any(4)) {
+        const r = 2.5 + (1 - (x / long) ** 2) * long * 0.32 + any(2.5), px = cx + x, py = foot - r * 0.55;
+        for (let j = Math.floor(py - r); j <= foot; ++j) for (let i = Math.floor(px - r); i <= px + r; ++i) if (i >= 0 && j >= 0 && i < w && j < h && (i - px) ** 2 + (j - py) ** 2 < r * r) full[j * w + i] = 1;
+      }
+    };
+    cloud(w * 0.1, 11, 15); cloud(w * 0.9, 15, 17); // Where they are seen beside the camera
+    for (let y = 40; y < h + 14; y += 21) { cloud(any(w * 0.45) - w * 0.05, y + any(9), 11 + any(13)); cloud(w * 0.6 + any(w * 0.45), y + 10 + any(9), 11 + any(13)); }
+    const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && full[y * w + x];
+    for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) if (at(x, y)) {
+      const low = !at(x, y + 1) || !at(x, y + 2) || (!at(x, y + 4) && (x + y) % 2);
+      g.fillStyle = low ? '#ec9fbb' : '#fff3f7';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
   function arrange() {
+    drawSky();
     const W = innerWidth, H = innerHeight, full = walking || big, phone = W > H && H < 560;
     angle = !full && phone ? (screen.orientation?.angle === 270 ? 90 : -90) : full && turned && H > W ? 90 : 0;
     const [w, h] = angle ? [H, W] : [W, H];
@@ -1470,7 +1496,7 @@
   // --- touching the drawing
   const fingers = new Map(), canvas = $('gl');
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-  let pinch = 0, tap = null;
+  let pinch = 0, tap = null, grabbed = null;
   $('formula').addEventListener('click', e => { if (inFlight) return; const hole = e.target.closest('[data-at]'), at = e.target.closest('[data-i]'), ed = formulaNow();
     buzz('soft');
     spoken = false;
@@ -1481,6 +1507,8 @@
   canvas.addEventListener('pointerdown', e => {
     if (!view || inFlight) return;
     canvas.setPointerCapture(e.pointerId);
+    if (!fingers.size && workshop.grab(e.offsetX, e.offsetY)) { grabbed = e.pointerId; buzz('soft'); return; } // A joint, and not the view
+    if (grabbed !== null) return;
     fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     stop();
     view.draw();
@@ -1488,6 +1516,7 @@
     tap = fingers.size === 1 && (building() || !setting && running?.id === state.program && running.about.taps) ? { x: e.offsetX, y: e.offsetY } : null;
   });
   canvas.addEventListener('pointermove', e => {
+    if (grabbed === e.pointerId) return workshop.drag(e.offsetX, e.offsetY);
     const f = fingers.get(e.pointerId);
     if (!f) return;
     if (tap && Math.hypot(e.offsetX - tap.x, e.offsetY - tap.y) < 9) return; // Fingers are never quite still
@@ -1498,7 +1527,7 @@
     else if (fingers.size === 1) { view.turn += dx * 0.009; view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + dy * 0.008)); }
     view.draw();
   });
-  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (tap && x === 'pointerup' && fingers.has(e.pointerId)) (building() ? touch : fingerOn)(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
+  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (grabbed === e.pointerId) { grabbed = null; return workshop.drop(x === 'pointerup'); } if (tap && x === 'pointerup' && fingers.has(e.pointerId)) (building() ? touch : fingerOn)(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
   function zoom(by) { view.zoom = Math.min(8, Math.max(0.5, view.zoom * by)); }
   canvas.addEventListener('wheel', e => { if (!view) return; e.preventDefault(); stop(); zoom(Math.exp(-e.deltaY * 0.0015)); view.draw(); }, { passive: false });
 

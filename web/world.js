@@ -902,7 +902,8 @@ void main() {
         engine._vox_person_place(p.i, Math.max(x0, Math.min(x1, p.x)), Math.max(z0, Math.min(z1, p.z)), p.way);
         p.helped = (p.helped ?? 0) + 1;
       }
-      if (world.motion !== 'held' || !p.shown || now - p.when > 0.125) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
+      const slow = pictures(Math.hypot(p.x - eye[0], p.z - eye[2]));
+      if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
       for (let k = 0; k < PARTS; ++k) {
@@ -947,6 +948,8 @@ void main() {
     b.pulls = b.links.map(() => 0);
     changed = true;
   }
+  // Whoever is far away gets fewer pictures a second, down to 8, as in an old game
+  const pictures = far => world.motion === 'held' ? 0.125 : far < 70 ? 0 : far < 130 ? 1 / 16 : 0.125;
   function perform(b, dt) { // It follows a motion. If that goes somewhere, it goes round and round.
     const m = b.motion, middle = place.n / 2, wide = place.n * 0.22, fast = m.go / 100 * engine._vox_puppet_hips() * b.size * m.speed;
     m.time = (m.time ?? 0) + dt * m.speed;

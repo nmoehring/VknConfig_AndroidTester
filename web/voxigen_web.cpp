@@ -290,22 +290,25 @@ extern "C"
         return 1;
     }
     /// All of them in one, to be shown
-    EMSCRIPTEN_KEEPALIVE void vox_pieces_show()
+    // One grid for all of them, however many there are. color says what a voxel of each piece looks like
+    static const auto showPieces = [](auto color)
     {
-        std::vector<std::vector<voxigen::Material>> grids;
-        for (const auto &p : g_pieces)
-            grids.push_back(p.grid());
         const size_t n = g_pieces[0].size();
+        std::vector<uint8_t> grid(n * n * n);
+        voxigen::VoxDag::Corner from{9999, 9999, 9999}, to{0, 0, 0};
+        for (size_t i = 0; i < g_pieces.size(); ++i)
+            g_pieces[i].each([&](uint32_t x, uint32_t y, uint32_t z, voxigen::Material m)
+            {
+                uint8_t &v = grid[(z * n + y) * n + x];
+                if (!v) v = static_cast<uint8_t>(color(i, m));
+                const voxigen::VoxDag::Corner p{static_cast<int>(x), static_cast<int>(y), static_cast<int>(z)};
+                for (size_t a = 0; a < 3; ++a) from[a] = std::min(from[a], p[a]), to[a] = std::max(to[a], p[a] + 1);
+            });
         voxigen::VoxDag all{g_pieces[0].levels()};
-        all.build([&](uint32_t x, uint32_t y, uint32_t z) -> voxigen::Material
-        {
-            for (const auto &g : grids)
-                if (const auto m = g[(z * n + y) * n + x])
-                    return m;
-            return 0;
-        });
+        all.buildIn(from, to, [&](uint32_t x, uint32_t y, uint32_t z) -> voxigen::Material { return grid[(z * n + y) * n + x]; });
         g_shown = std::move(all);
-    }
+    };
+    EMSCRIPTEN_KEEPALIVE void vox_pieces_show() { showPieces([](size_t, voxigen::Material m) { return m; }); }
     /// The first piece along a ray, or -1
     EMSCRIPTEN_KEEPALIVE int vox_piece_at(float x, float y, float z, float dx, float dy, float dz)
     {
@@ -631,18 +634,8 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE void vox_pieces_colors()
     {
         static constexpr std::array<voxigen::Material, 8> COLORS{4, 2, 6, 21, 18, 12, 9, 22};
-        if (g_pieces.empty()) return;
-        std::vector<std::vector<voxigen::Material>> grids;
-        for (const auto &p : g_pieces) grids.push_back(p.grid());
-        const size_t n = g_pieces[0].size();
-        voxigen::VoxDag all{g_pieces[0].levels()};
-        all.build([&](uint32_t x, uint32_t y, uint32_t z) -> voxigen::Material
-        {
-            for (size_t i = 0; i < grids.size(); ++i)
-                if (grids[i][(z * n + y) * n + x]) return COLORS[i % COLORS.size()];
-            return 0;
-        });
-        g_shown = std::move(all);
+        if (!g_pieces.empty())
+            showPieces([](size_t i, voxigen::Material) { return COLORS[i % COLORS.size()]; });
     }
     /// What can move: the pieces and joints that were lent, with their names in vox_text, one on each line
     EMSCRIPTEN_KEEPALIVE void vox_puppet()
@@ -651,6 +644,28 @@ extern "C"
         for (const auto &l : g_links) joints.push_back({l.a, l.b, l.at});
         g_puppet = {g_pieces, lines(g_text), joints};
     }
+    /// Moves a joint of what was lent to x, y, z. cut: divides the pieces again there. both: and its twin on the other side.
+    /// The answer is as for vox_bones_plan.
+    EMSCRIPTEN_KEEPALIVE int vox_joint_move(int joint, float x, float y, float z, int cut, int both)
+    {
+        const voxigen::Vec3 to{x, y, z};
+        const int twin = both ? g_puppet.twin(joint) : -1;
+        const voxigen::Vec3 there = g_puppet.mirrored(joint, to);
+        voxigen::Puppet next = g_puppet.moved(joint, to, cut != 0);
+        if (twin >= 0) next = next.moved(twin, there, cut != 0);
+        return taken(std::move(next));
+    }
+    /// Where a joint goes that is dragged to under a finger: x, y, z and 1, or a 0 if there is nothing of its two pieces there
+    EMSCRIPTEN_KEEPALIVE const float *vox_joint_middle(int joint, float x, float y, float z, float dx, float dy, float dz)
+    {
+        static std::array<float, 4> out;
+        const auto p = g_puppet.middle(joint, {x, y, z}, {dx, dy, dz});
+        out = {};
+        if (p) out = {static_cast<float>(p->x), static_cast<float>(p->y), static_cast<float>(p->z), 1};
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_joint_twin(int joint) { return g_puppet.twin(joint); }
+    EMSCRIPTEN_KEEPALIVE int vox_joint_child(int joint) { return g_puppet.child(joint); }
     /// Reads the motion in vox_text. The answer is 0 and what there is to say about it, or the line that is wrong and one more, and why.
     EMSCRIPTEN_KEEPALIVE int vox_motion()
     {
