@@ -72,6 +72,7 @@ page "words menu 4 3" 'Woods \|.*triangles' 0-woods
 page "words menu 4 5" 'Cake land \|.*triangles' 0-world
 page "words menu 4 4" 'Cabin \|.*triangles' 0-cabin
 page "words menu 8 next" 'Rule 687' 0-crystal
+page "words menu 3 f4 9 f3 6" 'bones move' 0-motions
 adb shell am force-stop "$APP"
 
 adb root > /dev/null; sleep 3; adb wait-for-device

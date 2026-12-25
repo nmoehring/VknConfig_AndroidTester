@@ -37,13 +37,14 @@
   // Everything on the menu is a program, and all but the graph and the creator are texts, in the
   // language of recipes/LANGUAGE.md in the engine. They can be opened in the library and changed. A
   // changed one that came with the calculator can always be had back.
-  const BUILT = { ...PROGRAMS, ...RECIPES };
+  const BUILT = { ...PROGRAMS, ...RECIPES, ...MOTIONS };
+  const isMotion = text => /^\s*(#[^\n]*\n\s*)*motion\b/i.test(text ?? ''); // How a skeleton moves. It needs a model to be seen.
   const textOf = id => written_.find(r => r.id === id)?.text ?? (Object.hasOwn(BUILT, id) ? BUILT[id] : undefined);
   const small = text => /^\s*world\s+(16|32|64|128)\b(?!.*fine\s+2)/im.test(text); // Small enough to be a model
-  const isWorld = text => /^[ \t]*(walk|stand|person)\b/im.test(text) || (/^[ \t]*world\b/im.test(text) && !small(text)); // One is walked in, the other is looked at
+  const isWorld = text => !isMotion(text) && (/^[ \t]*(walk|stand|person)\b/im.test(text) || (/^[ \t]*world\b/im.test(text) && !small(text))); // One is walked in, the other is looked at
   const three = t => { const a = t.split(' / ').map(p => p.trim()); return a.length < 2 ? [t, t, t] : a.length === 2 ? [a[0], a[0], a[1]] : a; }; // As it is written in them: 上段 / じょうだん / top
   const two = t => { const a = three(t); return [a[0], a[2]]; };
-  const titled = text => /^[ \t]*name[ \t]+(.+)$/im.exec(text)?.[1].trim().slice(0, 80) ?? '?';
+  const titled = text => /^[ \t]*(?:name|motion)[ \t]+([^\n#]+)/im.exec(text)?.[1].trim().slice(0, 80) ?? '?';
   let running = null; // The one on the screen: its id, what the engine says about it, and how high it is
   const talk = { // To the engine, and back
     put(text) { const b = new TextEncoder().encode(text); engine.HEAPU8.set(b, engine._vox_text(b.length)); },
@@ -176,13 +177,13 @@
   const MATERIAL_WORDS = 'air amber butter berry rose teal mint cream icing red plate ink matcha chocolate stone paper crystal1 crystal2 crystal3 crystal4 crystal5 crystal6 crystal7 skin hair denim steel wood glass umber bronze leather canvas timber plank shingle brick brass iron white'.split(' '); // As recipes call them
   // words is the piece being worked on. If there are several, pieces has all of them, and links what holds
   // them together. text is the recipe it was grown from, as long as nothing else was done to it.
-  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], active: 0, text: null, seed: 1 };
+  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], active: 0, text: null, seed: 1 };
   const maker = { tool: 0, brush: 1, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
   const COUNTS = [1, 3, 10, 30];
   // The blocks to start from: which one, and how many times the voxels double up to its box
   const STARTS = {
     cell: [0, 5, ['細胞', 'さいぼう', 'one cell']], cube: [1, 5, ['立方', 'りっぽう', 'cube']], slab: [2, 5, ['板', 'いた', 'slab']], ball: [3, 5, ['球', 'きゅう', 'ball']],
-    column: [4, 5, ['柱', 'はしら', 'column']], whole: [5, 5, ['塊', 'かたまり', 'full block']], bigslab: [2, 6, ['大きな板', 'いた', 'big slab']], bigwhole: [5, 6, ['大きな塊', 'かたまり', 'big block']]
+    column: [4, 5, ['柱', 'はしら', 'column']], whole: [5, 5, ['塊', 'かたまり', 'full block']], bigslab: [2, 6, ['大きな板', 'いた', 'big slab']], bigwhole: [5, 6, ['大きな塊', 'かたまり', 'big block']], person: [0, 7, ['人', 'ひと', 'person']]
   };
   const MORPHS = { swell: [0, ['膨らむ', 'ふくらむ', 'swell']], thin: [1, ['痩せる', 'やせる', 'thin']], round: [2, ['丸める', 'まるめる', 'round']], crumble: [3, ['崩す', 'くずす', 'crumble']], grow: [4, ['育てる', 'そだてる', 'grow']] };
   programs.make = {
@@ -190,7 +191,7 @@
     get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [],
     build() {
-      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], active: 0, text: null }); }
+      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], active: 0, text: null }); }
       bench.past = [];
     },
     press(i) {
@@ -207,7 +208,7 @@
   const palette = () => Array.from({ length: 48 }, (_, i) => { const c = Math.max(0, engine._vox_color(i)); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); });
 
   // Everything there is to go back to. Trees are never changed once read out, so this takes no room.
-  const snapshot = () => { const { words, levels, pieces, links, active, text, seed, id, name } = bench; return { words, levels, pieces, links, active, text, seed, id, name }; };
+  const snapshot = () => { const { words, levels, pieces, links, names, motions, active, text, seed, id, name } = bench; return { words, levels, pieces, links, names, motions, active, text, seed, id, name }; };
   function together() { // All the pieces, as one tree to be shown
     if (!bench.pieces) return bench.words;
     workshop.lend();
@@ -230,8 +231,9 @@
         const gone = bench.active, shift = i => i - (i > gone);
         bench.links = bench.links.filter(l => l.a !== gone && l.b !== gone).map(l => ({ ...l, a: shift(l.a), b: shift(l.b) }));
         bench.pieces = bench.pieces.filter((_, i) => i !== gone);
+        bench.names &&= bench.names.filter((_, i) => i !== gone);
         bench.active = 0;
-        if (bench.pieces.length < 2) { bench.words = bench.pieces[0]; bench.pieces = null; bench.links = []; }
+        if (bench.pieces.length < 2) { bench.words = bench.pieces[0]; bench.pieces = null; bench.links = []; bench.names = null; }
         load({ words: bench.pieces ? bench.pieces[0] : bench.words, levels: bench.levels });
         bench.words = readOut();
       }
@@ -240,8 +242,8 @@
     refresh();
     keepBench();
   }
-  function goTo(then) { // Back to a snapshot
-    Object.assign(bench, then, { saved: false, sure: false });
+  function goTo(then, as) { // Back to a snapshot. as: as saved as it was
+    Object.assign(bench, then, as ? {} : { saved: false, sure: false });
     load(bench);
     refresh();
     keepBench();
@@ -251,16 +253,19 @@
   let benchTimer = 0;
   function keepBench() { clearTimeout(benchTimer); benchTimer = setTimeout(writeBench, 400); }
   addEventListener('pagehide', () => { if (benchTimer) writeBench(); });
+  // Two letters for each number, as there is only so much room. 256 is added, as the first few letters take six when written down.
+  const tight = w => { const half = new Uint16Array(w.buffer, w.byteOffset, w.length * 2).map(v => v + 256); let s = ''; for (let i = 0; i < half.length; i += 16384) s += String.fromCharCode(...half.subarray(i, i + 16384)); return s; };
+  const loose = s => { if (Array.isArray(s)) return Uint32Array.from(s); const half = new Uint16Array(s.length); for (let i = 0; i < s.length; ++i) half[i] = s.charCodeAt(i) - 256; return new Uint32Array(half.buffer); };
   function writeBench() {
     benchTimer = 0;
-    const { levels, id, name, saved, words, pieces, links, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 90000;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, id, name, saved, words: small ? Array.from(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(w => Array.from(w)), links, active } : {}) })); } catch { /* full or private */ }
+    const { levels, id, name, saved, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions, active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
       const b = JSON.parse(localStorage.getItem('graphilator-bench'));
-      if (Array.isArray(b?.words) && Number.isInteger(b.levels)) Object.assign(bench, { words: Uint32Array.from(b.words), levels: b.levels, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
-        ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(w => Uint32Array.from(w)), links: b.links, active: b.active } : {}) });
+      if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
+        ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [] } : {}) });
     } catch { /* nothing there */ }
   }
   function touch(x, y) {
@@ -296,8 +301,9 @@
   function begin(name) {
     const [block, levels] = STARTS[name], before = snapshot();
     if (!certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
+    if (name === 'person') { openMenu(false); workshop.person(); bench.saved = true; labels(); return tell(['骨のある人です。「道具」の「動き」で動きます。', 'Someone with bones. Motions, under tools, makes them move.']); }
     engine._vox_start(levels, block, maker.material);
-    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], active: 0, text: null });
+    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], names: null, motions: [], active: 0, text: null });
     openMenu(false);
     edited(before);
     frameIt();
@@ -333,7 +339,7 @@
       if (!making) await frames(1);
       const words = several ? together() : readOut(), levels = engine._vox_levels();
       const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
-      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links } : {}) });
+      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions } : {}) });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
       if (kept && short) tell([`棚に置きました。${bytes} 文字の言葉です。`, `On the shelf, as ${bytes.toLocaleString('en')} characters of words.`]);
       else tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
@@ -348,9 +354,9 @@
     try {
       let next;
       if (id === 'graphilator') { engine._vox_graphilator(); next = { words: readOut(), levels: 7, id: null, name: null }; }
-      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, id, name: item.name, pieces, links: pieces ? item.links : [], text: item.text ?? null, seed: item.seed ?? 1 }; }
+      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: item.motions ?? [], text: item.text ?? null, seed: item.seed ?? 1 }; }
       if (!load(next)) throw new Error('damaged');
-      Object.assign(bench, { pieces: null, links: [], active: 0, text: null }, next, { saved: true, sure: false });
+      Object.assign(bench, { pieces: null, links: [], names: null, motions: [], active: 0, text: null }, next, { saved: true, sure: false });
       run('make');
       if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
@@ -373,9 +379,9 @@
       bench.levels = levels;
       load(bench);
     },
-    replace({ words, levels, text, seed, name }) { // Something new altogether
+    replace({ words, levels, text, seed, name, pieces = null, links = [], names = null }) { // Something new altogether
       const before = snapshot();
-      Object.assign(bench, { id: null, name: name ?? null, pieces: null, links: [], active: 0, text, seed });
+      Object.assign(bench, { id: null, name: name ?? null, pieces, links, names, motions: [], active: 0, text, seed });
       load({ words, levels });
       edited(before, true);
       frameIt();
@@ -384,8 +390,12 @@
     frame(words, levels) { const mine = readOut(), l = engine._vox_levels(), { turn, tilt } = view; load({ words, levels }); frameIt(); load({ words: mine, levels: l }); Object.assign(view, { turn, tilt }); view.draw(); },
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
-    letGo() { big = false; enter('build', ROOM); }
+    load, goTo, get big() { return big; }, said: t => two(t)[+state.english],
+    motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
+    letGo() { big = false; watching = null; enter('build', ROOM); },
+    watch(text) { big = false; watching = text; enter('build', ROOM); }
   });
+  let watching = null; // The motion a model follows in a world
   const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
   async function pickModel(id) { // From the shelf, for a tool
     const then = chosenFor, item = shelf.items.find(t => t.id === id);
@@ -398,7 +408,7 @@
     openMenu(false);
     if (name === 'import') return $('file').click(); // It has to be asked for at once, or the browser won't
     if (!big) { await grown(true); if (!big) return; }
-    ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
+    ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), bones: () => workshop.bones(), moves: () => workshop.moves(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
   }
   $('file').addEventListener('change', async () => {
     const files = [...$('file').files];
@@ -437,7 +447,7 @@
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
-    if (['graph', 'make'].includes(saved.program) || textOf(saved.program) && !isWorld(textOf(saved.program))) state.program = saved.program;
+    if (['graph', 'make'].includes(saved.program) || textOf(saved.program) && !isWorld(textOf(saved.program)) && !isMotion(textOf(saved.program))) state.program = saved.program;
     state.english = !!saved.english;
   }
   function keep() { try { localStorage.setItem('graphilator', JSON.stringify(state)); } catch { /* private mode */ } }
@@ -636,6 +646,11 @@
     const [w, h] = angle ? [H, W] : [W, H];
     Object.assign($('stage').style, { width: `${w}px`, height: `${h}px`, transform: angle === 90 ? `translate(${W}px,0) rotate(90deg)` : angle ? `translate(0,${H}px) rotate(-90deg)` : '' });
     document.body.classList.toggle('wide', full && w > h);
+    // How much the camera takes, from the app around the page, turned like the stage is
+    const [top, right, bottom, left] = Array.isArray(window.clearOf) ? window.clearOf.map(v => Math.min(120, Math.max(0, +v || 0))) : [0, 0, 0, 0];
+    const mine = angle === 90 ? [right, bottom, left, top] : angle ? [left, top, right, bottom] : [top, right, bottom, left];
+    ['--t', '--r', '--b', '--l'].forEach((k, i) => $('stage').style.setProperty(k, `${mine[i]}px`));
+    $('recipe').style.setProperty('--t', `${top}px`);
   }
   const unturn = (x, y) => angle === 90 ? [y, innerWidth - x] : angle ? [innerHeight - y, x] : [x, y];
   function boxOf(what) { // Where something is on the stage, whichever way that lies
@@ -668,7 +683,7 @@
   let dressed = '', plan = null;
   function dress(again) { // Builds the model from the layout, when that has changed
     if (!shell || walking || big || inFlight) return;
-    const stage = $('stage'), key = [stage.clientWidth, stage.clientHeight, angle, state.english, devicePixelRatio].join();
+    const stage = $('stage'), key = [stage.clientWidth, stage.clientHeight, angle, state.english, devicePixelRatio, window.clearOf].join();
     if (key === dressed && !again) return;
     dressed = key;
     $('lcd').style.transform = '';
@@ -832,6 +847,7 @@
     for (const x of ['pointerup', 'pointercancel']) addEventListener(x, () => { for (const b of document.querySelectorAll('#keys [data-k]')) shell.press(b.dataset.k, false); });
   }
   addEventListener('resize', () => { arrange(); labels(); });
+  addEventListener('clearof', () => { arrange(); labels(); dispatchEvent(new Event('resize')); });
 
   const frames = n => new Promise(done => { const f = () => n-- > 0 ? requestAnimationFrame(f) : done(); f(); });
   // The creator works inside the calculator, with all its keys, or fills the window.
@@ -858,10 +874,17 @@
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
   const ownKeys = () => world.place?.about.keys.length ? ['f1', 'f2', 'f3'].map(f => world.place.about.keys.find(k => k[0] === f)) : null;
-  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
   function placeKey(i) {
     const p = world.people[0];
     if (ownKeys() && i < 3) return world.pressed(`f${i + 1}`);
+    const m = world.place.build?.motion;
+    if (m && i < 3) {
+      if (i === 0) { const all = known(), text = all[(all.indexOf(watching) + 1) % all.length], next = perform(text); if (next) { world.follow({ ...next, speed: m.speed, time: 0 }); quiet = performance.now() + 2500; tell(two(titled(text))); } }
+      if (i === 1) m.speed = { 1: 2, 2: 0.25, 0.25: 0.5, 0.5: 1 }[m.speed] ?? 1;
+      if (i === 2) world.follow(null);
+      return;
+    }
     if (world.place.build && i < 3) return i === 1 ? world.nudge() : i === 2 ? world.letGo() : undefined;
     if (i < 2 && !p) return;
     if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
@@ -894,8 +917,9 @@
     walking = true;
     $('land').hidden = false;
     document.body.classList.add('playing');
-    if (which === 'build') { engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); }
-    world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, links: bench.links } : null);
+    let motion = null;
+    if (which === 'build') { workshop.lend(); engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); if (watching) motion = perform(watching); }
+    world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, links: bench.links, motion } : null);
     if (text) world.place.name = known.name;
     world.happened = h => {
       if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');
@@ -908,6 +932,15 @@
     labels();
     await fly(true);
   }
+  function perform(text) { // Gives the engine the skeleton and the motion
+    talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();
+    talk.put(text);
+    if (engine._vox_motion()) return null;
+    const { seconds, loops, go } = JSON.parse(talk.get());
+    watching = text;
+    return { seconds, loops, go, speed: 1, time: 0 };
+  }
+  const known = () => [...new Set([watching, ...(bench.motions ?? []), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {
     if (!walking || inFlight) return;
     fingersOnLand.clear();
@@ -922,7 +955,7 @@
     labels();
     view.draw();
     if (trying) openRecipe(trying); // Back to where it was being written
-    else if (game === 'build' && building()) { load(bench); refresh(); await grown(true); workshop.pieces(); }
+    else if (game === 'build' && building()) { load(bench); refresh(); await grown(true); if (watching) workshop.moves(); else workshop.pieces(); }
   }
   // --- the library: programs and worlds as text (the guide is recipes/LANGUAGE.md in the engine).
   // Changing one that came with the calculator keeps the changed one under the same name, and it can be put back.
@@ -933,6 +966,7 @@
   const BLANK_WORLD = 'name My tree\nworld 64\ngrow dirt 45\norigin 0 4 0\n\nbox 0:64 -4:0 0:64 matcha\nbox 0:64 -1 0:64 wood if on(dirt,x,z)\n\n# Change a number, and it is another tree\nkind mine life 34 bare 10 split 4 angle 55 around 137 share 90 up 0 light 8 wander 8 leaves 5 thick 6\nsprout 40 0 32 mine leaf icing\n\nwalk 6 32\n';
   const BLANK = 'name My program\nworld 32\nslider high 6 1:20        # How high\nvalue presses 0\n\nbox 0:32 0 0:32 cream\nbox 12:20 1:1+high 12:20 berry\n\nkey f1 taller\n  set high high+1\nend\nkey f2 ball\n  set presses presses+1\n  ball 4+presses*5%24 3 26 5 amber+presses%8\n  say That makes {presses}.\nend\nwhen tap\n  box besidex besidey besidez mint\nend\n';
   function check(text) { // Whether it can be read, and if not, what is wrong and where
+    if (isMotion(text)) { talk.put(text); const line = engine._vox_motion(), said = talk.get(); return line ? { wrong: said, line: line - 1 } : { ...JSON.parse(said), motion: true }; }
     const bytes = new TextEncoder().encode(text);
     engine.HEAPU8.set(bytes, engine._vox_text(bytes.length));
     const steps = engine._vox_place(1), at = engine._vox_text(-1), said = new TextDecoder().decode(engine.HEAPU8.slice(at, at + engine._vox_text_length()));
@@ -942,7 +976,7 @@
     const r = check($('words').value), n = $('words').value.length.toLocaleString('en');
     $('recipe').classList.toggle('wrong', !!r.wrong);
     $('verdict').dataset.line = r.line ?? 0;
-    $('verdict').textContent = r.wrong ? (r.line ? `${state.english ? 'Line ' : ''}${r.line}${state.english ? '' : '行目'}: ` : '') + r.wrong : state.english ? `${r.steps} steps, ${n} characters` : `${r.steps} 手順・${n} 文字`;
+    $('verdict').textContent = r.wrong ? (r.line ? `${state.english ? 'Line ' : ''}${r.line}${state.english ? '' : '行目'}: ` : '') + r.wrong : r.motion ? pick([`骨 ${r.bones.length} 本・${n} 文字`, `${r.bones.length} bones, ${n} characters`]) : state.english ? `${r.steps} steps, ${n} characters` : `${r.steps} 手順・${n} 文字`;
     $('growit').disabled = !!r.wrong;
     if (!r.wrong) $('recipename').textContent = two(r.name)[+state.english];
     $('makeit').hidden = !!r.wrong || !small($('words').value);
@@ -977,7 +1011,7 @@
     binning = 0;
     $('binit').hidden = !mine;
     $('binit').textContent = pick(built ? ['元に戻す', 'Restore'] : ['捨てる', 'Delete']);
-    $('pinit').hidden = !mine && !built || reading === 'cake';
+    $('pinit').hidden = !mine && !built || reading === 'cake' || isMotion(textOf(reading));
     $('pinit').classList.toggle('on', inMenu(reading));
     $('pinit').textContent = pick(inMenu(reading) ? ['★ メニュー', '★ In menu'] : ['☆ メニュー', '☆ In menu']);
   }
@@ -1045,6 +1079,11 @@
     if (judge().wrong) return;
     $('words').blur();
     $('recipe').hidden = true;
+    if (isMotion(text)) { // On whatever has bones
+      if (!Object.hasOwn(BUILT, reading) && !written_.some(w => w.id === reading)) { reading = `r${Date.now().toString(36)}`; written_.push({ id: reading, name: titled(text), text }); keepNotes(); }
+      if (state.program !== 'make') run('make');
+      return void grown(true).then(() => { if (!bench.names) workshop.person(); workshop.moves({ text }); });
+    }
     trying = reading;
     if (isWorld(text)) return enter(reading, text);
     const mine = written_.find(w => w.id === reading);
@@ -1142,11 +1181,11 @@
   // --- the keys
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
-    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)))]; } },
+    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
     worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs']; } },
     library: { name: ['図書館', 'Library'], get items() { return ['blank', 'blankworld', ...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
-    tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'pieces', 'own', 'inwords', 'morphs'] },
+    tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'bones', 'moves', 'pieces', 'own', 'inwords', 'morphs'] },
     parts: { name: ['何を育てますか', 'Grow which?'], items: Object.keys(PARTS) },
     chosen: { name: ['棚', 'Shelf'], get items() { return shelf.items.map(t => t.id); } },
     morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
@@ -1157,9 +1196,10 @@
     world: ['ケーキ国', 'けーきこく', 'cake land'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   Object.assign(places, {
-    parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
+    parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], bones: ['骨', 'ほね', 'bones'], moves: ['動き', 'うごき', 'motions'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
     stairs: ['階段', 'かいだん', 'stairs'], spiral: ['螺旋階段', 'らせん', 'spiral'], wall: ['壁', 'かべ', 'wall'], roof: ['屋根', 'やね', 'roof'], dome: ['ドーム', 'どーむ', 'dome'], table: ['机と椅子', 'つくえ', 'table'], tree: ['木', 'き', 'tree']
   });
+  for (const k in MOTIONS) places[k] = three(titled(MOTIONS[k]));
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
   let menuPage = 'main';
@@ -1174,7 +1214,7 @@
       const changed = own && Object.hasOwn(BUILT, name) && menuPage === 'library'; // Not as it came
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
-      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own ? isWorld(own.text) ? icon.world : icon.recipes : icon.make)}</svg>`;
+      else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own && isMotion(own.text) || Object.hasOwn(MOTIONS, name) ? icon.moves : own ? isWorld(own.text) ? icon.world : icon.recipes : icon.make)}</svg>`;
       b.append(Object.assign(document.createElement('span'), { textContent: w[0] }));
       if (!made) b.append(Object.assign(document.createElement('small'), { textContent: changed ? (state.english ? 'changed' : '変えた') : state.english ? w[2] : w[1] }));
       return b;
@@ -1382,6 +1422,9 @@
   icon.cabin = '<path d="M2 20 20 5l18 15z" fill="#5c5470"/><path d="M6 20h28v15H6z" fill="#b9794c"/><path d="M10 24h7v11h-7z" fill="#3a1530"/><path d="M22 24h8v6h-8z" fill="#ffd66b"/>';
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.blankworld = icon.blank;
+  icon.moves = '<path d="M20 3h7v7h-7z" fill="#e0a07c"/><path d="M14 11h11v4h7v4H22v5l7 5-3 4-9-6v-8l-6 5-3-3z" fill="#c9527f"/><path d="M17 25l3 3-7 8H7v-4h4z" fill="#8e2453"/><path d="M2 8h8v3H2zm-1 7h6v3H1z" fill="#3fb6b0"/>';
+  icon.bones = '<path d="M9 5a5 5 0 0 1 6 6l14 14a5 5 0 1 1-1 7 5 5 0 1 1-6-1L8 17a5 5 0 1 1-3-7 5 5 0 0 1 4-5z" fill="#fff1ea" stroke="#26331f" stroke-width="2"/>';
+  icon.person = '<path d="M16 3h8v8h-8z" fill="#e0a07c"/><path d="M12 12h16v12H12z" fill="#b8365a"/><path d="M8 12h4v12H8zm20 0h4v12h-4z" fill="#e0a07c"/><path d="M13 24h6v13h-6zm8 0h6v13h-6z" fill="#3d5a94"/>';
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
   icon.make = '<path d="M6 22h12v12H6z" fill="#e8394f"/><path d="M18 22h12v12H18z" fill="#ffd66b"/><path d="M18 10h12v12H18z" fill="#3fb6b0"/><path d="M33 3h4v6h-4zm-2 1.500h8v3h-8z" fill="#4a1230"/>';
   const block = (x, y, w, h, c = ['#ffa9c0', '#e8779c', '#b8365a']) => `<path d="M${x} ${y}l${w} ${-w / 2} ${w} ${w / 2} ${-w} ${w / 2}z" fill="${c[0]}"/><path d="M${x} ${y}l${w} ${w / 2}v${h}l${-w} ${-w / 2}z" fill="${c[1]}"/><path d="M${x + w} ${y + w / 2}l${w} ${-w / 2}v${h}l${-w} ${w / 2}z" fill="${c[2]}"/>`;

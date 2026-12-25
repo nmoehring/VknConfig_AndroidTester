@@ -126,15 +126,19 @@ function makeWorkshop(host) {
     try { model = await importModel(files); }
     catch (error) { console.warn(error); return host.tell(error.said ?? ['読めません。', "It can't be read."]); }
     const e = E(), n = model.triangles;
+    if (!n) return bringMoves(model); // Nothing but a motion
     e.HEAPF32.set(model.places, e._vox_model_room(0, n) >> 2);
     if (model.all.length) { e.HEAPF32.set(model.onPicture, e._vox_model_room(1, n) >> 2); e.HEAP32.set(model.pictures, e._vox_model_room(3, n) >> 2); }
     e.HEAPU32.set(model.colors, e._vox_model_room(2, n) >> 2);
     for (const p of model.all) e.HEAPU32.set(p.pixels, e._vox_model_picture(p.wide, p.tall) >> 2);
-    let good = false, was = 0;
+    let good = false, was = 0, skeleton = null;
+    e.HEAPU32.set(model.boneOf, e._vox_bone_room(n) >> 2);
+    const bones = !!model.take && giveBones(model.take, null);
     host.tell(['下で細かさを選べます。', 'Choose how fine it is.']);
     panel.open({
-      title: [model.name, model.name], values: { size: 64, solid: 1, up: model.up, turn: 0 },
+      title: [model.name, model.name], values: { size: 64, solid: 1, up: model.up, turn: 0, bones: bones ? 1 : 0 },
       rows: [
+        ...(bones ? [{ type: 'choice', k: 'bones', name: ['骨', 'Bones'], options: [[1, ['残す', 'keep them']], [0, ['形だけ', 'only the shape']]] }] : []),
         { k: 'size', name: ['細かさ', 'Resolution'], from: 8, to: 128 },
         { type: 'choice', k: 'solid', name: ['中身', 'Inside'], options: [[1, ['詰まる', 'solid']], [0, ['空', 'hollow']]] },
         { type: 'choice', k: 'up', name: ['上', 'Which way is up'], options: [[1, 'y'], [2, 'z'], [0, 'x']] },
@@ -142,15 +146,159 @@ function makeWorkshop(host) {
         { type: 'note', name: [`三角 ${n.toLocaleString('en')} 枚`, `${n.toLocaleString('en')} triangles. Colours become the closest material.`] }
       ],
       change(v) {
-        good = !!e._vox_voxelize(v.size, v.solid, v.up, v.turn);
+        good = !!(v.bones ? e._vox_bones_model(v.size, v.solid, v.up, v.turn) : e._vox_voxelize(v.size, v.solid, v.up, v.turn));
+        if (good && v.bones) { skeleton = JSON.parse(getText()); e._vox_pieces_show(); }
         if (!good) return host.tell([getText(), getText()]);
         preview();
         if (levels(1) !== was) { was = levels(1); host.frame(words(1), was); }
       },
-      done() { e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
+      done(v) {
+        if (good && v.bones) {
+          const pieces = lentWords(), l = e._vox_piece_levels();
+          e._vox_model_forget();
+          host.replace({ words: pieces[0], levels: l, text: null, name: model.name, pieces, links: skeleton.links, names: skeleton.names });
+          host.tell([`骨のある部品 ${pieces.length} 個になりました。`, `Now it is voxels, with ${pieces.length} bones.`]);
+          if (model.take.clips.length) return moves(model);
+          return;
+        }
+        e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
       cancel() { e._vox_model_forget(); back(); }
     });
   }
+
+  // --- skeletons and motions (see VoxMotion.hpp). bench.names says which bone each piece is, and bench.motions has the
+  // words of its own motions.
+  const lentWords = () => Array.from({ length: E()._vox_pieces_count() }, (_, i) => { const at = E()._vox_piece_words(i) >> 2; return E().HEAPU32.slice(at, at + E()._vox_word_count()); });
+  function giveBones(take, clip) { // To the engine. clip: how they move, or null for only what they are
+    const c = clip?.take() ?? { rate: 30, frames: 0, all: [] };
+    putText(take.bones.map(b => b.join(' ').replace(/\n/g, ' ')).join('\n'));
+    const at = E()._vox_take_room(take.bones.length, c.frames, c.rate) >> 2;
+    E().HEAPF32.set(take.rest, at);
+    E().HEAPF32.set(c.all, at + take.rest.length);
+    E()._vox_take_done();
+    return c.frames || true;
+  }
+  function person(look = 3) { // One of the people of the town
+    E()._vox_bones_person(look);
+    const { names, links } = JSON.parse(getText()), pieces = lentWords();
+    host.replace({ words: pieces[0], levels: E()._vox_piece_levels(), text: null, name: null, pieces, links, names });
+  }
+  const PEOPLE = [['店長', 'manager'], ['運転手', 'trucker'], ['学生', 'student'], ['カウボーイ', 'cowboy']];
+  function bones() {
+    if (empty(bench.words)) return host.tell(['何もありません。', 'It needs a model to put bones in.']);
+    const before = host.snapshot(), n = 1 << bench.levels;
+    if (bench.pieces) { lend(); E()._vox_pieces_show(); host.load({ words: words(1), levels: levels(1) }); }
+    const pc = v => `${v}%`, values = { kind: 0, facing: 0, hips: 50, neck: 84, wide: 0, legs: 45, front: 78, back: 22, knees: 50, elbows: 50, count: 8 };
+    { const [x0, x1, , , z0, z1] = box(0); values.facing = x1 - x0 > z1 - z0 + 1 ? 1 : 0; } // A person is wider than deep
+    const plan = v => E()._vox_bones_plan(v.kind, v.facing, v.kind ? v.legs : v.hips, v.kind ? v.front : v.neck, v.kind ? v.back : v.wide, v.knees, v.elbows, v.count);
+    let good = false;
+    const undo = () => { host.load(bench); back(); };
+    panel.open({
+      title: ['骨を入れる', 'Bones'], values, ok: ['入れる', 'Put them in'],
+      rows: v => [
+        { type: 'choice', k: 'kind', name: ['体つき', 'It is like'], options: [[0, ['人', 'a person']], [1, ['四つ足', 'four legs']], [2, ['蛇', 'a snake']]], then: (kind, was) => { const [x0, x1, , , z0, z1] = box(0), wide = x1 - x0 > z1 - z0 + 1; was.facing = kind ? +!wide : +wide; panel.draw(); } },
+        { type: 'choice', k: 'facing', name: ['向き', 'Which way it faces'], options: [[0, '→'], [1, '↓'], [2, '←'], [3, '↑']] },
+        ...(v.kind === 0 ? [{ k: 'hips', name: ['腰の高さ', 'Hips'], from: 20, to: 80, show: pc }, { k: 'neck', name: ['首の高さ', 'Neck'], from: 40, to: 98, show: pc }, { k: 'wide', name: ['胴の幅', 'Body, without the arms'], from: 0, to: 100, show: v => v ? pc(v) : host.english ? 'guess' : '自動' }, { k: 'elbows', name: ['肘', 'Elbows'], from: 20, to: 80, show: pc }, { k: 'knees', name: ['膝', 'Knees'], from: 20, to: 80, show: pc }]
+          : v.kind === 1 ? [{ k: 'legs', name: ['脚の長さ', 'How long the legs are'], from: 10, to: 80, show: pc }, { k: 'front', name: ['前脚', 'Front legs'], from: 50, to: 98, show: pc }, { k: 'back', name: ['後ろ脚', 'Back legs'], from: 2, to: 50, show: pc }, { k: 'knees', name: ['膝', 'Knees'], from: 20, to: 80, show: pc }]
+            : [{ k: 'count', name: ['骨の数', 'How many bones'], from: 3, to: 24 }]),
+        { type: 'note', name: ['色ごとに一つの骨です。', 'Each colour is a bone. For anything else, cut it into pieces yourself, and name them under Pieces.'] },
+        { type: 'button', name: ['町の人を使う', 'Use one of the people of the town'], act: () => { panel.close(); undo(); choosePerson(); } }
+      ],
+      change(v) { good = !!plan(v); if (!good) return host.tell([getText(), getText()]); E()._vox_pieces_colors(); preview(); },
+      done(v) {
+        if (!plan(v)) return undo();
+        const { names, links } = JSON.parse(getText()), pieces = lentWords();
+        Object.assign(bench, { pieces, links, names, motions: bench.motions ?? [], active: 0 });
+        host.put(pieces[0], bench.levels);
+        host.edited(before);
+        host.tell([`骨が ${pieces.length} 本入りました。`, `It has ${pieces.length} bones now.`]);
+        moves();
+      },
+      cancel: undo
+    });
+  }
+  function choosePerson() {
+    const before = host.snapshot();
+    panel.open({
+      title: ['町の人', 'Someone from the town'], values: { look: 3 }, ok: ['使う', 'Use'],
+      rows: [{ type: 'choice', k: 'look', name: ['だれ', 'Who'], options: PEOPLE.map((w, i) => [i, w]) }],
+      change(v) { E()._vox_bones_person(v.look); E()._vox_pieces_show(); preview(); host.frame(words(1), levels(1)); },
+      done(v) { person(v.look); moves(); },
+      cancel: () => host.goTo(before, true)
+    });
+  }
+  const titleOf = text => /^[ \t]*motion[ \t]+(.+)$/im.exec(text)?.[1].trim() ?? '?';
+  function bringMoves(model) { // Only a motion, for whatever is here
+    if (model.bvh) { putText(model.bvh); if (!E()._vox_take_bvh()) return host.tell([getText(), getText()]); }
+    if (!bench.names) person();
+    moves(model);
+  }
+  // Chooses a motion, fits it, and shows it moving. from: a file with motions in it, or the words of one
+  function moves(from = null) {
+    if (!bench.names) return bench.pieces || !host.big ? bones() : (host.tell(['まず骨が要ります。', 'It needs bones first.']), bones());
+    const clips = from?.bvh ? [{ name: from.name, bvh: true }] : from?.take?.clips ?? [], own = bench.motions ?? [], library = host.motions();
+    const all = [...clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })), ...(from?.text ? [{ text: from.text, name: titleOf(from.text) }] : []), ...own.filter(t => t !== from?.text).map(text => ({ text, name: titleOf(text), mine: true })), ...library.filter(t => !own.includes(t) && t !== from?.text).map(text => ({ text, name: titleOf(text) }))];
+    const before = host.snapshot(), big = Math.min(7, bench.levels + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100 };
+    let about = null, text = '', off = 0, given = null, began = performance.now(), running = 0, wasIn = 0, frames = 1;
+    lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+    const read = t => { putText(t); if (E()._vox_motion()) { host.tell([getText(), getText()]); return null; } return JSON.parse(getText()); };
+    const choose = v => {
+      const one = all[v.which];
+      if (one.clip) {
+        if (given !== one.clip) {
+          given = one.clip;
+          if (one.clip.bvh) { putText(from.bvh); frames = E()._vox_take_bvh(); } else frames = giveBones(from.take, one.clip);
+        }
+        putText(`${from.name} ${one.clip.bvh || clips.length < 2 ? '' : one.clip.name}`.trim().replace(/[\n#]/g, ' ').slice(0, 60));
+        const last = Math.max(1, frames - 1);
+        off = E()._vox_take_fit(v.loop, Math.round(last * Math.min(v.from, v.to - 1) / 100), Math.round(last * v.to / 100), v.close);
+        if (off < 0) { host.tell([getText(), getText()]); return; }
+        text = getText();
+      } else text = one.text;
+      about = read(text);
+      if (about) {
+        const missing = about.bones.filter(b => bench.names.includes(b)).length;
+        host.tell(one.clip ? [`${text.length} 文字・ずれ ${Math.round(off)}° まで・骨 ${missing}`, `${text.length.toLocaleString('en')} characters, at most ${Math.round(off)}° off. ${missing} bones move.`] : missing ? [`${text.length} 文字・骨 ${missing} 本が動きます。`, `${text.length} characters. ${missing} of ${bench.names.length} bones move.`] : ['合う骨がありません。', 'None of its bones are in this model. Name them under Pieces.']);
+      }
+    };
+    const tick = now => {
+      running = requestAnimationFrame(tick);
+      if (!about || now - wasIn < 80 || document.hidden) return;
+      wasIn = now;
+      if (!framed) E()._vox_motion_show(0, big);
+      if (!framed) { framed = true; host.frame(words(1), big); }
+      E()._vox_motion_show((now - began) / 1000 * values.speed / 100, big);
+      host.look(words(1), big);
+    };
+    const stop = () => { cancelAnimationFrame(running); };
+    const keepIt = () => {
+      const name = titleOf(text), at = own.findIndex(t => titleOf(t) === name);
+      if (values.speed !== 100) text = text.replace(/^([ \t]*seconds[ \t]+)(\S+)/im, (_, a, b) => a + +(b * 100 / values.speed).toFixed(2)).replace(/^([ \t]*go[ \t]+)(\S+)/im, (_, a, b) => a + Math.round(b * values.speed / 100));
+      bench.motions = [text, ...own.filter((_, i) => i !== at)].slice(0, 24);
+      host.edited(before, true);
+    };
+    panel.open({
+      title: ['動き', 'Motions'], values,
+      rows: v => [
+        { type: 'choice', k: 'which', name: ['動き', 'Motion'], options: all.map((m, i) => [i, m.name]), then: () => { began = performance.now(); panel.draw(); } },
+        ...(all[v.which].clip ? [
+          { type: 'choice', k: 'loop', name: ['くり返し', 'Again and again'], options: [[3, ['自動', 'guess']], [1, ['くり返す', 'yes']], [0, ['一度', 'once']], [2, ['輪を探す', 'find a loop in it']]] },
+          { k: 'from', name: ['始め', 'Starts at'], from: 0, to: 99, show: a => `${a}%` }, { k: 'to', name: ['終わり', 'Ends at'], from: 1, to: 100, show: a => `${a}%` },
+          { k: 'close', name: ['許すずれ', 'May be off by'], from: 10, to: 150, show: a => `${(a / 10).toFixed(1)}°` }] : []),
+        { k: 'speed', name: ['速さ', 'Speed'], from: 20, to: 300, show: a => `${a}%` },
+        { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text); } },
+        { type: 'button', name: ['言葉を見る', 'See its words'], act: () => { stop(); panel.close(); keepIt(); host.writeRecipe(text); } },
+        ...(all[v.which].mine ? [{ type: 'button', name: ['この動きを捨てる', 'Throw this motion away'], act: () => { stop(); panel.close(); bench.motions = own.filter(t => t !== all[v.which].text); host.edited(before, true); moves(); } }] : [])
+      ],
+      change: choose,
+      done() { stop(); if (about) { keepIt(); host.tell([`「${host.said(titleOf(text))}」を覚えました。`, `It knows “${host.said(titleOf(text))}” now.`]); } back(); host.frame(bench.pieces ? shown() : bench.words, bench.levels); },
+      cancel() { stop(); back(); host.frame(shown(), bench.levels); }
+    });
+    let framed = false;
+    running = requestAnimationFrame(tick);
+  }
+  const shown = () => { lend(); E()._vox_pieces_show(); return words(1); };
+  function lendLinks() { E()._vox_links_clear(); for (const l of bench.links) E()._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); }
 
   // --- cutting
   function cut(tool = null) {
@@ -203,6 +351,7 @@ function makeWorkshop(host) {
     bench.pieces = [...bench.pieces];
     bench.pieces[mine] = left;
     bench.pieces.push(off);
+    if (bench.names) bench.names = [...bench.names, ''];
     const other = bench.pieces.length - 1;
     lend();
     // Whatever hung on what came off goes with it
@@ -219,22 +368,26 @@ function makeWorkshop(host) {
     const before = host.snapshot();
     lend(); E()._vox_pieces_show();
     const all = words(1), l = levels(1);
-    Object.assign(bench, { pieces: null, links: [], active: 0 });
+    Object.assign(bench, { pieces: null, links: [], names: null, motions: [], active: 0 });
     host.put(all, l); host.edited(before);
     host.tell(['一つになりました。', 'One piece again.']);
   }
+  const BONES = ['hips', 'belly', 'chest', 'neck', 'head', ...['l', 'r'].flatMap(s => ['collar', 'upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot', 'toes'].map(b => `${b}.${s}`)), 'tail1', 'tail2', 'tail3'];
+  const boneChoices = () => [...new Set(['', ...(bench.names ?? []), ...BONES])];
   function pieces() {
     if (!bench.pieces) return host.tell(['一つだけです。「切る」の「分ける」か「足す」で増えます。', 'It is all one piece. Split it with Cut, or add to it with Join.']);
     const before = host.snapshot(), HOLDS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 12, 20, 40, 0];
     const values = {}, tuck = () => {
       values.active = bench.active;
+      values.bone = bench.names?.[bench.active] ?? '';
       bench.links.forEach((l, i) => { values[`h${i}`] = Math.max(0, HOLDS.indexOf(l.holds)); values[`s${i}`] = l.stiff; });
     };
     tuck();
     panel.open({
       title: ['部品', 'Pieces'], values,
       rows: () => [
-        { type: 'choice', k: 'active', name: ['どの部品', 'Working on'], options: bench.pieces.map((_, i) => [i, `${i + 1}`]), then: i => { host.activate(i); panel.draw(); } },
+        { type: 'choice', k: 'active', name: ['どの部品', 'Working on'], options: bench.pieces.map((_, i) => [i, bench.names?.[i] ? `${i + 1} ${bench.names[i]}` : `${i + 1}`]), then: i => { host.activate(i); values.bone = bench.names?.[i] ?? ''; panel.draw(); } },
+        { type: 'choice', k: 'bone', name: ['どの骨', 'It is the bone'], options: boneChoices().map(b => [b, b || ['なし', 'none']]), then: b => { bench.names = bench.pieces.map((_, i) => i === bench.active ? b : bench.names?.[i] === b ? '' : bench.names?.[i] ?? ''); if (!bench.names.some(Boolean)) bench.names = null; panel.draw(); } },
         ...bench.links.flatMap((l, i) => l.a === bench.active || l.b === bench.active ? [
           { k: `h${i}`, name: [`${l.a + 1} と ${l.b + 1} の強さ`, `Joint ${l.a + 1}–${l.b + 1} holds`], from: 0, to: HOLDS.length - 1, show: v => HOLDS[v] ? `${HOLDS[v]}×` : '∞' },
           { k: `s${i}`, name: [`${l.a + 1} と ${l.b + 1} の硬さ`, `Joint ${l.a + 1}–${l.b + 1} stiffness`], from: 0, to: 100, show: v => `${v}` },
@@ -280,6 +433,7 @@ function makeWorkshop(host) {
         else {
           const mine = bench.active ?? 0;
           bench.pieces = [...(bench.pieces ?? [bench.words]), off];
+          if (bench.names) bench.names = [...bench.names, ''];
           lend();
           const other = bench.pieces.length - 1;
           let best = null; // It hangs on whatever it touches most
@@ -380,5 +534,5 @@ function makeWorkshop(host) {
     });
   }
 
-  return { panel, part, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
+  return { panel, part, bones, moves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
 }

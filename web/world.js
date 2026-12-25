@@ -914,7 +914,8 @@ void main() {
     const b = place.build;
     if (b && place.solid) {
       if (!b.parts) letGo();
-      if (steps && b.parts.length) {
+      if (b.motion && b.parts.length) perform(b, dt);
+      else if (steps && b.parts.length) {
         const many = b.parts.length, at = engine._vox_build_step(steps, walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0) >> 2, all = engine.HEAPF32.slice(at, at + many * 10 + b.links.length);
         b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
         b.pulls = b.pulls.map((was, i) => { const v = all[many * 10 + i]; return v < 0 ? -1 : Math.max(v, was * 0.97); }); // Slowly down, or it can't be read
@@ -922,7 +923,7 @@ void main() {
       }
       for (const p of b.parts) if (p.v) {
         const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, 4), k = b.size * step;
-        out.push({ mesh: shape(`build${p.i},${step}`, () => engine._vox_build_mesh(p.i, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k, p.v[8] / k, p.v[9] / k], r: (1 << b.levels) * b.size });
+        out.push({ mesh: shape(`build${p.i},${step}`, () => b.motion ? engine._vox_puppet_mesh(p.i, step) : engine._vox_build_mesh(p.i, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k, p.v[8] / k, p.v[9] / k], r: (1 << b.levels) * b.size });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -941,12 +942,22 @@ void main() {
     const b = place.build;
     b.size = 32 / Math.max(32, 1 << b.levels) * (b.levels > 6 ? 1.5 : 1);
     for (const [name, mesh] of shapes) if (name.startsWith('build')) { drop(mesh); shapes.delete(name); }
-    const n = engine._vox_build(b.size, place.n / 2, place.n / 2, 5);
+    const n = b.motion ? engine._vox_pieces_count() : engine._vox_build(b.size, place.n / 2, place.n / 2, 5);
     b.parts = Array.from({ length: n }, (_, i) => ({ i, x: place.n / 2, y: LIFT + 10, z: place.n / 2 }));
     b.pulls = b.links.map(() => 0);
     changed = true;
   }
-  function nudge(p, x, z) { engine._vox_build_push(p.i, x * 45, 12, z * 45); }
+  function perform(b, dt) { // It follows a motion. If that goes somewhere, it goes round and round.
+    const m = b.motion, middle = place.n / 2, wide = place.n * 0.22, fast = m.go / 100 * engine._vox_puppet_hips() * b.size * m.speed;
+    m.time = (m.time ?? 0) + dt * m.speed;
+    if (!m.loops && m.time > m.seconds + 1) m.time = 0;
+    m.round = (m.round ?? Math.PI) + (m.go ? fast * dt / wide : 0);
+    const x = middle + (m.go ? Math.cos(m.round) * wide : 0), z = middle + (m.go ? Math.sin(m.round) * wide : 0), way = m.go ? m.round + Math.PI / 2 : Math.PI;
+    const at = engine._vox_motion_step(m.time, b.size, x, z, way) >> 2, all = engine.HEAPF32.slice(at, at + b.parts.length * 10);
+    b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
+    stirred = true;
+  }
+  function nudge(p, x, z) { if (place.build.motion) return; engine._vox_build_push(p.i, x * 45, 12, z * 45); }
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
@@ -1298,6 +1309,7 @@ void main() {
       if (!running) running = requestAnimationFrame(frame);
     },
     letGo() { if (place?.build?.parts) letGo(); },
+    follow(motion) { const b = place?.build; if (b) { const { time, round } = b.motion ?? {}; const was = !!b.motion; b.motion = motion && { speed: 1, time, round, ...motion }; if (was !== !!motion) letGo(); } },
     nudge() { const all = place?.build?.parts; if (all?.length) { const p = all[Math.floor(Math.random() * all.length)], a = walker.turn + (Math.random() - 0.5); nudge(p, Math.cos(a), Math.sin(a)); } },
     stop() { cancelAnimationFrame(running); running = 0; held.clear(); push.x = push.y = 0; },
     home() { world.zoom = 1; if (indoors) return; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }

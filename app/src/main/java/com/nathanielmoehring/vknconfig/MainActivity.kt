@@ -56,11 +56,15 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         frame = FrameLayout(this).apply { setBackgroundColor(Color.rgb(0xf5, 0xc3, 0xd3)) }
         setContentView(frame)
-        // The whole screen, but clear of the camera, and of the keyboard while a recipe is written
+        // The whole screen, but clear of the keyboard while a recipe is written. The page is told where the
+        // camera is, and keeps its words and buttons away from it.
         ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
             val camera = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(camera.left, camera.top, camera.right, maxOf(camera.bottom, keyboard.bottom))
+            view.setPadding(0, 0, 0, keyboard.bottom)
+            val k = resources.displayMetrics.density
+            clear = "[${camera.top / k},${camera.right / k},${camera.bottom / k},${camera.left / k}]"
+            tellPage()
             WindowInsetsCompat.CONSUMED
         }
         open()
@@ -74,6 +78,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
     }
+
+    /** Top, right, bottom and left, in the page's own pixels. The page may read it before or after it is ready. */
+    private var clear = "[0,0,0,0]"
+    private fun tellPage() { page?.evaluateJavascript("window.clearOf=$clear;window.dispatchEvent(new Event('clearof'))", null) }
 
     @SuppressLint("SetJavaScriptEnabled") // It is our own page
     private fun open() {
@@ -108,6 +116,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                tellPage()
                 if (testing) test(view)
             }
         }

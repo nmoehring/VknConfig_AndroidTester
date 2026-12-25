@@ -27,7 +27,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #176b7c;outline-offs
 </head>
 <body class="arriving"><!-- Hidden from the first moment, until it can arrive -->
 <style>
-main{user-select:none;-webkit-user-select:none;width:100%;height:100%;max-width:470px;max-height:940px;background:linear-gradient(#f9a9c7,#f08fb4);display:flex;flex-direction:column;gap:9px;padding:10px 14px 14px}
+main{user-select:none;-webkit-user-select:none;width:100%;height:100%;max-width:470px;max-height:calc(940px + var(--t,0px));background:linear-gradient(#f9a9c7,#f08fb4);display:flex;flex-direction:column;gap:9px;padding:calc(10px + var(--t,0px)) calc(14px + var(--r,0px)) calc(14px + var(--b,0px)) calc(14px + var(--l,0px))}
 @container(min-width:480px) and (min-height:700px){main{height:calc(100% - 24px);border-radius:30px 30px 44px 44px;box-shadow:inset 0 2px 0 var(--lit),inset 0 -7px 0 var(--deep),0 14px 0 #b34470}}
 main>header,#menutop{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px}
 h1{margin:0;font-size:21px;font-weight:800;line-height:1.1}
@@ -83,10 +83,10 @@ canvas[hidden]{display:none}
 #expand[hidden]{display:none}
 #expand svg{width:22px;height:22px;fill:var(--lcd)}
 /* With the 3D model, the page's own keys are there to be pressed but not seen. */
-.solid main{background:none!important;box-shadow:none!important;touch-action:none;padding:19px 16px 15px}
+.solid main{background:none!important;box-shadow:none!important;touch-action:none;padding:calc(19px + var(--t,0px)) calc(16px + var(--r,0px)) calc(15px + var(--b,0px)) calc(16px + var(--l,0px))}
 .solid main>header{padding:0 9px}
 .solid footer{padding:0 14px}
-@container(max-height:620px){.solid main{padding:16px 15px 14px}}
+@container(max-height:620px){.solid main{padding:calc(16px + var(--t,0px)) calc(15px + var(--r,0px)) calc(14px + var(--b,0px)) calc(15px + var(--l,0px))}}
 .solid #glass{background:none;position:relative;z-index:1}
 .solid #keys{position:relative;z-index:3}
 .solid main>header,.solid footer{color:transparent}
@@ -100,11 +100,13 @@ canvas[hidden]{display:none}
 .inside #shell{visibility:hidden}
 .inside #keys,.inside main>header,.inside footer{visibility:hidden}
 .inside main{background:none;box-shadow:none}
+.playing #bar{padding-top:calc(3px + var(--t,0px));padding-left:calc(8px + var(--l,0px));padding-right:calc(8px + var(--r,0px))}
 .playing #lcd button{border-radius:9px;background:#26331fd9;color:var(--lcd)}
 .playing #lcd button:active,.playing #tools button.on{background:#c9527f}
 .playing #apps button{color:var(--lcdink);background:var(--lcd);max-width:130px}
 .playing #apps{justify-content:center;grid-template-columns:repeat(4,minmax(0,130px))}
 .playing #menu h2{padding:12px}
+.playing #menutop{padding:var(--t,0px) var(--r,0px) 0 var(--l,0px)!important}
 #menutop{padding:0!important;align-items:stretch;background:var(--lcdink);color:var(--lcd)!important}
 #menutop h2{flex:1}
 #menuclose{width:52px;display:grid;place-items:center;background:none!important}
@@ -121,7 +123,7 @@ canvas[hidden]{display:none}
 .playing #soft{padding:5px 5px max(5px,env(safe-area-inset-bottom));gap:5px}
 .playing #soft button:disabled{visibility:hidden}
 .playing #soft button{height:46px;line-height:46px;font-size:16px}
-.playing #tools{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);position:absolute;z-index:1;right:8px;top:8px;gap:6px}
+.playing #tools{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);position:absolute;z-index:1;right:calc(8px + var(--r,0px));top:8px;gap:6px}
 .playing #tools button{height:44px;min-width:44px;padding:0 9px;font:16px/1 DotGothic16,"M PLUS Rounded 1c",monospace}
 .making #paints{display:flex;position:absolute;z-index:1;left:0;right:0;bottom:29px;gap:5px;padding:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
 .making #paints button{flex:none;width:40px;height:40px;border:2px solid #26331f66}
@@ -129,8 +131,8 @@ canvas[hidden]{display:none}
 /* Lying down, there is more room at the sides than above. */
 .wide #lcd{display:grid;grid-template:auto minmax(0,1fr)/minmax(110px,auto) minmax(0,1fr)}
 .wide #view{grid-area:2/1/3/3}
-.wide #bar{align-items:center;gap:14px;padding:0 12px}
-.wide #soft{background:var(--lcdink);padding:4px 5px}
+.wide #bar{align-items:center;gap:14px;padding:var(--t,0px) 12px 0 calc(12px + var(--l,0px))}
+.wide #soft{background:var(--lcdink);padding:calc(4px + var(--t,0px)) calc(5px + var(--r,0px)) 4px 5px}
 .wide #soft button{height:36px;line-height:36px;background:#e9f0dc26}
 .wide #tools{flex-direction:column;flex-wrap:nowrap;max-width:none}
 .wide.making #paints{left:6px;right:auto;top:6px;bottom:34px;width:98px;padding:0;flex-wrap:wrap;align-content:start;overflow:hidden auto;touch-action:pan-y}
@@ -176,7 +178,7 @@ canvas[hidden]{display:none}
 /* A recipe being written. It has the whole page, less what the keyboard takes. */
 #recipe{position:fixed;left:0;top:0;width:100%;height:100%;z-index:20;background:var(--key);color:var(--ink);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
 #recipe[hidden]{display:none}
-#recipe header{display:flex;align-items:center;background:var(--fn);color:#fff;padding-left:14px}
+#recipe header{padding-top:var(--t,0px);display:flex;align-items:center;background:var(--fn);color:#fff;padding-left:14px}
 #recipe h2{flex:1;margin:0;font:800 17px/1.2 "M PLUS Rounded 1c",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pinit{height:32px;padding:0 10px;margin-right:2px;border-radius:9px;background:#ffffff26;color:#fff;font-weight:800;font-size:13px;white-space:nowrap}
 #pinit.on{background:#fff;color:var(--ink)}
@@ -193,7 +195,7 @@ canvas[hidden]{display:none}
 #recipe footer [hidden]{display:none}
 </style>
 <section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="pinit" hidden></button><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="sliders"></div><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="makeit" hidden></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
-<input type="file" id="file" hidden multiple accept=".glb,.gltf,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp,model/*,application/octet-stream,image/*">
+<input type="file" id="file" hidden multiple accept=".glb,.gltf,.bvh,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp,model/*,application/octet-stream,image/*">
 <p id="splash" lang="ja" aria-hidden="true">カオスケーキ</p>
 <div id="stage">
 <main>
@@ -241,7 +243,7 @@ canvas[hidden]{display:none}
 #left{left:0;border-radius:14px 0 0 14px}#right{right:0;border-radius:0 14px 14px 0}
 #left svg{margin-right:36%}#right svg{margin-left:36%}#up svg{margin-bottom:20%}#down svg{margin-top:20%}
 footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
-@container(max-height:620px){main{gap:6px;padding-block:7px 8px}footer{display:none}.k.f{height:27px}.k{height:31px}.k small{font-size:11px;margin:0}#pad{height:70px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
+@container(max-height:620px){main{gap:6px;padding-block:calc(7px + var(--t,0px)) calc(8px + var(--b,0px))}footer{display:none}.k.f{height:27px}.k{height:31px}.k small{font-size:11px;margin:0}#pad{height:70px}#keys{gap:6px}#apps{gap:5px;padding:5px}#apps button{gap:2px;padding:4px 2px 3px}#apps svg{max-width:28px}}
 </style>
   <div id="keys">
     <div class="row" id="fkeys"></div>

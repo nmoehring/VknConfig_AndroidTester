@@ -16,6 +16,7 @@
 #include "Voxigen/include/VoxMind.hpp"
 #include "Voxigen/include/VoxPerson.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
+#include "Voxigen/include/VoxMotion.hpp"
 #include "Voxigen/include/VoxWalker.hpp"
 #include "Voxigen/include/VoxWorkshop.hpp"
 
@@ -499,6 +500,193 @@ extern "C"
     }
     EMSCRIPTEN_KEEPALIVE void vox_build_mesh(int piece, int step) { g_mesh = voxigen::meshTree(g_build->tree(piece), static_cast<uint32_t>(step)); }
 
+    static std::string quoted(const std::string &s)
+    {
+        std::string out = "\"";
+        for (char c : s)
+            if (c == '"' || c == '\\') out += '\\', out += c;
+            else if (static_cast<unsigned char>(c) >= 32) out += c;
+        return out + '"';
+    }
+    // --- Skeletons and motions (see VoxMotion.hpp)
+    static voxigen::Take g_take;
+    static voxigen::Puppet g_puppet;
+    static voxigen::Motion g_motion;
+    static std::vector<float> g_poses; // Of a take that comes from the page
+    static int g_poseFrames = 0;
+    static std::vector<std::string> lines(const std::string &text)
+    {
+        std::vector<std::string> out;
+        for (size_t at = 0; at <= text.size();)
+        {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            out.push_back(text.substr(at, end - at)), at = end + 1;
+        }
+        return out;
+    }
+    /// The colours of the triangles are the bones they are on, from 1, in a room of their own
+    static std::vector<uint32_t> g_boneOf;
+    EMSCRIPTEN_KEEPALIVE uint32_t *vox_bone_room(int triangles) { g_boneOf.assign(static_cast<size_t>(triangles), 0); return g_boneOf.data(); }
+    /// A take from the page. vox_text has a line for each bone: which one it hangs on, and its name.
+    /// The answer is room for seven numbers for each, x y z and its turn x y z w: at rest, and then in every frame.
+    EMSCRIPTEN_KEEPALIVE float *vox_take_room(int bones, int frames, float rate)
+    {
+        g_take = {};
+        g_take.rate = rate;
+        const auto all = lines(g_text);
+        for (int i = 0; i < bones; ++i)
+        {
+            const std::string &line = all[std::min(static_cast<size_t>(i), all.size() - 1)];
+            const size_t space = line.find(' ');
+            voxigen::Take::Bone b;
+            b.above = std::atoi(line.c_str()), b.name = space == std::string::npos ? "" : line.substr(space + 1);
+            if (b.above >= i) b.above = -1;
+            g_take.bones.push_back(b);
+        }
+        g_poseFrames = frames;
+        g_poses.assign(static_cast<size_t>(bones) * 7 * static_cast<size_t>(frames + 1), 0);
+        return g_poses.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_take_done()
+    {
+        const float *p = g_poses.data();
+        const auto pose = [&] { const voxigen::Rig::Pose q{{p[0], p[1], p[2]}, {p[6], p[3], p[4], p[5]}}; p += 7; return q; };
+        for (auto &b : g_take.bones) b.rest = pose();
+        g_take.frames.assign(static_cast<size_t>(g_poseFrames), {});
+        for (auto &f : g_take.frames)
+            for (size_t i = 0; i < g_take.bones.size(); ++i) f.push_back(pose());
+        g_poses = {};
+    }
+    /// Reads a .bvh file from vox_text. Says how many frames it has, or 0 and why not.
+    EMSCRIPTEN_KEEPALIVE int vox_take_bvh()
+    {
+        try { g_take = voxigen::Take::fromBvh(g_text); return static_cast<int>(g_take.frames.size()); }
+        catch (const std::exception &error) { return failed(error); }
+    }
+    EMSCRIPTEN_KEEPALIVE float vox_take_rate() { return static_cast<float>(g_take.rate); }
+    /// Finds the waves for frames from to to. how: 0 once, 1 a loop, 2 finds a loop in it, 3 guesses. close is in tenths of a
+    /// degree. The motion is left in vox_text, called what was there, and the answer is how far off it is at most, in degrees, or -1.
+    EMSCRIPTEN_KEEPALIVE float vox_take_fit(int how, int from, int to, int close)
+    {
+        try
+        {
+            double off = 0;
+            voxigen::Motion m = voxigen::Motion::from(g_take, {static_cast<voxigen::Motion::Fit::Loop>(how), from, to, close / 10.0}, &off);
+            if (!g_text.empty()) m.name = g_text;
+            g_text = m.write();
+            return static_cast<float>(off);
+        }
+        catch (const std::exception &error) { return static_cast<float>(failed(error)) - 1; }
+    }
+    /// Takes the pieces of a skeleton as the ones being worked on, and writes the bones in vox_text: the piece it hangs on and the
+    /// place x y z of the joint, and its name
+    static int taken(voxigen::Puppet puppet)
+    {
+        g_puppet = std::move(puppet);
+        g_pieces = g_puppet.pieces();
+        g_text = "{\"names\":[";
+        std::string more;
+        for (const auto &n : g_puppet.names()) g_text += std::exchange(more, ",") + quoted(n);
+        g_text += "],\"links\":[", more.clear();
+        for (const auto &j : g_puppet.joints())
+            g_text += std::exchange(more, ",") + "{\"a\":" + std::to_string(j.a) + ",\"b\":" + std::to_string(j.b) + ",\"at\":[" + std::to_string(j.at.x) + "," + std::to_string(j.at.y) + "," + std::to_string(j.at.z) + "],\"holds\":0,\"stiff\":25}";
+        g_text += "]}";
+        return static_cast<int>(g_pieces.size());
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_bones_person(int look) { return taken(voxigen::Puppet::person(look)); }
+    /// Puts bones in the model that is being made. how: person, four legs or a snake
+    EMSCRIPTEN_KEEPALIVE int vox_bones_plan(int kind, int facing, float a, float b, float c, float knees, float elbows, int count)
+    {
+        voxigen::Puppet::Plan p;
+        p.kind = static_cast<voxigen::Puppet::Kind>(kind), p.facing = facing, p.knees = knees, p.elbows = elbows, p.count = count;
+        if (kind == 0) p.hips = a, p.neck = b, p.wide = c;
+        if (kind == 1) p.legs = a, p.front = b, p.back = c;
+        try { return taken(voxigen::Puppet::planned(g_tree, p)); }
+        catch (const std::exception &error) { return failed(error); }
+    }
+    /// The imported model in pieces, by the bones it came with
+    EMSCRIPTEN_KEEPALIVE int vox_bones_model(int size, int solid, int up, int turn)
+    {
+        try
+        {
+            const voxigen::VoxDag tree = voxigen::voxelize(g_model, {size, solid != 0, up, turn});
+            std::vector<std::array<double, 3>> points;
+            for (const auto &b : g_take.bones) points.push_back({b.rest.at.x, b.rest.at.y, b.rest.at.z});
+            std::swap(g_model.colors, g_boneOf);
+            voxigen::VoxDag tags{1};
+            try { tags = voxigen::voxelize(g_model, {size, solid != 0, up, turn, true}, &points); }
+            catch (...) { std::swap(g_model.colors, g_boneOf); throw; }
+            std::swap(g_model.colors, g_boneOf);
+            auto bones = g_take.bones;
+            for (size_t i = 0; i < bones.size(); ++i) bones[i].rest.at = {points[i][0], points[i][1], points[i][2]};
+            return taken(voxigen::Puppet::from(tree, tags, bones));
+        }
+        catch (const std::exception &error) { return failed(error); }
+    }
+    EMSCRIPTEN_KEEPALIVE const uint32_t *vox_piece_words(int i) { g_words = g_pieces[static_cast<size_t>(i)].flatten(); return g_words.data(); }
+    EMSCRIPTEN_KEEPALIVE int vox_pieces_count() { return static_cast<int>(g_pieces.size()); }
+    EMSCRIPTEN_KEEPALIVE void vox_puppet_mesh(int piece, int step) { g_mesh = voxigen::meshTree(g_puppet.pieces()[static_cast<size_t>(piece)], static_cast<uint32_t>(step)); }
+    EMSCRIPTEN_KEEPALIVE int vox_piece_levels() { return g_pieces.empty() ? 0 : static_cast<int>(g_pieces[0].levels()); }
+    /// Each piece in a colour of its own, to see the skeleton
+    EMSCRIPTEN_KEEPALIVE void vox_pieces_colors()
+    {
+        static constexpr std::array<voxigen::Material, 8> COLORS{4, 2, 6, 21, 18, 12, 9, 22};
+        if (g_pieces.empty()) return;
+        std::vector<std::vector<voxigen::Material>> grids;
+        for (const auto &p : g_pieces) grids.push_back(p.grid());
+        const size_t n = g_pieces[0].size();
+        voxigen::VoxDag all{g_pieces[0].levels()};
+        all.build([&](uint32_t x, uint32_t y, uint32_t z) -> voxigen::Material
+        {
+            for (size_t i = 0; i < grids.size(); ++i)
+                if (grids[i][(z * n + y) * n + x]) return COLORS[i % COLORS.size()];
+            return 0;
+        });
+        g_shown = std::move(all);
+    }
+    /// What can move: the pieces and joints that were lent, with their names in vox_text, one on each line
+    EMSCRIPTEN_KEEPALIVE void vox_puppet()
+    {
+        std::vector<voxigen::Puppet::Joint> joints;
+        for (const auto &l : g_links) joints.push_back({l.a, l.b, l.at});
+        g_puppet = {g_pieces, lines(g_text), joints};
+    }
+    /// Reads the motion in vox_text. The answer is 0 and what there is to say about it, or the line that is wrong and one more, and why.
+    EMSCRIPTEN_KEEPALIVE int vox_motion()
+    {
+        try
+        {
+            g_motion = voxigen::Motion::read(g_text);
+            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"bones\":[";
+            std::string more;
+            for (const auto &n : g_motion.bones()) g_text += std::exchange(more, ",") + quoted(n);
+            g_text += "]}";
+            return 0;
+        }
+        catch (const voxigen::Motion::Wrong &wrong) { g_text = wrong.why; return 1 + wrong.line; }
+    }
+    /// Shows it as it is at that moment, in a box of so many levels
+    EMSCRIPTEN_KEEPALIVE void vox_motion_show(float seconds, int levels) { g_shown = g_puppet.drawn(g_motion, seconds, static_cast<uint32_t>(levels)); }
+    /// The same numbers as vox_build_step, for the puppet standing at x, z and facing that way, with voxels that long
+    EMSCRIPTEN_KEEPALIVE const float *vox_motion_step(float seconds, float scale, float x, float z, float way)
+    {
+        static std::vector<float> out;
+        out.clear();
+        const auto poses = g_puppet.pose(g_motion, seconds);
+        const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
+        const voxigen::Quat turn = voxigen::about({0, 1, 0}, -way) * voxigen::back(g_puppet.facing());
+        for (size_t i = 0; i < poses.size(); ++i)
+        {
+            voxigen::Vec3 at = voxigen::turned(turn, (poses[i].at - voxigen::Vec3{half, 0, half}) * scale) + voxigen::Vec3{x, 0, z};
+            at.y += floorAt(x, z, 1e9);
+            const voxigen::Quat q = turn * poses[i].turn;
+            const voxigen::Vec3 c = g_puppet.center(static_cast<int>(i)) * scale;
+            for (double v : {at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.x, c.y, c.z}) out.push_back(static_cast<float>(v));
+        }
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE float vox_puppet_hips() { return static_cast<float>(g_puppet.hips()); }
+
     /// The people of the place that was read last
     EMSCRIPTEN_KEEPALIVE void vox_people()
     {
@@ -628,14 +816,6 @@ extern "C"
     static voxigen::Recipe::State g_given;
     static bool g_follows = false;
     static voxigen::Recipe &running(int which) { return which ? *g_place : *g_program; }
-    static std::string quoted(const std::string &s)
-    {
-        std::string out = "\"";
-        for (char c : s)
-            if (c == '"' || c == '\\') out += '\\', out += c;
-            else if (static_cast<unsigned char>(c) >= 32) out += c;
-        return out + '"';
-    }
     static std::string about(voxigen::Recipe &p)
     {
         std::string out = "\"state\":{", more;
