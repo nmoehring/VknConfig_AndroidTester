@@ -740,8 +740,24 @@ void main() {}`;
   }
   const built = () => place.done >= place.steps && !place.waits.length && place.solid;
   const burning = () => patties.some(p => p.down > 26);
+  const others = p => (place.walks ? [...people, walker] : people).filter(o => o !== p);
+  function around(p) { // Towards the goal, curving past whoever is near, on the right
+    let x = p.goal[0] - p.x, z = p.goal[1] - p.z;
+    const far = Math.hypot(x, z) || 1, [x0, x1, z0, z1] = p.room;
+    x /= far; z /= far;
+    for (const o of others(p)) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z) || 1, near = (20 - d) / 20 * 1.5, ox = (o.x - p.x) / d, oz = (o.z - p.z) / d;
+      if (near <= 0) continue;
+      const ahead = Math.max(0, ox * x + oz * z);
+      x -= (ox * 0.6 + oz * ahead) * near;
+      z -= (oz * 0.6 - ox * ahead) * near;
+    }
+    x += p.x < x0 ? 0.5 : p.x > x1 ? -0.5 : 0; z += p.z < z0 ? 0.5 : p.z > z1 ? -0.5 : 0;
+    return [p.x + x * far, p.z + z * far];
+  }
   function wish(p, now) { // About once a second or two: where to go, and what to look at
-    if (now < p.think) return;
+    const crowded = p.does === 'roam' && !p.goal && others(p).some(o => o !== walker && Math.hypot(o.x - p.x, o.z - p.z) < 13);
+    if (now < p.think && !crowded) return;
     p.think = now + 1 + wild() * 1.5;
     const [x0, x1, z0, z1] = p.room, me = place.grill && p.i === 0;
     const near = p.goal && Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) < 6;
@@ -749,7 +765,10 @@ void main() {}`;
     else if (me && p.does === 'roam' && burning() && Math.abs(p.z - 64) > 8) p.goal = [40, 64]; // He smells it
     else if (near || !p.goal) {
       if (near && p.does === 'roam' && wild() < 0.75) { p.goal = null; p.think = now + 4 + wild() * 7; }
-      else p.goal = [x0 + wild() * (x1 - x0), z0 + wild() * (z1 - z0)];
+      else for (let i = 0; i < 8; ++i) { // Somewhere with room, that nobody else is heading for
+        p.goal = [x0 + wild() * (x1 - x0), z0 + wild() * (z1 - z0)];
+        if (others(p).every(o => Math.hypot(o.x - p.goal[0], o.z - p.goal[1]) > 22 && !(o.goal && Math.hypot(o.goal[0] - p.goal[0], o.goal[1] - p.goal[1]) < 22))) break;
+      }
       if (place.grill && p.i && wild() < 0.4 && p.goal) p.goal = [68, 25 + wild() * 60]; // To the counter
     }
     p.face = !p.goal && (me || Math.hypot(p.x - walker.x, p.z - walker.z) < 70) ? [me && !burning() && wild() < 0.4 ? 90 : walker.x, walker.z] : null;
@@ -779,7 +798,7 @@ void main() {}`;
       if (steps && !p.down) {
         wish(p, now);
         const turnTo = (x, z) => { const off = Math.atan2(z - p.z, x - p.x) - p.way; return off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; };
-        const to = p.goal ?? p.face;
+        const to = p.goal ? around(p) : p.face;
         let forward = 0, turn = 0, look = 0;
         if (to) {
           const off = turnTo(...to);
@@ -793,10 +812,10 @@ void main() {}`;
         engine._vox_person_order(p.i, p.forward, p.turning, look);
         // Room between people, and between them and the furniture
         let dx = 0, dz = 0;
-        for (const o of place.walks ? [...people, walker] : people) { const x = p.x - o.x, z = p.z - o.z, d = Math.hypot(x, z); if (o !== p && d > 0.1 && d < 13) { dx += x / d * (13 - d); dz += z / d * (13 - d); } }
+        for (const o of others(p)) { const x = p.x - o.x, z = p.z - o.z, d = Math.hypot(x, z); if (d > 0.1 && d < 13) { dx += x / d * (13 - d); dz += z / d * (13 - d); } }
         const [x0, x1, z0, z1] = p.room;
         dx += Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1); dz += Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
-        if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.2 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.2 * steps, 0);
+        if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0);
       }
       const at = engine._vox_person_step(p.i, steps) >> 2, v_ = engine.HEAPF32.subarray(at, at + PARTS * 10 + 5), more = PARTS * 10;
       Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[more + 1], left: p.left + (v_[more + 2] - p.left) * 0.1, right: p.right + (v_[more + 3] - p.right) * 0.1 });
