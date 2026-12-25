@@ -977,7 +977,7 @@
   function report(r) {
     if (!walking || performance.now() < quiet) return;
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
-    if (world.place && world.place.done < world.place.steps) return;
+    if (world.place && !world.place.solid) { const k = Math.min(99, Math.round(100 * world.place.done / Math.max(1, world.place.steps))); return tell([`育っています ${k}%`, `Growing, ${k}%`]); }
     if (world.place?.grill && world.people.length) { const p = world.people[0], l = Math.round(100 * p.left / Math.max(0.1, p.left + p.right)); return tell([`店長の重さ 左${l} 右${100 - l}・${Math.round(r.fps)} fps`, `His weight: left ${l}, right ${100 - l}. ${Math.round(r.fps)} fps`]); }
     if (world.place?.build) {
       const b = world.place.build, broke = b.links.map((l, i) => b.pulls[i] < 0 ? i : -1).filter(i => i >= 0), name = i => `${b.links[i].a + 1}–${b.links[i].b + 1}`;

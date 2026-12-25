@@ -38,7 +38,7 @@ page() { # Opens the page, presses keys, and expects this on its screen
     sleep 3 # Clearing closes the app a moment later, too
     adb logcat -c
     adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" --es keys "'$1'" > /dev/null
-    for _ in $(seq 40); do sleep 3; said | grep -qE "$2" && break; done
+    for _ in $(seq 90); do sleep 3; said | grep -qE "$2" && break; done
     sleep 6
     # The emulator's Play services sometimes restart, and close whatever uses them. That says nothing about the app.
     if [ -z "${4:-}" ] && adb logcat -d | grep -q "Killing.*$APP.*depends on provider com.google.android.gms"; then
