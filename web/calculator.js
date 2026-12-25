@@ -306,17 +306,17 @@
     p.on = s => p.presets.indexOf(p.get(s));
   }
 
-  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
+  let state = { program: 'cake', english: false, top: 30, middle: 90, bottom: 170, layer: 0, eaten: 1, seed: 0, code: 686, rule: 30, shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let caret = 0, chosen = null, lastRewrite = null; // Where typing goes, which part is chosen, and the last ∂ or ∫
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'by', 'reach', 'filled'];
+  const numeric = ['top', 'middle', 'bottom', 'layer', 'eaten', 'seed', 'code', 'rule', 'shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
     if (!saved || !programs[saved.program]) return;
-    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, by: 1, reach: 4, filled: 1 };
+    const limits = { layer: 2, eaten: 4, seed: 99, code: 1023, shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
@@ -386,12 +386,12 @@
   // The buttons of a full window. They belong to what is being done, not to the calculator.
   const extras = {
     turn: ['横', 'よこ', 'turn'], done: ['終わる', 'おわる', 'done'], undo: ['戻る', 'もどる', 'undo'], save: ['保存', 'ほぞん', 'save'],
-    draw: ['計測', 'けいそく', 'measure'], 'par': ['左右', 'さゆう', 'mirror'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
+    draw: ['計測', 'けいそく', 'measure'], pixel: ['ドット', 'どっと', 'pixels'], 'par': ['左右', 'さゆう', 'mirror'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
   };
   function drawTools() {
     const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
-    const names = walking ? ['draw', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', 'par', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
-    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    const names = walking ? ['pixel', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', 'par', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (state.retro ? ['なめらか', '', 'smooth'] : ['ドット', '', 'pixels'])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
     if (!big) return $('paints').replaceChildren();
     if ($('paints').children.length !== 22) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
@@ -836,7 +836,7 @@
     closeRecipe();
   });
   $('recipeclose').addEventListener('click', closeRecipe);
-  function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; }
+  function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; world.retro = !!state.retro; }
   let quiet = 0;
   function report(r) {
     if (!walking || performance.now() < quiet) return;
@@ -1049,6 +1049,7 @@
     if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
     if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
       if (key === 'draw') return outsideKey(5);
+      if (key === 'pixel') { state.retro ^= 1; useOutside(); keep(); return labels(); }
       if (key === '+' || key === '−') { world.zoom = Math.min(12, Math.max(1, world.zoom * (key === '+' ? 1.5 : 1 / 1.5))); quiet = performance.now() + 2500; return tell([`望遠鏡 ${world.zoom.toFixed(1)}倍`, `Telescope ×${world.zoom.toFixed(1)}`]); }
       if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }

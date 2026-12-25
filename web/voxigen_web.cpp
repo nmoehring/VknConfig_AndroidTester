@@ -220,11 +220,22 @@ extern "C"
         return k.high;
     }
     static std::vector<float> g_floors; // In a place grown from a recipe: how high its ground is
-    static int g_wide = 0;
+    static int g_wide = 0, g_fine = 1; // How many voxels wide it is, and how many of them are as long as one of the land's
+    static constexpr int FLOORS = 3; // One over the other
+    /// Of the floors here, the highest that can be stepped up to from this height, or else the lowest
+    static double floorAt(double x, double z, double from)
+    {
+        const float *here = &g_floors[static_cast<size_t>(std::clamp(static_cast<int>(std::floor(z * g_fine)), 0, g_wide - 1) * g_wide + std::clamp(static_cast<int>(std::floor(x * g_fine)), 0, g_wide - 1)) * FLOORS];
+        double best = here[0];
+        for (int i = 1; i < FLOORS; ++i)
+            if (here[i] > 0 && here[i] <= from + 3.6)
+                best = here[i];
+        return best;
+    }
     static double ground(double x, double z)
     {
         if (!g_floors.empty())
-            return g_floors[static_cast<size_t>(std::clamp(static_cast<int>(std::floor(z)), 0, g_wide - 1) * g_wide + std::clamp(static_cast<int>(std::floor(x)), 0, g_wide - 1))];
+            return floorAt(x, z, -1);
         x -= 0.5, z -= 0.5;
         const int ix = static_cast<int>(std::floor(x)), iz = static_cast<int>(std::floor(z));
         const double u = x - ix, v = z - iz;
@@ -280,15 +291,15 @@ extern "C"
             const size_t i = g_people.size();
             g_people.push_back(std::make_unique<voxigen::Person>([i](double x, double z)
             {
-                const double y = ground(x, z);
+                const double y = floorAt(x, z, g_stands[i]);
                 return std::abs(y - g_stands[i]) > STEP ? g_stands[i] : y;
             }, static_cast<voxigen::Person::Look>(p.look)));
         }
     }
-    EMSCRIPTEN_KEEPALIVE void vox_person_place(int i, float x, float z, float way) { g_stands[i] = ground(x, z), g_people[i]->place(x, z, way); }
+    EMSCRIPTEN_KEEPALIVE void vox_person_place(int i, float x, float z, float way) { g_stands[i] = floorAt(x, z, -1), g_people[i]->place(x, z, way); }
     EMSCRIPTEN_KEEPALIVE void vox_person_order(int i, float forward, float turn, float look) { g_people[i]->order(forward, turn), g_people[i]->look(look); }
     EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above) { g_people[i]->push({x, y, z}, above); }
-    /// As vox_walker_step, for ten parts, and then: whether they have fallen, their way, the share
+    /// As vox_walker_step, for fifteen parts, and then: whether they have fallen, their way, the share
     /// of their weight on the left foot and on the right, and whether they are stepping.
     EMSCRIPTEN_KEEPALIVE const float *vox_person_step(int i, int frames)
     {
@@ -296,13 +307,13 @@ extern "C"
         voxigen::Person &p = *g_people[i];
         for (; frames > 0; --frames)
         {
-            const auto at = p.pose(voxigen::Person::Trunk).at;
-            const double under = ground(at.x, at.z);
+            const auto at = p.pose(voxigen::Person::Pelvis).at;
+            const double under = floorAt(at.x, at.z, g_stands[i]);
             if (std::abs(under - g_stands[i]) <= STEP)
                 g_stands[i] = under;
             double dx = 0, dz = 0;
             for (auto [u, v] : {std::pair{5, 0}, std::pair{-5, 0}, std::pair{0, 5}, std::pair{0, -5}})
-                if (std::abs(ground(at.x + u, at.z + v) - g_stands[i]) > STEP)
+                if (std::abs(floorAt(at.x + u, at.z + v, g_stands[i]) - g_stands[i]) > STEP)
                     dx -= u, dz -= v;
             if (dx != 0 || dz != 0)
                 p.push({dx * 0.03, 0, dz * 0.03}, 0);
@@ -313,14 +324,15 @@ extern "C"
         {
             const auto pose = p.pose(part);
             const auto c = p.center(part);
-            for (double v : {pose.at.x, pose.at.y, pose.at.z, pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w, c.x, c.y, c.z})
+            const double k = 1 / voxigen::Person::SCALE; // Its middle in its own, smaller voxels
+            for (double v : {pose.at.x, pose.at.y, pose.at.z, pose.turn.x, pose.turn.y, pose.turn.z, pose.turn.w, c.x * k, c.y * k, c.z * k})
                 *o++ = static_cast<float>(v);
         }
         for (double v : {p.fallen() ? 1.0 : 0.0, p.way(), p.weightOn(0), p.weightOn(1), p.stepping() ? 1.0 : 0.0})
             *o++ = static_cast<float>(v);
         return out.data();
     }
-    EMSCRIPTEN_KEEPALIVE void vox_person_mesh(int part, int look) { g_mesh = voxigen::meshTree(voxigen::Person::growPart(part, static_cast<voxigen::Person::Look>(look)), 1); }
+    EMSCRIPTEN_KEEPALIVE void vox_person_mesh(int part, int look, int step) { g_mesh = voxigen::meshTree(voxigen::Person::growPart(part, static_cast<voxigen::Person::Look>(look)), static_cast<uint32_t>(step)); }
 
     // --- Places grown from a text (see VoxRecipe.hpp)
     /// Reads the recipe in vox_text, and says how many steps it has. If it can't be read, the
@@ -332,13 +344,13 @@ extern "C"
         g_text = g_place->good() ? g_place->name() : g_place->error();
         return g_place->good() ? static_cast<int>(g_place->steps()) : -1 - g_place->line();
     }
-    /// How wide it is, the view (x, y, z, degrees, whether you walk), whether there is a grill and
+    /// How wide it is and how fine its voxels are (all lengths are in those), the view (x, y, z, degrees, whether you walk), whether there is a grill and
     /// where (4), how many people there are, and for each: look, x, z, and from and to for both
     EMSCRIPTEN_KEEPALIVE const int *vox_place_about()
     {
         static std::vector<int> out;
         const voxigen::Recipe &p = *g_place;
-        out = {static_cast<int>(p.size())};
+        out = {static_cast<int>(p.size()), p.fine()};
         out.insert(out.end(), p.view().begin(), p.view().end());
         const auto grill = p.grill().value_or(std::array<int, 3>{});
         out.insert(out.end(), {p.grill().has_value(), grill[0], grill[1], grill[2], static_cast<int>(p.people().size())});
@@ -346,31 +358,39 @@ extern "C"
             out.insert(out.end(), {q.look, q.x, q.z, q.fromX, q.toX, q.fromZ, q.toZ});
         return out.data();
     }
-    EMSCRIPTEN_KEEPALIVE void vox_place_grow(int step)
+    /// Grows it up to a step. The answer is a list of the chunks that are different now: how many, how
+    /// many there are across and up, and then their numbers.
+    EMSCRIPTEN_KEEPALIVE const int *vox_place_grow(int step)
     {
+        static std::vector<int> out;
         g_place->grow(static_cast<size_t>(std::max(0, step)));
-        g_mesh = voxigen::meshTree(g_place->tree(), 1);
+        const auto changes = g_place->changes();
+        out = {static_cast<int>(changes.size()), g_place->chunks(), g_place->stories()};
+        out.insert(out.end(), changes.begin(), changes.end());
+        return out.data();
     }
+    EMSCRIPTEN_KEEPALIVE void vox_place_chunk(int which, int step) { g_mesh = g_place->chunk(which, static_cast<uint32_t>(step)); }
     /// Its bare ground, one voxel thick, to lay around it: what grows on the ground goes on past
-    /// the edges, and what is built on it does not.
+    /// the edges, and what is built on it does not. In voxels twice as large if there are 256.
     EMSCRIPTEN_KEEPALIVE void vox_place_around(int y, int step)
     {
         const voxigen::Recipe &p = *g_place;
-        const uint32_t n = p.size(), h = static_cast<uint32_t>(std::clamp(y, 0, static_cast<int>(n) - 1));
+        const uint32_t n = p.size(), k = n > 128 ? n / 128 : 1, h = static_cast<uint32_t>(std::clamp(y, 0, static_cast<int>(p.tall()) - 1));
         std::array<int, voxigen::MaterialCount> edge{};
         for (uint32_t i = 0; i < n; ++i)
             for (auto [x, z] : {std::pair{i, 0u}, std::pair{i, n - 1}, std::pair{0u, i}, std::pair{n - 1, i}})
                 ++edge[p.get(x, h, z)];
         const auto common = static_cast<voxigen::Material>(std::max_element(edge.begin(), edge.end()) - edge.begin());
         uint32_t levels = 0;
-        while (1u << levels < n)
+        while (1u << levels < n / k)
             ++levels;
         voxigen::VoxDag tree{levels};
         tree.build([&](uint32_t x, uint32_t v, uint32_t z) -> voxigen::Material
         {
             if (v)
                 return 0;
-            for (uint32_t up = h + 1; up < n; ++up)
+            x *= k, z *= k;
+            for (uint32_t up = h + 1; up < p.tall(); ++up)
                 if (p.get(x, up, z))
                     return common;
             const voxigen::Material m = p.get(x, h, z);
@@ -384,12 +404,29 @@ extern "C"
         g_floors.clear();
         if (lift < 0)
             return;
-        g_wide = static_cast<int>(g_place->size());
+        g_wide = static_cast<int>(g_place->size()), g_fine = g_place->fine();
         for (int z = 0; z < g_wide; ++z)
             for (int x = 0; x < g_wide; ++x)
-                g_floors.push_back(static_cast<float>(lift + g_place->floor(x, z)));
+                for (int k = 0, y = 0; k < FLOORS; ++k)
+                {
+                    y = y < 0 ? -1 : g_place->floor(x, z, y);
+                    g_floors.push_back(y < 0 ? (k ? -1.0f : static_cast<float>(lift) - 1.0f) : static_cast<float>(lift) + static_cast<float>(y) / static_cast<float>(g_fine));
+                    y = y < 0 ? -1 : y + 1;
+                }
     }
-    EMSCRIPTEN_KEEPALIVE float vox_ground(float x, float z) { return static_cast<float>(ground(x, z)); }
+    /// Whether there is something over this place
+    EMSCRIPTEN_KEEPALIVE int vox_place_roof(float x, float y, float z)
+    {
+        const int n = static_cast<int>(g_place->size()), t = static_cast<int>(g_place->tall()), i = static_cast<int>(std::floor(x * g_fine)), k = static_cast<int>(std::floor(z * g_fine));
+        if (i < 0 || k < 0 || i >= n || k >= n)
+            return 0;
+        for (int j = std::max(0, static_cast<int>(y * g_fine)); j < t; ++j)
+            if (g_place->get(i, j, k))
+                return 1;
+        return 0;
+    }
+    /// The floor under someone whose feet are at this height
+    EMSCRIPTEN_KEEPALIVE float vox_ground(float x, float z, float from) { return static_cast<float>(floorAt(x, z, from)); }
     /// A patty, done: 0 raw to 3 burnt on its lower and upper half
     EMSCRIPTEN_KEEPALIVE void vox_patty_mesh(int lower, int upper)
     {

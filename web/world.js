@@ -67,12 +67,13 @@ in vec3 world;
 in vec3 local;
 flat in vec3 normal;
 flat in uint kind;
-uniform vec3 palette[32];
+uniform vec3 palette[64];
 uniform vec4 lamp;        // Colour of the lantern the walker carries, and how far it reaches
 uniform vec3 dim;         // Light from the whole sky
 uniform vec4 tint;        // The colour of the hour, and how far everything takes it on
 uniform mat4 fromSun;
 uniform vec4 shade;       // Middle of the shadow map on the ground, its reach, and whether to use it
+uniform float retro;      // 1 for a few flat tones, mixed by a pattern, as on an old screen
 uniform vec2 dark;        // How dark the hour is, and whether darkness is a colour
 uniform float dot_;       // 1 when this is so far away that it is only a dark speck
 uniform float solid;      // Less than 1 for the blur behind something moving
@@ -101,7 +102,7 @@ vec3 darken(vec3 base, float d) {
   vec3 hue = d < 0.64 ? mix(vec3(1.0, 0.13, 0.10), vec3(0.40, 0.07, 0.62), smoothstep(0.32, 0.64, d))
                       : mix(vec3(0.40, 0.07, 0.62), vec3(0.03, 0.10, 0.66), smoothstep(0.64, 0.96, d));
   float bright = 0.10 + 1.25 * dot(base, vec3(0.30, 0.55, 0.15));
-  return mix(base, bright * hue, 0.88 * smoothstep(0.02, 0.34, d)) * mix(1.15, 0.42, d);
+  return mix(base, bright * hue, mix(0.60, 0.88, smoothstep(0.0, 0.5, dark.x)) * smoothstep(0.02, 0.34, d)) * mix(1.15, 0.42, d);
 }
 // How much of the sun gets here, over a circle on this face as wide as a few voxels. The edge of a
 // shadow is then wide enough to go through every colour, and a small thing's shadow never gets
@@ -122,14 +123,19 @@ float softSunlight() {
   }
   return mix(sum / 16.0, 1.0, smoothstep(0.8, 1.0, edge));
 }
+float pattern() { // Bayer's, four by four
+  ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+  int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1);
+  return (float(v) + 0.5) / 16.0;
+}
 void main() {
-  vec3 base = palette[kind & 31u];
+  vec3 base = palette[kind & 63u];
   base *= base;
   // Faint seams between voxels, while they are big enough on screen to see
   vec3 wide = fwidth(local);
   vec3 near = abs(fract(local) - 0.5);
   vec3 seam = smoothstep(0.5 - 1.5 * wide, vec3(0.5), near) * step(1e-5, wide) * smoothstep(0.3, 0.08, wide);
-  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z));
+  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z)) * (1.0 - retro);
 
   float facing = max(dot(normal, sun), 0.0);
   bool coloured = dark.y > 0.5;
@@ -144,10 +150,15 @@ void main() {
   if (coloured) {
     float d = (1.0 - min(lit / clamp(sun.y * 0.95, 0.2, 0.38), 1.0)) * (0.90 - 0.10 * normal.y);
     d /= mix(1.0, 0.80, smoothstep(0.3, 0.8, normal.y)); // The ground under something gets darkest of all
-    d = mix(dark.x, 1.0, d) - 0.6 * near_ * step(0.01, lamp.r);
-    color = mix(darken(base, clamp(d, 0.0, 1.0)), darken(vec3(0.02), 0.95), dot_);
+    // By day, shade stops at red and purple. Blue is for the night.
+    d *= mix(0.62, 1.0, smoothstep(0.0, 0.28, dark.x));
+    d = mix(dark.x, 1.0, d) - 1.5 * lamp.r * near_ * step(0.01, lamp.r);
+    d = clamp(d, 0.0, 1.0);
+    if (retro > 0.5) d = min(1.0, floor(d * 5.0 + 0.30 + 0.4 * pattern()) / 5.0);
+    color = mix(darken(base, d), darken(vec3(0.02), 0.95), dot_);
   } else {
     base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
+    if (retro > 0.5) light = floor(light * 5.0 + 0.30 + 0.4 * pattern()) / 5.0;
     color = mix(base * light + dim * 0.05 * tint.a, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
   }
 
@@ -210,12 +221,75 @@ precision highp float;
 in vec3 way;
 out vec4 outColor;
 ${AIR}
-void main() { outColor = vec4(sqrt(sky(normalize(way))), 1.0); }`;
+uniform float drift, retro;
+float grain(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float soft(vec2 p, float round_) { // Noise that comes round again after a full turn
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mod(i.x, round_), b = mod(i.x + 1.0, round_);
+  return mix(mix(grain(vec2(a, i.y)), grain(vec2(b, i.y)), f.x), mix(grain(vec2(a, i.y + 1.0)), grain(vec2(b, i.y + 1.0)), f.x), f.y);
+}
+float puff(vec2 p) { return soft(p, 14.0) * 0.52 + soft(p * 2.0, 28.0) * 0.27 + soft(p * 4.0, 56.0) * 0.14 + soft(p * 8.0, 112.0) * 0.07; }
+void main() {
+  vec3 dir = normalize(way);
+  float turn = atan(dir.z, dir.x) / 6.28318 + 0.5, high = asin(clamp(dir.y, -1.0, 1.0));
+  if (retro > 0.5) { turn = floor(turn * 900.0) / 900.0; high = floor(high * 143.0) / 143.0; } // In little squares
+  vec3 flat_ = normalize(vec3(-cos(turn * 6.28318) * cos(high), sin(high), -sin(turn * 6.28318) * cos(high)));
+  vec3 c = sky(retro > 0.5 ? vec3(flat_.x, floor(max(flat_.y, 0.0) * 22.0) / 22.0, flat_.z) : dir);
+  // Clouds: heaped above, flat below, lit from over there
+  vec3 warm = mix(vec3(1.0, 0.86, 0.80), sunColor / max(0.6, max(sunColor.r, sunColor.b)), 0.35) * (0.35 + 0.75 * dot(sunColor, vec3(0.33))) + skyLow * 0.35;
+  for (int k = 0; k < 2; ++k) {
+    float base = k == 0 ? 0.42 : 0.20, tall = k == 0 ? 0.30 : 0.17, lift = (high - base) / tall;
+    if (lift < 0.0 || lift > 1.0) continue;
+    vec2 p = vec2(turn * 14.0 + (k == 0 ? 0.0 : 5.3) + drift * (k == 0 ? 0.010 : 0.006), high * (k == 0 ? 5.0 : 8.0) + float(k) * 7.0);
+    float here = puff(p) - 0.50 - 0.30 * lift * lift, over = puff(p + vec2(0.10, 0.22)) - 0.50 - 0.30 * lift * lift;
+    if (here < 0.0) continue;
+    float lit = clamp((here - over) * 5.0 + 0.45 + lift * 0.5, 0.0, 1.0);
+    if (retro > 0.5) lit = floor(lit * 4.0) / 3.0;
+    vec3 body = mix(mix(skyHigh, vec3(0.80, 0.36, 0.55) * (0.3 + dot(skyLow, vec3(0.3))), 0.62), warm, lit);
+    c = mix(c, body, retro > 0.5 ? 0.92 : smoothstep(0.0, 0.05, here) * 0.92);
+  }
+  // Table mountains, in two rows
+  for (int k = 0; k < 2; ++k) {
+    float n = k == 0 ? 11.0 : 17.0, step_ = floor(soft(vec2(turn * n + float(k) * 3.7, 2.0 + float(k)), n) * 5.0) / 5.0;
+    float top = (k == 0 ? 0.10 : 0.045) * step_ * step_ * 1.9 + 0.012 * soft(vec2(turn * 60.0, 9.0), 60.0) + (k == 0 ? -0.004 : -0.01);
+    if (high < top) {
+      float side = soft(vec2(turn * 90.0, 3.0 + float(k)), 90.0) > 0.5 ? 1.0 : 0.0;
+      c = mix(skyLow, vec3(0.30, 0.13, 0.36) * (0.35 + dot(skyLow, vec3(0.3))), (k == 0 ? 0.50 : 0.72) + 0.10 * side);
+    }
+  }
+  if (high < -0.004) c = sky(vec3(dir.x, 0.0, dir.z));
+  outColor = vec4(sqrt(max(c, 0.0)), 1.0);
+}`;
+  // Small pictures made large, each pixel a square, with a dark line around whatever stands out
+  const COPY = `#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+  const RETRO = `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+uniform highp sampler2D depth;
+uniform vec4 size;   // Of the picture, and of the screen
+uniform vec2 range;  // The nearest and the furthest
+out vec4 outColor;
+float away(ivec2 p) { float d = texelFetch(depth, clamp(p, ivec2(0), ivec2(size.xy) - 1), 0).r * 2.0 - 1.0; return 2.0 * range.x * range.y / (range.y + range.x - d * (range.y - range.x)); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy / size.zw * size.xy);
+  vec3 c = texelFetch(picture, p, 0).rgb;
+  float here = away(p), step_ = 0.0;
+  if (here < 150.0) for (int i = 0; i < 4; ++i) {
+    ivec2 o = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1);
+    float there = away(p + o), other = away(p - o);
+    step_ = max(step_, (there - here) - max(0.0, here - other) * 1.5); // A slope is not an edge
+  }
+  float line = smoothstep(0.9, 1.6, step_ / (1.0 + here * 0.018)) * (1.0 - smoothstep(90.0, 150.0, here));
+  c = mix(c, c * c * vec3(0.46, 0.30, 0.52), line * 0.85);
+  outColor = vec4(c, 1.0);
+}`;
   const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
 
-  const PALETTE = new Float32Array(32 * 3);
+  const PALETTE = new Float32Array(64 * 3);
   for (let i = 1, c; (c = engine._vox_color(i)) >= 0; ++i) PALETTE.set([c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), i * 3);
 
   const LIGHTS = {
@@ -234,6 +308,7 @@ void main() {}`;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
+  let retro, small = null; // The small picture
   let scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
 
   function program(vertex, fragment) {
@@ -252,12 +327,25 @@ void main() {}`;
     return { p, at };
   }
 
+  const ROWS = 320;
+  function smallPicture(w, h) {
+    if (small?.w === w && small.h === h) return small;
+    if (small) { gl.deleteFramebuffer(small.frame); gl.deleteTexture(small.color); gl.deleteTexture(small.depth); }
+    const texture = kind => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
+    small = { w, h, color: texture(gl.RGBA8), depth: texture(gl.DEPTH_COMPONENT24), frame: gl.createFramebuffer() };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, small.frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.color, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, small.depth, 0);
+    return small;
+  }
   const SHADOW = 2048, MOST = 1 << 16; // Rectangles in one mesh
   function setUp() {
     scene = program(VERTEX, FRAGMENT);
     casting = program(VERTEX, NOTHING);
     surface = program(FLAT, SURFACE);
     sky = program(FULL, SKY);
+    retro = program(COPY, RETRO);
+    small = null;
     empty = gl.createVertexArray();
     // Every mesh is a list of rectangles, so they can all share one list of triangles.
     const list = new Uint32Array(MOST * 6);
@@ -589,49 +677,68 @@ void main() {}`;
   let indoors = false, place = null;
   const LIFT = 20, TALL_AS = 26;
   const people = [], patties = [];
-  const KINDS = [0, 1, 2, 3, 1, 2, 3, 7, 7, 9]; // Left and right limbs are the same shape
+  const PARTS = 15, SMALL = 1 / 3; // People are made of smaller voxels
   function dropPlace() { for (const [name, mesh] of shapes) if (name.startsWith('place')) { drop(mesh); shapes.delete(name); } }
   function open(text, seed = Math.floor(wild() * 1e6)) { // Grown again every time
     const read = () => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); return engine._vox_place(seed); };
-    if (read() < 0) throw new Error('This recipe can\'t be read.');
+    const steps = read();
+    if (steps < 0) throw new Error('This recipe can\'t be read.');
     dropPlace();
-    // Once all at once, to know the ground, and then again from nothing
-    engine._vox_place_grow(1e6);
-    engine._vox_place_ground(LIFT);
-    const at = engine._vox_place_about() >> 2, all = engine.HEAPU32.slice(at, at + 67), [n, x, y, z, degrees, walks, grill, gx, gy, gz, count] = Int32Array.from(all);
-    engine._vox_people();
+    const at = engine._vox_place_about() >> 2, all = engine.HEAPU32.slice(at, at + 68), [wide, fine, ...rest_] = Int32Array.from(all), long = v => v / fine;
+    const n = wide / fine, [x, y, z] = rest_.slice(0, 3).map(long), [degrees, walks, grill] = rest_.slice(3, 6), [gx, gy, gz] = rest_.slice(6, 9).map(long), count = rest_[9];
     people.length = patties.length = 0;
     const turn = degrees * Math.PI / 180;
-    Object.assign(walker, { x, z, y: walks ? engine._vox_ground(x, z) + TALL_AS : LIFT + y, turn, tilt: walks ? -0.05 : -0.2 });
+    Object.assign(walker, { x, z, y: LIFT + y + (walks ? TALL_AS : 0), turn, tilt: walks ? -0.05 : -0.2 });
+    walker.feet = walks ? LIFT + y : 0;
     eye = [walker.x, walker.y, walker.z];
     for (let i = 0; i < count; ++i) {
-      const [look, px, pz, x0, x1, z0, z1] = Int32Array.from(all.subarray(11 + i * 7, 18 + i * 7)), way = Math.atan2(z - pz, x - px);
+      const mine = Int32Array.from(all.subarray(12 + i * 7, 19 + i * 7)), look = mine[0], [px, pz, x0, x1, z0, z1] = [...mine.subarray(1)].map(long), way = Math.atan2(z - pz, x - px);
       people.push({ i, look, person: true, room: [x0, x1, z0, z1], does: 'roam', x: px, z: pz, way, falls: 0, down: 0, goal: null, think: 2 + i, face: null, left: 0.5, right: 0.5 });
-      engine._vox_person_place(i, px, pz, way);
     }
     if (grill) for (let i = 0; i < 4; ++i) patties.push({ x: gx + (i & 2 ? 2.7 : -4.3), y: LIFT + gy + 1, z: gz + (i & 1 ? 3 : -5.5), down: 0, up: 0, flip: 0, turned: 0 });
     // The ground it stands on goes on around it, as far as you can see
-    const under = Math.round(walker.y - TALL_AS) - 1 - LIFT;
-    if (walks) for (const step of [1, Math.min(4, n / 4)]) { engine._vox_place_around(under, step); shapes.set('place around' + step, take()); }
-    const steps = read();
+    const under = Math.round((walker.y - TALL_AS - LIFT) * fine) - 1; // In its own voxels
     // Over your shoulder, or all you see indoors would be in the shade,
     // or would look into the sun
     const light = k => { const l = INSIDE[k], c = Math.cos(turn), s = Math.sin(turn), [a, b, d] = l.sun; return { ...l, sun: [a * c - d * s, b, a * s + d * c] }; };
-    place = { text, name: '', n, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
+    place = { text, name: '', n, fine, waits: [], chunks: new Map(), side: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
     indoors = true;
     owed = 0;
     changed = true;
   }
   function build(now) { // A few more steps of the recipe at a time, so that it takes about three seconds
-    if (place.done >= place.steps || now < place.next) return;
-    place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / 36)));
-    place.next = now + 0.085;
-    const old = shapes.get('place');
-    engine._vox_place_grow(place.done);
-    shapes.set('place', take());
-    drop(old);
-    changed = true;
+    if (!place.waits.length && place.done < place.steps && now >= place.next) {
+      place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / (place.n > 128 ? 26 : 36))));
+      place.next = now + 0.085;
+      const at = engine._vox_place_grow(place.done) >> 2, [many, side, up] = engine.HEAPU32.subarray(at, at + 3);
+      Object.assign(place, { side, up, waits: [...engine.HEAPU32.subarray(at + 3, at + 3 + many)] });
+      // The ground comes first, before anything stands on it, and it goes on all around
+      if (place.walks && !shapes.has('place around1')) for (const step of [1, 4]) { engine._vox_place_around(place.under, step); shapes.set('place around' + step, take()); }
+      if (place.done >= place.steps) { // Now it is known where one can stand
+        engine._vox_place_ground(LIFT);
+        engine._vox_people();
+        for (const p of people) engine._vox_person_place(p.i, p.x, p.z, p.way);
+        place.solid = true;
+      }
+      place.fresh = [];
+    }
+    // Only what is different is drawn again, a few pieces in each frame, and shown all at once
+    for (const began = performance.now(); place.waits.length && performance.now() - began < 9;) {
+      const which = place.waits.pop();
+      engine._vox_place_chunk(which, 1);
+      place.fresh.push([which, take()]);
+    }
+    if (place.fresh?.length && !place.waits.length) {
+      for (const [which, mesh] of place.fresh) {
+        for (const step of [1, 2, 4]) { const name = `place ${which},${step}`; drop(shapes.get(name)); shapes.delete(name); }
+        shapes.set(`place ${which},1`, mesh);
+        place.chunks.set(which, mesh);
+      }
+      place.fresh = [];
+      changed = true;
+    }
   }
+  const built = () => place.done >= place.steps && !place.waits.length && place.solid;
   const burning = () => patties.some(p => p.down > 26);
   function wish(p, now) { // About once a second or two: where to go, and what to look at
     if (now < p.think) return;
@@ -652,11 +759,22 @@ void main() {}`;
     const steps = Math.floor(owed);
     owed -= steps;
     build(now);
-    const n = place.n, piece = (mesh, i, j, y, r) => out.push({ mesh, x: i * n, y, z: j * n, size: 1, pivot: [0, 0, 0], way: 0, cx: (i + 0.5) * n, cy: LIFT + (r > n ? n / 2 : 0), cz: (j + 0.5) * n, r });
-    if (shapes.has('place')) piece(shapes.get('place'), 0, 0, LIFT, n * 1.01);
-    if (place.walks) for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j)
-      if (i || j) piece(shapes.get('place around' + (Math.abs(i) < 2 && Math.abs(j) < 2 ? 1 : Math.min(4, n / 4))), i, j, LIFT + place.under - (Math.abs(i) < 2 && Math.abs(j) < 2 ? 0 : Math.min(4, n / 4) - 1), n * 0.72);
-    if (place.done < place.steps) return;
+    const n = place.n, size = 1 / place.fine, long = 64 * size;
+    let making = built() ? 1 : 0; // One simpler piece a frame, for what is far away
+    for (const which of place.chunks.keys()) {
+      const at = [which % place.side, Math.floor(which / place.side) % place.up, Math.floor(which / place.side / place.up)].map(v => v * long);
+      const off = [at[0] + long / 2 - eye[0], at[2] + long / 2 - eye[2]].map(v => Math.max(0, Math.abs(v) - long / 2));
+      const want = detailFor(Math.max(1, Math.hypot(...off)) / size, 4), name = `place ${which},${want}`;
+      if (making && !shapes.has(name)) { --making; engine._vox_place_chunk(which, want); shapes.set(name, take()); }
+      const mesh = shapes.get(name) ?? shapes.get(`place ${which},1`);
+      out.push({ mesh, x: at[0], y: LIFT + at[1], z: at[2], size, pivot: [0, 0, 0], way: 0, cx: at[0] + long / 2, cy: LIFT + at[1] + long / 2, cz: at[2] + long / 2, r: long * 0.87 });
+    }
+    if (shapes.has('place around1')) for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j) if (i || j) {
+      const near = Math.abs(i) < 2 && Math.abs(j) < 2;
+      const big = n / Math.min(128, n * place.fine);
+      out.push({ mesh: shapes.get('place around' + (near ? 1 : 4)), x: i * n, y: LIFT + (place.under + 1) * size - (near ? 1 : 4) * big, z: j * n, size: big, pivot: [0, 0, 0], way: 0, cx: (i + 0.5) * n, cy: LIFT, cz: (j + 0.5) * n, r: n * 0.72 });
+    }
+    if (!built()) return;
     for (const p of people) {
       if (steps && !p.down) {
         wish(p, now);
@@ -680,19 +798,20 @@ void main() {}`;
         dx += Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1); dz += Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
         if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.2 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.2 * steps, 0);
       }
-      const at = engine._vox_person_step(p.i, steps) >> 2, v_ = engine.HEAPF32.subarray(at, at + 105);
-      Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[101], left: p.left + (v_[102] - p.left) * 0.1, right: p.right + (v_[103] - p.right) * 0.1 });
-      if (v_[100] && !p.down) { p.down = now; ++p.falls; engine._vox_person_order(p.i, 0, 0, 0); }
+      const at = engine._vox_person_step(p.i, steps) >> 2, v_ = engine.HEAPF32.subarray(at, at + PARTS * 10 + 5), more = PARTS * 10;
+      Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[more + 1], left: p.left + (v_[more + 2] - p.left) * 0.1, right: p.right + (v_[more + 3] - p.right) * 0.1 });
+      if (v_[more] && !p.down) { p.down = now; ++p.falls; engine._vox_person_order(p.i, 0, 0, 0); }
       if (p.down && now - p.down > 2) {
         const [x0, x1, z0, z1] = p.room;
         engine._vox_person_place(p.i, Math.max(x0, Math.min(x1, p.x)), Math.max(z0, Math.min(z1, p.z)), p.way);
         Object.assign(p, { down: 0, goal: null, think: now + 1, forward: 0, turning: 0 });
       }
-      if (world.motion !== 'held' || !p.shown || now - p.when > 0.125) { p.shown = v_.slice(0, 100); p.when = now; stirred = true; }
+      if (world.motion !== 'held' || !p.shown || now - p.when > 0.125) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
-      for (let k = 0; k < 10; ++k) {
-        const o = k * 10, kind = KINDS[k];
-        out.push({ mesh: shape(`person${p.look},${kind}`, () => engine._vox_person_mesh(kind, p.look)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: 1, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
+      const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
+      for (let k = 0; k < PARTS; ++k) {
+        const o = k * 10;
+        out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -710,7 +829,7 @@ void main() {}`;
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
-    const across = canvas.clientHeight / 2 / tall / Math.max(far, 1); // One voxel, in screen units
+    const across = (world.retro ? ROWS * 1.7 : canvas.clientHeight) / 2 / tall / Math.max(far, 1); // One voxel, in screen units
     let step = 1;
     while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.4 * coarse) * (now > step ? 1.1 : 1)) step *= 2;
     return step;
@@ -729,12 +848,18 @@ void main() {}`;
   }
   // On the ground of a place: as wide as shoulders, up steps of three voxels, and not off the edge
   function stroll(dt) {
-    const [dx, dz] = going(38 * dt, dt), at = engine._vox_ground(walker.x, walker.z);
-    const free = (x, z) => x > 3 && z > 3 && x < place.n - 3 && z < place.n - 3 && [[-3, -3], [3, -3], [-3, 3], [3, 3]].every(([i, j]) => { const y = engine._vox_ground(x + i, z + j); return y > LIFT && y - at < 3.5; });
+    if (!place.solid) { going(0, dt); return; } // Nowhere to go yet
+    const [dx, dz] = going(38 * dt, dt), feet = walker.feet ?? LIFT, at = engine._vox_ground(walker.x, walker.z, feet);
+    walker.feet = at;
+    const free = (x, z) => {
+      if (x <= 3 || z <= 3 || x >= place.n - 3 || z >= place.n - 3) return false;
+      const here = engine._vox_ground(x, z, at); // The step up is from there to here, and here is what the shoulders have to clear
+      return here > LIFT && here - at < 3.6 && [[-3, -3], [3, -3], [-3, 3], [3, 3]].every(([i, j]) => { const y = engine._vox_ground(x + i, z + j, here); return y > LIFT && y - here < 3.6; });
+    };
     const stuck = !free(walker.x, walker.z), inside = v => Math.max(3, Math.min(place.n - 3, v));
     if (dx && (stuck || free(walker.x + dx, walker.z))) walker.x = inside(walker.x + dx);
     if (dz && (stuck || free(walker.x, walker.z + dz))) walker.z = inside(walker.z + dz);
-    walker.y += (engine._vox_ground(walker.x, walker.z) + TALL_AS - walker.y) * (1 - Math.exp(-dt * 9));
+    walker.y += (engine._vox_ground(walker.x, walker.z, at) + TALL_AS - walker.y) * (1 - Math.exp(-dt * 9));
     eye = [walker.x, walker.y, walker.z];
   }
   function walk(dt) {
@@ -843,11 +968,12 @@ void main() {}`;
     gl.uniform1f(at.water, WATER);
   }
 
+  let lantern = 0;
   let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
   function paint(now, list, castNow, blurs) {
     const light = (indoors ? place.lights : LIGHTS)[world.light], fog = FOGS[world.fog];
-    const scale = Math.min(devicePixelRatio || 1, 2) * sharp;
-    const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const scale = Math.min(devicePixelRatio || 1, 2) * (world.retro ? 1 : sharp);
+    let w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     if (castNow) drawShadows(list, light);
 
@@ -857,6 +983,12 @@ void main() {}`;
     const camera = times(new Float32Array([1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0]), looking(eye, right, up, on.map(v => -v)));
 
     tall = ty * world.zoom; // The telescope is for looking closer at what is there
+    const W = w, H = h;
+    if (world.retro) {
+      const long = Math.max(w, h), k = Math.min(1, ROWS / (h > w ? long : long * 0.62));
+      w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, smallPicture(w, h).frame);
+    }
     gl.viewport(0, 0, w, h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     triangles = 0;
@@ -866,11 +998,16 @@ void main() {}`;
     gl.uniformMatrix4fv(scene.at.fromSun, false, shade.matrix);
     gl.uniform4f(scene.at.shade, shade.x, shade.z, REACH, 1);
     gl.uniform3fv(scene.at.palette, PALETTE);
-    gl.uniform4f(scene.at.lamp, ...light.lamp);
+    if (indoors && place.walks) { // Under a roof they carry a light
+      lantern += ((engine._vox_place_roof(eye[0], eye[1] - LIFT, eye[2]) ? 1 : 0) - lantern) * 0.08;
+      const l = [0.85, 0.68, 0.48, 85];
+      gl.uniform4f(scene.at.lamp, ...light.lamp.map((v, i) => i < 3 ? Math.max(v, l[i] * lantern) : Math.max(v, lantern > 0.02 ? l[3] : v)));
+    } else gl.uniform4f(scene.at.lamp, ...light.lamp);
     gl.uniform3f(scene.at.dim, ...light.dim);
     gl.uniform4f(scene.at.tint, ...light.filter);
     gl.uniform2f(scene.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
     gl.uniform1i(scene.at.shadows, 0);
+    gl.uniform1f(scene.at.retro, world.retro ? 1 : 0);
     gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowMap);
@@ -884,6 +1021,8 @@ void main() {}`;
     air(sky.at, light, fog);
     gl.uniform4f(sky.at.lens, tx, ty, c, s);
     gl.uniform2f(sky.at.turn, a, b);
+    gl.uniform1f(sky.at.drift, now % 10000);
+    gl.uniform1f(sky.at.retro, world.retro ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthFunc(gl.LESS);
 
@@ -907,6 +1046,21 @@ void main() {}`;
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
+    if (world.retro) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, W, H);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(retro.p);
+      gl.bindVertexArray(empty);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.color);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, small.depth);
+      gl.uniform1i(retro.at.picture, 0); gl.uniform1i(retro.at.depth, 1);
+      gl.uniform4f(retro.at.size, w, h, W, H);
+      gl.uniform2f(retro.at.range, near, far);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.enable(gl.DEPTH_TEST);
+    }
     gl.bindVertexArray(null);
   }
 
@@ -960,7 +1114,7 @@ void main() {}`;
   }
 
   const world = {
-    light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke,
+    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke,
     patty() { const p = patties.reduce((a, b) => a.down + a.up > b.down + b.up ? a : b); p.down = p.up = p.flip = 0; }, // The oldest makes way for a fresh one
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },
