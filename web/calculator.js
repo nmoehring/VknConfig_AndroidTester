@@ -177,8 +177,9 @@
   const MATERIAL_WORDS = 'air amber butter berry rose teal mint cream icing red plate ink matcha chocolate stone paper crystal1 crystal2 crystal3 crystal4 crystal5 crystal6 crystal7 skin hair denim steel wood glass umber bronze leather canvas timber plank shingle brick brass iron white'.split(' '); // As recipes call them
   // words is the piece being worked on. If there are several, pieces has all of them, and links what holds
   // them together. text is the recipe it was grown from, as long as nothing else was done to it.
-  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], active: 0, text: null, seed: 1 };
-  const maker = { tool: 0, brush: 1, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
+  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null, seed: 1 };
+  const BRUSHES = [0.25, 0.5, 1, 2, 4, 8, 16]; // How long its blocks are, in voxels of the usual size
+  const maker = { tool: 0, brush: 3, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
   const COUNTS = [1, 3, 10, 30];
   // The blocks to start from: which one, and how many times the voxels double up to its box
   const STARTS = {
@@ -188,15 +189,15 @@
   const MORPHS = { swell: [0, ['膨らむ', 'ふくらむ', 'swell']], thin: [1, ['痩せる', 'やせる', 'thin']], round: [2, ['丸める', 'まるめる', 'round']], crumble: [3, ['崩す', 'くずす', 'crumble']], grow: [4, ['育てる', 'そだてる', 'grow']] };
   programs.make = {
     name: ['作る', 'つくる', 'Create'], short: ['作る', 'つくる', 'create'], height: 0.3, jelly: jelly({ ...crystal(0.12), 7: 0.12, 8: 0.12 }),
-    get soft() { const n = 1 << maker.brush, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
+    get soft() { const b = BRUSHES[maker.brush], n = { 0.25: '¼', 0.5: '½' }[b] ?? b, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [],
     build() {
-      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], active: 0, text: null }); }
+      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }); }
       bench.past = [];
     },
     press(i) {
       if (i === 0) maker.tool = (maker.tool + 1) % 3;
-      if (i === 1) maker.brush = (maker.brush + 1) % 5;
+      if (i === 1) { maker.brush = (maker.brush + 1) % BRUSHES.length; if (BRUSHES[maker.brush] < 1) tell(['小さなボクセルです。必要な所だけ細かくなります。', 'Small voxels. The model only gets finer where you use them.']); }
       if (i === 2) maker.count = (maker.count + 1) % COUNTS.length;
       if (i === 3) openMenu(true, 'tools');
       if (i === 4) openMenu(true, 'starts');
@@ -208,7 +209,14 @@
   const palette = () => Array.from({ length: 48 }, (_, i) => { const c = Math.max(0, engine._vox_color(i)); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); });
 
   // Everything there is to go back to. Trees are never changed once read out, so this takes no room.
-  const snapshot = () => { const { words, levels, pieces, links, names, motions, active, text, seed, id, name } = bench; return { words, levels, pieces, links, names, motions, active, text, seed, id, name }; };
+  const snapshot = () => { const { words, levels, fine, pieces, links, names, motions, active, text, seed, id, name } = bench; return { words, levels, fine, pieces, links, names, motions, active, text, seed, id, name }; };
+  // Voxels half as long, or a quarter. The words of it stay the same: only what is made with them later takes more.
+  function finer(to) {
+    const more = to - bench.fine;
+    if (more <= 0) return;
+    Object.assign(bench, { fine: to, levels: bench.levels + more, links: bench.links.map(l => ({ ...l, at: l.at.map(v => v * 2 ** more) })) });
+    load(bench);
+  }
   function together() { // All the pieces, as one tree to be shown
     if (!bench.pieces) return bench.words;
     workshop.lend();
@@ -216,7 +224,7 @@
     const at = engine._vox_words_of(1) >> 2;
     return engine.HEAPU32.slice(at, at + engine._vox_word_count());
   }
-  const look = (words, levels) => { view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({})); view.draw(); };
+  const look = (words, levels, fine = bench.fine) => { view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({}), fine); view.draw(); };
   const refresh = () => look(together(), bench.levels);
   // After an edit: show it, and keep a copy in this browser in case the page closes. same says that the
   // voxels are still what the recipe gives.
@@ -258,25 +266,27 @@
   const loose = s => { if (Array.isArray(s)) return Uint32Array.from(s); const half = new Uint16Array(s.length); for (let i = 0; i < s.length; ++i) half[i] = s.charCodeAt(i) - 256; return new Uint32Array(half.buffer); };
   function writeBench() {
     benchTimer = 0;
-    const { levels, id, name, saved, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions, active } : {}) })); } catch { /* full or private */ }
+    const { levels, fine, id, name, saved, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions, active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
       const b = JSON.parse(localStorage.getItem('graphilator-bench'));
-      if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
+      if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, fine: [1, 2].includes(b.fine) ? b.fine : 0, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
         ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [] } : {}) });
     } catch { /* nothing there */ }
   }
   function touch(x, y) {
     if (workshop?.busy) return;
-    const ray = view.ray(x, y), before = snapshot();
+    const before = snapshot(), size = BRUSHES[maker.brush];
+    if (size < 1 && bench.fine < -Math.log2(size)) { finer(-Math.log2(size)); refresh(); }
+    const ray = view.ray(x, y);
     if (bench.pieces) { // Whichever piece is under the finger is the one to work on
       workshop.lend();
       const i = engine._vox_piece_at(...ray);
       if (i >= 0 && i !== bench.active) { activate(i); buzz('soft'); return tell([`部品 ${i + 1} です。`, `This is piece ${i + 1}. Tap again to work on it.`]); }
     }
-    const n = engine._vox_touch(...ray, maker.tool, 1 << maker.brush, COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
+    const n = engine._vox_touch(...ray, maker.tool, size * (1 << bench.fine), COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
     if (n) { edited(before); buzz('soft'); }
     else (buzz('no'), tell)(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
   }
@@ -288,6 +298,7 @@
   function morph(name) { // Once for each press, so it can be taken as far as wanted
     maker.morph = name;
     const [how, words_] = MORPHS[name], before = snapshot(), n = engine._vox_morph(how, maker.seed++);
+    if (n < 0) return (buzz('no'), tell)(['細かすぎてできません。', 'It is too large for that with voxels so small.']);
     if (!n) return (buzz('no'), tell)(['これ以上変わりません。', 'Nothing more changes.']);
     edited(before);
     tell([`${words_[0]}：${n} 個。「描く」でもう一度。`, `${words_[2]}: ${n} voxels. Draw does it again.`]);
@@ -303,7 +314,7 @@
     if (!certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
     if (name === 'person') { openMenu(false); workshop.person(); bench.saved = true; labels(); return tell(['骨のある人です。「道具」の「動き」で動きます。', 'Someone with bones. Motions, under tools, makes them move.']); }
     engine._vox_start(levels, block, maker.material);
-    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], names: null, motions: [], active: 0, text: null });
+    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null });
     openMenu(false);
     edited(before);
     frameIt();
@@ -339,7 +350,7 @@
       if (!making) await frames(1);
       const words = several ? together() : readOut(), levels = engine._vox_levels();
       const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
-      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions } : {}) });
+      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions } : {}) });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
       if (kept && short) tell([`棚に置きました。${bytes} 文字の言葉です。`, `On the shelf, as ${bytes.toLocaleString('en')} characters of words.`]);
       else tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
@@ -354,9 +365,9 @@
     try {
       let next;
       if (id === 'graphilator') { engine._vox_graphilator(); next = { words: readOut(), levels: 7, id: null, name: null }; }
-      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: item.motions ?? [], text: item.text ?? null, seed: item.seed ?? 1 }; }
+      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: item.motions ?? [], text: item.text ?? null, seed: item.seed ?? 1 }; }
       if (!load(next)) throw new Error('damaged');
-      Object.assign(bench, { pieces: null, links: [], names: null, motions: [], active: 0, text: null }, next, { saved: true, sure: false });
+      Object.assign(bench, { pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }, next, { saved: true, sure: false });
       run('make');
       if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
@@ -379,9 +390,9 @@
       bench.levels = levels;
       load(bench);
     },
-    replace({ words, levels, text, seed, name, pieces = null, links = [], names = null }) { // Something new altogether
+    replace({ words, levels, text, seed, name, pieces = null, links = [], names = null, fine = 0 }) { // Something new altogether
       const before = snapshot();
-      Object.assign(bench, { id: null, name: name ?? null, pieces, links, names, motions: [], active: 0, text, seed });
+      Object.assign(bench, { id: null, name: name ?? null, pieces, links, names, motions: [], fine, active: 0, text, seed });
       load({ words, levels });
       edited(before, true);
       frameIt();
@@ -390,7 +401,7 @@
     frame(words, levels) { const mine = readOut(), l = engine._vox_levels(), { turn, tilt } = view; load({ words, levels }); frameIt(); load({ words: mine, levels: l }); Object.assign(view, { turn, tilt }); view.draw(); },
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
-    load, goTo, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
+    load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; enter('build', ROOM); },
     watch(text) { big = false; watching = text; enter('build', ROOM); }
@@ -402,7 +413,7 @@
     chosenFor = null;
     openMenu(false);
     if (!item || !then) return;
-    try { then({ words: await shelf.unpack(item), levels: item.levels, name: item.name }); } catch (error) { console.error(error); tell(['開けません。', "It can't be opened."]); }
+    try { then({ words: await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, name: item.name }); } catch (error) { console.error(error); tell(['開けません。', "It can't be opened."]); }
   }
   async function useTool(name) {
     openMenu(false);
@@ -545,7 +556,7 @@
   function picture(p) {
     const start = engine._vox_words() >> 2;
     view.height = p.height;
-    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}));
+    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}), state.program === 'make' ? bench.fine : 0);
   }
 
   // --- what programs do. The engine works it out, and says what came of it.
@@ -932,7 +943,7 @@
     tell(['生地を焼いています。', 'Baking the ground.']);
     // Whatever is on the shelf stands in the world. Until there is something, the Graphilator does.
     const made = [];
-    if (!text) for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
+    if (!text) for (const t of shelf.items.slice(0, 12)) try { made.push({ id: t.id, levels: t.levels, fine: t.fine ?? 0, words: await shelf.unpack(t) }); } catch { /* a damaged one stays home */ }
     if (!text && !made.length) {
       const kept = readOut(), levels = engine._vox_levels();
       engine._vox_graphilator();
@@ -945,7 +956,7 @@
     document.body.classList.add('playing');
     let motion = null;
     if (which === 'build') { workshop.lend(); engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); if (watching) motion = perform(watching); }
-    world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, links: bench.links, motion } : null);
+    world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, fine: bench.fine, links: bench.links, motion } : null);
     if (text) world.place.name = known.name;
     world.happened = h => {
       if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');

@@ -17,6 +17,7 @@ uniform vec2 screen;
 uniform vec3 eye, target;
 uniform float lens;       // Bigger is more zoomed in
 uniform int levels;
+uniform float usual;      // How many voxels are as long as one of the usual size
 uniform float top;        // Everything above this height is cut away
 uniform vec3 palette[48];
 uniform float solid[48];  // How much light one voxel's depth of each material stops, 0 to 1
@@ -139,7 +140,7 @@ bool enterWorld(vec3 from, inout vec3 dir, out vec3 inv, out float t, out float 
 float sunlight(vec3 from) {
   vec3 dir = sun, inv, normal; float t, end, left = 1.0; ivec3 cell;
   if (!enterWorld(from, dir, inv, t, end, normal, cell)) return 1.0;
-  for (int i = 0; i < 320 && t < end; ++i) {
+  for (int i = 0; i < 600 && t < end; ++i) {
     int cubeSize; float was = t;
     uint m = at(cell, cubeSize);
     advance(from, dir, inv, m == 0u, cubeSize, cell, t, normal);
@@ -254,7 +255,7 @@ vec3 march(vec3 from, vec3 dir, out float left) {
   left = 1.0;
   if (!enterWorld(from, dir, inv, t, end, normal, cell)) return color;
   uint before = 0u; bool first = true;
-  for (int i = 0; i < 480 && t < end; ++i) {
+  for (int i = 0; i < 900 && t < end; ++i) {
     int cubeSize; float was = t; vec3 facing = normal;
     uint m = at(cell, cubeSize);
     vec3 middle = vec3(cell) + 0.5;
@@ -305,8 +306,8 @@ vec3 look(vec2 point) {
     // Graph paper under everything, with the two axes through the middle
     float ground = -eye.y / dir.y;
     vec3 at = eye + dir * ground;
-    vec2 p = (at.xz - size * 0.5) / 16.0;
-    vec2 width = vec2(ground * 2.0 / (lens * min(screen.x, screen.y)) / 16.0 / sqrt(max(-dir.y, 0.05)));
+    vec2 p = (at.xz - size * 0.5) / (16.0 * usual);
+    vec2 width = vec2(ground * 2.0 / (lens * min(screen.x, screen.y)) / (16.0 * usual) / sqrt(max(-dir.y, 0.05)));
     float fade = smoothstep(9.0, 4.5, length(p));
     float grid = max(lineAt(p.x, width.x), lineAt(p.y, width.y));
     float axis = max(1.0 - smoothstep(width.x, width.x * 2.0, abs(p.x)), 1.0 - smoothstep(width.y, width.y * 2.0, abs(p.y)));
@@ -376,7 +377,7 @@ void main() {
     if (!p.at) {
       if (!gl.getProgramParameter(p.made, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(p.shaders.map(s => gl.getShaderInfoLog(s)).join(' ') + gl.getProgramInfoLog(p.made));
       p.at = {};
-      for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'top', 'palette', 'fine', 'solid']) p.at[name] = gl.getUniformLocation(p.made, name);
+      for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'usual', 'top', 'palette', 'fine', 'solid']) p.at[name] = gl.getUniformLocation(p.made, name);
     }
     program = p.made;
     at = p.at;
@@ -431,8 +432,8 @@ void main() {
   }
   function home(to) { Object.assign(view, { turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1 }, to); draw(); }
 
-  function setTree(words, levels, colors, solid) {
-    tree = { words, levels, colors: new Float32Array(colors.flat()), solid: new Float32Array(solid) };
+  function setTree(words, levels, colors, solid, fine = 0) { // fine: how many of its levels are for voxels smaller than usual
+    tree = { words, levels, fine, colors: new Float32Array(colors.flat()), solid: new Float32Array(solid) };
     if (!view.lost) upload();
     draw();
   }
@@ -486,6 +487,7 @@ void main() {
     gl.uniform3f(at.eye, ...eye);
     gl.uniform1f(at.lens, lens);
     gl.uniform1i(at.levels, tree.levels);
+    gl.uniform1f(at.usual, 1 << tree.fine);
     gl.uniform1i(at.fine, fine);
     gl.uniform1fv(at.solid, tree.solid);
     gl.uniform1f(at.top, Math.max(1, Math.round(view.cut * size)));

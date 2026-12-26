@@ -469,7 +469,7 @@ void main() {
     own = [];
     const reach = [0.5, 0.5]; // How far round the ring is taken, on either side of the way in
     for (const made of list) {
-      const half = (1 << made.levels) / 2, r = half > 32 ? 82 + half : 112, wide = Math.asin(Math.min(0.9, (half + 7) / r));
+      const half = (1 << (made.levels - (made.fine ?? 0))) / 2, r = half > 32 ? 82 + half : 112, wide = Math.asin(Math.min(0.9, (half + 7) / r));
       const side = reach[0] <= reach[1] ? 0 : 1;
       if (reach[side] + wide * 2 > 3.1) continue;
       const a = Math.PI / 4 + (side ? 1 : -1) * (reach[side] + wide);
@@ -482,7 +482,7 @@ void main() {
   function meshOwn(made, step) {
     const at = engine._vox_incoming(made.words.length) >> 2;
     engine.HEAPU32.set(made.words, at);
-    engine._vox_incoming_mesh(made.levels, step);
+    engine._vox_incoming_mesh(made.levels, step, made.fine ?? 0);
   }
   function blocked(x, z, wide) {
     if (own.some(t => Math.hypot(t.x - x, t.z - z) < wide + t.half * 0.7)) return true;
@@ -922,9 +922,9 @@ void main() {
         b.pulls = b.pulls.map((was, i) => { const v = all[many * 10 + i]; return v < 0 ? -1 : Math.max(v, was * 0.97); }); // Slowly down, or it can't be read
         stirred = true;
       }
-      for (const p of b.parts) if (p.v) {
-        const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, 4), k = b.size * step;
-        out.push({ mesh: shape(`build${p.i},${step}`, () => b.motion ? engine._vox_puppet_mesh(p.i, step) : engine._vox_build_mesh(p.i, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k, p.v[8] / k, p.v[9] / k], r: (1 << b.levels) * b.size });
+      for (const p of b.parts) if (p.v) { // Small voxels go first: from a little further away they are drawn as larger ones
+        const most = 4 << (b.fine ?? 0), step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, most), k = b.size;
+        for (const [x, y, z] of p.cubes) out.push({ mesh: shape(`build${p.i},${x},${y},${z},${step}`, () => engine._vox_piece_mesh(b.motion ? 1 : 0, p.i, x, y, z, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k - x, p.v[8] / k - y, p.v[9] / k - z], r: (1 << b.levels) * b.size });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -941,10 +941,12 @@ void main() {
 
   function letGo() { // Or lift it up and let it go again
     const b = place.build;
-    b.size = 32 / Math.max(32, 1 << b.levels) * (b.levels > 6 ? 1.5 : 1);
+    const usual = b.levels - (b.fine ?? 0);
+    b.size = 32 / Math.max(32, 1 << usual) * (usual > 6 ? 1.5 : 1) / (1 << (b.fine ?? 0));
     for (const [name, mesh] of shapes) if (name.startsWith('build')) { drop(mesh); shapes.delete(name); }
     const n = b.motion ? engine._vox_pieces_count() : engine._vox_build(b.size, place.n / 2, place.n / 2, 5);
     b.parts = Array.from({ length: n }, (_, i) => ({ i, x: place.n / 2, y: LIFT + 10, z: place.n / 2 }));
+    for (const p of b.parts) { const at = engine._vox_piece_cubes(b.motion ? 1 : 0, p.i) >> 2, many = engine.HEAP32[at]; p.cubes = Array.from({ length: many }, (_, i) => Array.from(engine.HEAP32.subarray(at + 1 + i * 3, at + 4 + i * 3))); }
     b.pulls = b.links.map(() => 0);
     changed = true;
   }

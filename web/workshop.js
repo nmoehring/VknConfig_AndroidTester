@@ -80,7 +80,9 @@ function makeWorkshop(host) {
   const getText = () => { const at = E()._vox_text(-1); return new TextDecoder().decode(E().HEAPU8.slice(at, at + E()._vox_text_length())); };
   const box = which => { const at = E()._vox_bounds(which) >> 2; return Array.from(E().HEAP32.slice(at, at + 6)); };
   const empty = w => !w || w[0] === 0;
-  const preview = () => host.look(words(1), levels(1));
+  const preview = fine => host.look(words(1), levels(1), fine);
+  // Something from the shelf, with voxels as small as those here, or the other way round
+  function alike(tool) { const f = tool.fine ?? 0; if (f > bench.fine) host.finer(f); return takeIn(3, tool.words, tool.levels + bench.fine - f); }
   const back = () => host.refresh();
   const kb = n => n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`;
 
@@ -107,7 +109,7 @@ function makeWorkshop(host) {
       change(v) {
         for (const s of found) text = Sliders.set(text, s.k, v[s.k]);
         const made = grow(text, seed);
-        if (made) { host.look(made.words, made.levels); host.frame(made.words, made.levels); }
+        if (made) { host.look(made.words, made.levels, 0); host.frame(made.words, made.levels); }
       },
       done() {
         const made = grow(text, seed);
@@ -136,31 +138,34 @@ function makeWorkshop(host) {
     const bones = !!model.take && giveBones(model.take, null);
     host.tell(['下で細かさを選べます。', 'Choose how fine it is.']);
     panel.open({
-      title: [model.name, model.name], values: { size: 64, solid: 1, up: model.up, turn: 0, bones: bones ? 1 : 0 },
-      rows: [
-        ...(bones ? [{ type: 'choice', k: 'bones', name: ['骨', 'Bones'], options: [[1, ['残す', 'keep them']], [0, ['形だけ', 'only the shape']]] }] : []),
+      title: [model.name, model.name], values: { size: 64, solid: 1, up: model.up, turn: 0, bones: bones ? 1 : 0, fine: 0, only: 0 },
+      rows: v => [
+        ...(bones ? [{ type: 'choice', k: 'bones', name: ['骨', 'Bones'], options: [[1, ['残す', 'keep them']], [0, ['形だけ', 'only the shape']]], then: () => panel.draw() }] : []),
         { k: 'size', name: ['細かさ', 'Resolution'], from: 8, to: 128 },
+        { type: 'choice', k: 'fine', name: ['ボクセルの大きさ', 'Voxels'], options: [[0, ['普通', 'usual']], [1, '½'], [2, '¼']], then: () => panel.draw() },
+        ...(v.fine && v.bones ? [{ type: 'choice', k: 'only', name: ['細かくする所', 'As small as that'], options: [[0, ['全部', 'everywhere']], [1, ['頭と手だけ', 'only the head and hands']]] }] : []),
         { type: 'choice', k: 'solid', name: ['中身', 'Inside'], options: [[1, ['詰まる', 'solid']], [0, ['空', 'hollow']]] },
         { type: 'choice', k: 'up', name: ['上', 'Which way is up'], options: [[1, 'y'], [2, 'z'], [0, 'x']] },
         { type: 'choice', k: 'turn', name: ['向き', 'Turned'], options: [[0, '0°'], [1, '90°'], [2, '180°'], [3, '270°']] },
         { type: 'note', name: [`三角 ${n.toLocaleString('en')} 枚`, `${n.toLocaleString('en')} triangles. Colours become the closest material.`] }
       ],
       change(v) {
-        good = !!(v.bones ? e._vox_bones_model(v.size, v.solid, v.up, v.turn) : e._vox_voxelize(v.size, v.solid, v.up, v.turn));
+        good = !!(v.bones ? e._vox_bones_model(v.size, v.solid, v.up, v.turn, v.fine, v.only) : e._vox_voxelize(v.size, v.solid, v.up, v.turn, v.fine));
         if (good && v.bones) { skeleton = JSON.parse(getText()); e._vox_pieces_show(); }
         if (!good) return host.tell([getText(), getText()]);
-        preview();
+        preview(v.fine);
+        host.tell([`${kb(words(1).length * 4)} バイト`, `${kb(words(1).length * 4)} bytes${v.bones && skeleton ? `, ${skeleton.names.length} bones` : ''}.`]);
         if (levels(1) !== was) { was = levels(1); host.frame(words(1), was); }
       },
       done(v) {
         if (good && v.bones) {
           const pieces = lentWords(), l = e._vox_piece_levels();
           e._vox_model_forget();
-          host.replace({ words: pieces[0], levels: l, text: null, name: model.name, pieces, links: skeleton.links, names: skeleton.names });
+          host.replace({ words: pieces[0], levels: l, text: null, name: model.name, pieces, links: skeleton.links, names: skeleton.names, fine: v.fine });
           host.tell([`骨のある部品 ${pieces.length} 個になりました。`, `Now it is voxels, with ${pieces.length} bones.`]);
           return model.take.clips.length ? moves(model) : joints();
         }
-        e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
+        e._vox_model_forget(); if (!good) return back(); host.replace({ words: words(1), levels: levels(1), text: null, name: model.name, fine: v.fine }); host.tell(['ボクセルになりました。', 'Now it is voxels.']); },
       cancel() { e._vox_model_forget(); back(); }
     });
   }
@@ -326,7 +331,7 @@ function makeWorkshop(host) {
     if (!bench.names) return bench.pieces || !host.big ? bones() : (host.tell(['まず骨が要ります。', 'It needs bones first.']), bones());
     const clips = from?.bvh ? [{ name: from.name, bvh: true }] : from?.take?.clips ?? [], own = bench.motions ?? [], library = host.motions();
     const all = [...clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })), ...(from?.text ? [{ text: from.text, name: titleOf(from.text) }] : []), ...own.filter(t => t !== from?.text).map(text => ({ text, name: titleOf(text), mine: true })), ...library.filter(t => !own.includes(t) && t !== from?.text).map(text => ({ text, name: titleOf(text) }))];
-    const before = host.snapshot(), big = Math.min(7, bench.levels + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100 };
+    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100 };
     let about = null, text = '', off = 0, given = null, began = performance.now(), running = 0, wasIn = 0, frames = 1;
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
     const read = t => { putText(t); if (E()._vox_motion()) { host.tell([getText(), getText()]); return null; } return JSON.parse(getText()); };
@@ -353,10 +358,10 @@ function makeWorkshop(host) {
       running = requestAnimationFrame(tick);
       if (!about || now - wasIn < 80 || document.hidden) return;
       wasIn = now;
-      if (!framed) E()._vox_motion_show(0, big);
+      if (!framed) E()._vox_motion_show(0, big, bench.fine);
       if (!framed) { framed = true; host.frame(words(1), big); }
-      E()._vox_motion_show((now - began) / 1000 * values.speed / 100, big);
-      host.look(words(1), big);
+      E()._vox_motion_show((now - began) / 1000 * values.speed / 100, big, bench.fine);
+      host.look(words(1), big, 0);
     };
     const stop = () => { cancelAnimationFrame(running); };
     const keepIt = () => {
@@ -391,8 +396,9 @@ function makeWorkshop(host) {
   // --- cutting
   function cut(tool = null) {
     if (empty(bench.words)) return host.tell(['何もありません。', 'There is nothing to cut.']);
+    const was = host.snapshot();
+    if (tool) alike(tool);
     const n = 1 << bench.levels, [x0, x1, y0, y1, z0, z1] = box(0), wide = Math.max(4, Math.round((x1 - x0) / 2)), tall = Math.max(4, Math.round((y1 - y0) / 2)), deep = Math.max(4, Math.round((z1 - z0) / 2));
-    if (tool) takeIn(3, tool.words, tool.levels);
     const names = [['箱', 'box'], ['球', 'ball'], ['筒', 'tube'], ['円錐', 'cone'], ['斜め', 'wedge']];
     const hows = [[0, ['取る', 'take away']], [1, ['残す', 'keep only this']], [2, ['分ける', 'split off']], [3, ['塗る', 'paint']], [4, ['埋める', 'fill']]];
     const act = (v, how) => E()._vox_cut(v.shape, (x0 + x1) / 2 + v.x, y0 + v.y, (z0 + z1) / 2 + v.z, v.w, v.h, v.d, v.turn, v.tilt, how, v.stuff);
@@ -409,7 +415,7 @@ function makeWorkshop(host) {
       ],
       change(v) { act(v, -1); preview(); },
       done(v) {
-        const before = host.snapshot();
+        const before = was;
         act(v, v.how);
         const left = words(1), off = v.how === 2 ? words(2) : null;
         if (empty(left) && v.how < 3) { back(); return host.tell(['何も残りません。', 'Nothing would be left.']); }
@@ -421,7 +427,7 @@ function makeWorkshop(host) {
         host.tell(v.how === 2 ? [`${bench.pieces.length} つの部品になりました。`, `Now it is ${bench.pieces.length} pieces. Joints are under Pieces.`] : ['切れました。', 'Done.']);
         if (v.how === 2) pieces();
       },
-      cancel: back
+      cancel: () => host.goTo(was, true)
     });
   }
 
@@ -492,27 +498,29 @@ function makeWorkshop(host) {
   // --- joining another model to it
   function join(tool) {
     if (!tool) return host.choose(['何を足しますか', 'Join which model?'], join);
-    if (!takeIn(3, tool.words, tool.levels)) return host.tell(['開けません。', "It can't be opened."]);
-    const least = Math.max(bench.levels, tool.levels, 5), whole = !bench.pieces;
+    const was = host.snapshot();
+    if (!alike(tool)) return host.tell(['開けません。', "It can't be opened."]);
+    const f = bench.fine, U = 1 << f, least = Math.max(bench.levels, tool.levels - (tool.fine ?? 0) + f, 5 + f), whole = !bench.pieces;
     const [, , , y1] = box(0);
     let shown = 0;
     if (bench.pieces) { lend(); E()._vox_pieces_show(); } // It rests on all of them
-    const all = bench.pieces ? words(1) : bench.words, rest = v => { const mine = bench.words; if (bench.pieces) host.put(all, bench.levels); const y = E()._vox_rest(v.room, v.x, v.z, v.turn); if (bench.pieces) host.put(mine, bench.levels); return y; };
-    const act = v => E()._vox_join(v.room, v.x, v.y, v.z, v.turn);
-    const values = { room: Math.min(7, least + (y1 + 1 > (1 << least) * 0.6 ? 1 : 0)), x: 0, y: 0, z: 0, turn: 0, as: whole ? 0 : 1 };
+    const all = bench.pieces ? words(1) : bench.words;
+    const onAll = work => { if (!bench.pieces) return work(); const mine = bench.words; host.put(all, bench.levels); const said = work(); host.put(mine, bench.levels); return said; };
+    const rest = v => onAll(() => E()._vox_rest(v.room, v.x, v.z, v.turn)), act = v => onAll(() => E()._vox_join(v.room, v.x, v.y, v.z, v.turn));
+    const values = { room: Math.min(7 + f, least + (y1 + 1 > (1 << least) * 0.6 ? 1 : 0)), x: 0, y: 0, z: 0, turn: 0, as: whole ? 0 : 1 };
     values.y = rest(values);
     panel.open({
       title: [tool.name, tool.name], values,
       rows: [
         { type: 'choice', k: 'as', name: ['つなぎ方', 'As'], options: [[0, ['一体に', 'one piece']], [1, ['関節で', 'a piece with a joint']]] },
-        { k: 'x', name: ['前後', 'Along'], from: -64, to: 64 }, { k: 'y', name: ['高さ', 'Height'], from: -64, to: 127 }, { k: 'z', name: ['左右', 'Sideways'], from: -64, to: 64 },
+        { k: 'x', name: ['前後', 'Along'], from: -64 * U, to: 64 * U }, { k: 'y', name: ['高さ', 'Height'], from: -64 * U, to: 128 * U - 1 }, { k: 'z', name: ['左右', 'Sideways'], from: -64 * U, to: 64 * U },
         { type: 'button', name: ['上に置く', 'Set it down on top'], act: () => { values.y = rest(values); panel.draw(); panel.later(); } },
         { type: 'choice', k: 'turn', name: ['向き', 'Turned'], options: [[0, '0°'], [1, '90°'], [2, '180°'], [3, '270°']] },
-        ...(least < 7 ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].filter(l => l >= least).map(l => [l, `${1 << l}`]) }] : [])
+        ...(least < 7 + f ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].map(l => l + f).filter(l => l >= least).map(l => [l, `${1 << (l - f)}`]) }] : [])
       ],
       change(v) { act(v); preview(); if (shown !== v.room) { shown = v.room; host.frame(words(1), v.room); } },
       done(v) {
-        const before = host.snapshot();
+        const before = was;
         act(v);
         const both = words(1), off = words(2);
         if (empty(off)) { back(); return host.tell(['箱の外です。', 'It is outside of the box.']); }
@@ -535,7 +543,7 @@ function makeWorkshop(host) {
         host.edited(before);
         host.tell(['足しました。', 'Joined.']);
       },
-      cancel: back
+      cancel: () => host.goTo(was, true)
     });
   }
 
@@ -555,7 +563,7 @@ function makeWorkshop(host) {
   // A rule says more in less than what it made. So if what it started from has words too, those and
   // the rule are the recipe, once it is sure that they give the same.
   function asRule(v) {
-    if (v.chance < 100 || bench.pieces) return null; // Chances are drawn another way in a recipe
+    if (v.chance < 100 || bench.pieces || bench.fine) return null; // Chances are drawn another way in a recipe
     const start = madeOf(bench.words);
     if (!v.stuff && start.length > 1) return null;
     E()._vox_in_box(0, v.room);
@@ -572,7 +580,7 @@ function makeWorkshop(host) {
     const [, corners, birth, stay] = RULES[0];
     let shown = 0;
     const act = v => E()._vox_automaton(v.room, v.corners, v.birth, v.stay, v.steps, v.chance, v.stuff, v.seed);
-    const values = { rule: 0, corners, birth, stay, steps: 6, chance: 100, stuff: 0, room: Math.min(7, Math.max(bench.levels, 6)), seed: 1 };
+    const values = { rule: 0, corners, birth, stay, steps: 6, chance: 100, stuff: 0, room: Math.min(7 + bench.fine, Math.max(bench.levels, 6 + bench.fine)), seed: 1 };
     panel.open({
       title: ['自分のルール', 'Your own rule'], values,
       rows: v => [
@@ -583,14 +591,14 @@ function makeWorkshop(host) {
         { type: 'counts', k: 'stay', name: ['残る数', 'A full one stays with'], most: () => v.corners ? 26 : 6 },
         { k: 'chance', name: ['確率', 'Chance'], from: 1, to: 100, show: a => `${a}%` },
         materialRow('stuff', ['素材', 'New ones are'], [[0, ['隣と同じ', 'like those beside']], [-1, ['歩ごと', 'by age']]]),
-        ...(bench.levels < 7 ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].filter(l => l >= bench.levels).map(l => [l, `${1 << l}`]) }] : []),
+        ...(bench.levels < 7 + bench.fine ? [{ type: 'choice', k: 'room', name: ['広さ', 'Room'], options: [5, 6, 7].map(l => l + bench.fine).filter(l => l >= bench.levels).map(l => [l, `${1 << (l - bench.fine)}`]) }] : []),
         { type: 'button', name: ['ほかの偶然', 'Other chances'], act: () => { v.seed = v.seed % 999 + 1; panel.later(); } },
         { type: 'button', name: ['レシピ用に写す', 'Copy it for a recipe'], act: () => host.copy(sayRule(v, madeOf(bench.words)[0])) }
       ],
-      change(v) { act(v); preview(); if (shown !== v.room) { shown = v.room; host.frame(words(1), v.room); } },
+      change(v) { if (!act(v)) return host.tell([getText(), getText()]); preview(); if (shown !== v.room) { shown = v.room; host.frame(words(1), v.room); } },
       done(v) {
         const before = host.snapshot();
-        act(v);
+        if (!act(v)) { back(); return host.tell([getText(), getText()]); }
         const w = words(1);
         if (empty(w)) { back(); return host.tell(['全部消えました。', 'Nothing survived.']); }
         const rule = asRule(v);
@@ -611,7 +619,7 @@ function makeWorkshop(host) {
     if (bench.pieces) { lend(); E()._vox_pieces_show(); }
     const which = bench.pieces ? 1 : 0, voxels = words(which).length * 4, name = (bench.name ?? 'model').replace(/[\n#]/g, ' ');
     const text = !bench.pieces && bench.text || describe(which, name), shape = describe(which, 'model', 1);
-    if (!text) return host.tell([`短い言葉が見つかりません（${kb(voxels)} バイト）。`, `No shorter words were found for this. It stays voxels, ${kb(voxels)} bytes.`]);
+    if (!text) return host.tell([`短い言葉が見つかりません（${kb(voxels)} バイト）。`, `No shorter words were found for this. It stays voxels, ${kb(voxels)} bytes.${bench.fine ? ' Words are only for voxels of the usual size.' : ''}`]);
     panel.open({
       title: ['言葉', 'In words'], values: {},
       rows: [

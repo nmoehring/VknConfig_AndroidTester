@@ -57,7 +57,12 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_load(int levels) { return g_tree.load(static_cast<uint32_t>(levels), g_incoming); }
     EMSCRIPTEN_KEEPALIVE uint32_t vox_root() { return g_tree.root(); }
     EMSCRIPTEN_KEEPALIVE void vox_restore(uint32_t root) { g_tree.restore(root); }
-    EMSCRIPTEN_KEEPALIVE int vox_morph(int how, int seed) { return static_cast<int>(voxigen::morph(g_tree, static_cast<voxigen::Morph>(how), static_cast<uint32_t>(seed))); }
+    /// How many voxels it changed, or -1 if it is too large with voxels so small
+    EMSCRIPTEN_KEEPALIVE int vox_morph(int how, int seed)
+    {
+        try { return static_cast<int>(voxigen::morph(g_tree, static_cast<voxigen::Morph>(how), static_cast<uint32_t>(seed))); }
+        catch (const std::exception &) { return -1; }
+    }
 
     /// Uses a chisel where a ray lands. how: 0 adds, 1 takes away, 2 paints. Returns how many
     /// blocks it worked on, or 0 if the ray missed.
@@ -75,15 +80,12 @@ extern "C"
     /// How much of its box the tree reaches across, in thousandths: how wide from the middle, or how tall
     EMSCRIPTEN_KEEPALIVE int vox_reach(int tall)
     {
-        const std::vector<voxigen::Material> grid = g_tree.grid();
+        const auto b = g_tree.box();
         const int n = static_cast<int>(g_tree.size());
-        int most{0};
-        for (int z = 0, i = 0; z < n; ++z)
-            for (int y = 0; y < n; ++y)
-                for (int x = 0; x < n; ++x, ++i)
-                    if (grid[i])
-                        most = std::max(most, tall ? y + 1 : std::max(std::abs(2 * x + 1 - n), std::abs(2 * z + 1 - n)) + 1);
-        return most * 1000 / n;
+        if (b.empty())
+            return 0;
+        const int most = tall ? b.to[1] : std::max({n - 2 * b.from[0], 2 * b.to[0] - n, n - 2 * b.from[2], 2 * b.to[2] - n});
+        return static_cast<int>(static_cast<int64_t>(most) * 1000 / n);
     }
 
     // --- Expressions. Text goes in and comes out as plain characters, in the language of VoxAlgebra.hpp.
@@ -204,9 +206,22 @@ extern "C"
         return g_model.all.back().pixels.data();
     }
     EMSCRIPTEN_KEEPALIVE void vox_model_forget() { g_model = {}; }
-    EMSCRIPTEN_KEEPALIVE int vox_voxelize(int size, int solid, int up, int turn)
+    // size is in voxels of the usual length. fine: 1 for voxels half as long, 2 for a quarter
+    static voxigen::VoxDag voxels(int size, int solid, int up, int turn, int fine, bool numbered = false, std::vector<std::array<double, 3>> *points = nullptr)
     {
-        try { g_shown = voxigen::voxelize(g_model, {size, solid != 0, up, turn}); return 1; }
+        voxigen::VoxDag tree = voxigen::voxelize(g_model, {size << fine, solid != 0, up, turn, numbered}, points);
+        uint32_t levels = 5; // The box it would be in with voxels of the usual size
+        while ((1 << levels) < size) ++levels;
+        levels += static_cast<uint32_t>(fine);
+        if (levels == tree.levels()) return tree;
+        const double by = (static_cast<double>(1u << levels) - tree.size()) / 2;
+        if (points)
+            for (auto &p : *points) p[0] += by, p[2] += by;
+        return voxigen::inBox(tree, levels);
+    }
+    EMSCRIPTEN_KEEPALIVE int vox_voxelize(int size, int solid, int up, int turn, int fine)
+    {
+        try { g_shown = voxels(size, solid, up, turn, fine); return 1; }
         catch (const std::exception &error) { return failed(error); }
     }
     /// Cuts. how: -1 only shows it, and the rest are as in voxigen::Cut. Shape 5 is the tool.
@@ -232,22 +247,14 @@ extern "C"
     /// How high to put the tool so that it comes to rest on what is there, or on the floor
     EMSCRIPTEN_KEEPALIVE int vox_rest(int levels, int x, int z, int turn)
     {
-        const auto under = voxigen::inBox(g_tree, static_cast<uint32_t>(levels)).grid(), over = voxigen::join(voxigen::VoxDag{static_cast<uint32_t>(levels)}, g_tool, x, 0, z, turn).grid();
-        const int n = 1 << levels;
+        const voxigen::VoxDag under = voxigen::inBox(g_tree, static_cast<uint32_t>(levels)), over = voxigen::join(voxigen::VoxDag{static_cast<uint32_t>(levels)}, g_tool, x, 0, z, turn);
+        const size_t n = size_t{1} << levels;
+        std::vector<int> top(n * n, 0), low(n * n, 1 << 20);
+        under.each([&](uint32_t i, uint32_t j, uint32_t k, voxigen::Material) { top[k * n + i] = std::max(top[k * n + i], static_cast<int>(j) + 1); });
+        over.each([&](uint32_t i, uint32_t j, uint32_t k, voxigen::Material) { low[k * n + i] = std::min(low[k * n + i], static_cast<int>(j)); });
         int high = 0;
-        for (int k = 0; k < n; ++k)
-            for (int i = 0; i < n; ++i)
-            {
-                int top = -1, low = 0;
-                while (low < n && !over[static_cast<size_t>((k * n + low) * n + i)])
-                    ++low;
-                if (low == n)
-                    continue;
-                for (int y = 0; y < n; ++y)
-                    if (under[static_cast<size_t>((k * n + y) * n + i)])
-                        top = y;
-                high = std::max(high, top + 1 - low);
-            }
+        for (size_t i = 0; i < n * n; ++i)
+            high = std::max(high, top[i] - low[i]);
         return high;
     }
     EMSCRIPTEN_KEEPALIVE void vox_in_box(int which, int levels) { g_shown = voxigen::inBox(treeOf(which), static_cast<uint32_t>(levels)); }
@@ -257,20 +264,18 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE const int *vox_bounds(int which)
     {
         static std::array<int, 6> out;
-        const auto grid = treeOf(which).grid();
-        const int n = static_cast<int>(treeOf(which).size());
-        out = {n, 0, n, 0, n, 0};
-        size_t at = 0;
-        for (int z = 0; z < n; ++z)
-            for (int y = 0; y < n; ++y)
-                for (int x = 0; x < n; ++x)
-                    if (grid[at++])
-                        out = {std::min(out[0], x), std::max(out[1], x + 1), std::min(out[2], y), std::max(out[3], y + 1), std::min(out[4], z), std::max(out[5], z + 1)};
+        const auto b = treeOf(which).box();
+        out = {b.from[0], b.to[0], b.from[1], b.to[1], b.from[2], b.to[2]};
         return out.data();
     }
-    EMSCRIPTEN_KEEPALIVE void vox_automaton(int levels, int corners, uint32_t birth, uint32_t stay, int steps, int chance, int material, int seed)
+    EMSCRIPTEN_KEEPALIVE int vox_automaton(int levels, int corners, uint32_t birth, uint32_t stay, int steps, int chance, int material, int seed)
     {
-        g_shown = voxigen::grow(voxigen::inBox(g_tree, static_cast<uint32_t>(levels)), {corners != 0, birth, stay, steps, chance, material, static_cast<uint32_t>(seed)});
+        try
+        {
+            g_shown = voxigen::grow(voxigen::inBox(g_tree, static_cast<uint32_t>(levels)), {corners != 0, birth, stay, steps, chance, material, static_cast<uint32_t>(seed)});
+            return 1;
+        }
+        catch (const std::exception &error) { return failed(error); }
     }
     /// Finds words for a tree. The text holds its name before, and the words after, or nothing if there are none.
     EMSCRIPTEN_KEEPALIVE int vox_describe(int which, int asShape)
@@ -290,25 +295,12 @@ extern "C"
         return 1;
     }
     /// All of them in one, to be shown
-    // One grid for all of them, however many there are. color says what a voxel of each piece looks like
-    static const auto showPieces = [](auto color)
+    EMSCRIPTEN_KEEPALIVE void vox_pieces_show()
     {
-        const size_t n = g_pieces[0].size();
-        std::vector<uint8_t> grid(n * n * n);
-        voxigen::VoxDag::Corner from{9999, 9999, 9999}, to{0, 0, 0};
-        for (size_t i = 0; i < g_pieces.size(); ++i)
-            g_pieces[i].each([&](uint32_t x, uint32_t y, uint32_t z, voxigen::Material m)
-            {
-                uint8_t &v = grid[(z * n + y) * n + x];
-                if (!v) v = static_cast<uint8_t>(color(i, m));
-                const voxigen::VoxDag::Corner p{static_cast<int>(x), static_cast<int>(y), static_cast<int>(z)};
-                for (size_t a = 0; a < 3; ++a) from[a] = std::min(from[a], p[a]), to[a] = std::max(to[a], p[a] + 1);
-            });
         voxigen::VoxDag all{g_pieces[0].levels()};
-        all.buildIn(from, to, [&](uint32_t x, uint32_t y, uint32_t z) -> voxigen::Material { return grid[(z * n + y) * n + x]; });
+        for (const auto &p : g_pieces) all.addUnder(p);
         g_shown = std::move(all);
-    };
-    EMSCRIPTEN_KEEPALIVE void vox_pieces_show() { showPieces([](size_t, voxigen::Material m) { return m; }); }
+    }
     /// The first piece along a ray, or -1
     EMSCRIPTEN_KEEPALIVE int vox_piece_at(float x, float y, float z, float dx, float dy, float dz)
     {
@@ -371,13 +363,14 @@ extern "C"
     }
 
     /// Meshes a saved tree without touching the one on show.
-    EMSCRIPTEN_KEEPALIVE int vox_incoming_mesh(int levels, int step)
+    /// fine: how many of its levels are for voxels smaller than usual. They are left out.
+    EMSCRIPTEN_KEEPALIVE int vox_incoming_mesh(int levels, int step, int fine)
     {
         voxigen::VoxDag tree{1};
         g_mesh.clear();
         if (!tree.load(static_cast<uint32_t>(levels), g_incoming))
             return 0;
-        g_mesh = voxigen::meshTree(tree, static_cast<uint32_t>(step));
+        g_mesh = voxigen::meshTree(fine ? tree.coarser(static_cast<uint32_t>(fine)) : tree, static_cast<uint32_t>(step));
         return 1;
     }
 
@@ -501,7 +494,6 @@ extern "C"
             out.push_back(g_build->holds(l) ? static_cast<float>(g_build->pull(l)) : -1.0f);
         return out.data();
     }
-    EMSCRIPTEN_KEEPALIVE void vox_build_mesh(int piece, int step) { g_mesh = voxigen::meshTree(g_build->tree(piece), static_cast<uint32_t>(step)); }
 
     static std::string quoted(const std::string &s)
     {
@@ -608,34 +600,76 @@ extern "C"
         catch (const std::exception &error) { return failed(error); }
     }
     /// The imported model in pieces, by the bones it came with
-    EMSCRIPTEN_KEEPALIVE int vox_bones_model(int size, int solid, int up, int turn)
+    EMSCRIPTEN_KEEPALIVE int vox_bones_model(int size, int solid, int up, int turn, int fine, int only)
     {
         try
         {
-            const voxigen::VoxDag tree = voxigen::voxelize(g_model, {size, solid != 0, up, turn});
+            const voxigen::VoxDag tree = voxels(size, solid, up, turn, fine);
             std::vector<std::array<double, 3>> points;
             for (const auto &b : g_take.bones) points.push_back({b.rest.at.x, b.rest.at.y, b.rest.at.z});
             std::swap(g_model.colors, g_boneOf);
             voxigen::VoxDag tags{1};
-            try { tags = voxigen::voxelize(g_model, {size, solid != 0, up, turn, true}, &points); }
+            try { tags = voxels(size, solid, up, turn, fine, true, &points); }
             catch (...) { std::swap(g_model.colors, g_boneOf); throw; }
             std::swap(g_model.colors, g_boneOf);
             auto bones = g_take.bones;
             for (size_t i = 0; i < bones.size(); ++i) bones[i].rest.at = {points[i][0], points[i][1], points[i][2]};
-            return taken(voxigen::Puppet::from(tree, tags, bones));
+            voxigen::Puppet puppet = voxigen::Puppet::from(tree, tags, bones);
+            if (fine && only) // The head and the hands stay as fine as they are, and the rest doesn't
+            {
+                std::vector<voxigen::VoxDag> pieces = puppet.pieces();
+                for (size_t i = 0; i < pieces.size(); ++i)
+                {
+                    const std::string &name = puppet.names()[i];
+                    const auto starts = [&](const char *with) { return name.rfind(with, 0) == 0; };
+                    if (starts("head") || starts("hand") || starts("thumb") || starts("index") || starts("middle") || starts("ring") || starts("pinky") || starts("eye") || starts("jaw")) continue;
+                    voxigen::VoxDag rough = pieces[i].coarser(static_cast<uint32_t>(fine)).finer(static_cast<uint32_t>(fine));
+                    if (!rough.box().empty()) pieces[i] = std::move(rough);
+                }
+                puppet = {std::move(pieces), puppet.names(), puppet.joints()};
+            }
+            return taken(std::move(puppet));
         }
         catch (const std::exception &error) { return failed(error); }
     }
     EMSCRIPTEN_KEEPALIVE const uint32_t *vox_piece_words(int i) { g_words = g_pieces[static_cast<size_t>(i)].flatten(); return g_words.data(); }
     EMSCRIPTEN_KEEPALIVE int vox_pieces_count() { return static_cast<int>(g_pieces.size()); }
-    EMSCRIPTEN_KEEPALIVE void vox_puppet_mesh(int piece, int step) { g_mesh = voxigen::meshTree(g_puppet.pieces()[static_cast<size_t>(piece)], static_cast<uint32_t>(step)); }
+    /// A piece is drawn in cubes, as a corner of a mesh can be no further than 128 voxels away. which: 0 for what falls,
+    /// 1 for what follows a motion. First how many there are, and then the corner of each.
+    static const voxigen::VoxDag &pieceOf(int which, int piece) { return which ? g_puppet.pieces()[static_cast<size_t>(piece)] : g_build->tree(piece); }
+    EMSCRIPTEN_KEEPALIVE const int *vox_piece_cubes(int which, int piece)
+    {
+        static std::vector<int> out;
+        const auto &tree = pieceOf(which, piece);
+        const auto b = tree.box();
+        const int n = static_cast<int>(tree.size()), long_ = std::min(n, 128);
+        out = {0};
+        for (int z = 0; z < n; z += long_)
+            for (int y = 0; y < n; y += long_)
+                for (int x = 0; x < n; x += long_)
+                    if (x < b.to[0] && y < b.to[1] && z < b.to[2] && x + long_ > b.from[0] && y + long_ > b.from[1] && z + long_ > b.from[2] && !tree.isEmpty(static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z), static_cast<uint32_t>(long_)))
+                        out.insert(out.end(), {x, y, z}), ++out[0];
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_piece_mesh(int which, int piece, int x, int y, int z, int step)
+    {
+        const auto &tree = pieceOf(which, piece);
+        const int n = static_cast<int>(tree.size());
+        g_mesh = voxigen::meshTree(tree.part(static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z), std::min(7u, tree.levels())), static_cast<uint32_t>(step), [&](int i, int j, int k)
+        {
+            i += x, j += y, k += z;
+            return i >= 0 && j >= 0 && k >= 0 && i < n && j < n && k < n && tree.get(static_cast<uint32_t>(i), static_cast<uint32_t>(j), static_cast<uint32_t>(k)) != 0;
+        });
+    }
     EMSCRIPTEN_KEEPALIVE int vox_piece_levels() { return g_pieces.empty() ? 0 : static_cast<int>(g_pieces[0].levels()); }
     /// Each piece in a colour of its own, to see the skeleton
     EMSCRIPTEN_KEEPALIVE void vox_pieces_colors()
     {
         static constexpr std::array<voxigen::Material, 8> COLORS{4, 2, 6, 21, 18, 12, 9, 22};
-        if (!g_pieces.empty())
-            showPieces([](size_t i, voxigen::Material) { return COLORS[i % COLORS.size()]; });
+        if (g_pieces.empty()) return;
+        voxigen::VoxDag all{g_pieces[0].levels()};
+        for (size_t i = 0; i < g_pieces.size(); ++i) all.addUnder(g_pieces[i].allOf(COLORS[i % COLORS.size()]));
+        g_shown = std::move(all);
     }
     /// What can move: the pieces and joints that were lent, with their names in vox_text, one on each line
     EMSCRIPTEN_KEEPALIVE void vox_puppet()
@@ -681,7 +715,7 @@ extern "C"
         catch (const voxigen::Motion::Wrong &wrong) { g_text = wrong.why; return 1 + wrong.line; }
     }
     /// Shows it as it is at that moment, in a box of so many levels
-    EMSCRIPTEN_KEEPALIVE void vox_motion_show(float seconds, int levels) { g_shown = g_puppet.drawn(g_motion, seconds, static_cast<uint32_t>(levels)); }
+    EMSCRIPTEN_KEEPALIVE void vox_motion_show(float seconds, int levels, int fine) { g_shown = g_puppet.drawn(g_motion, seconds, static_cast<uint32_t>(levels), 1 << fine); }
     /// The same numbers as vox_build_step, for the puppet standing at x, z and facing that way, with voxels that long
     EMSCRIPTEN_KEEPALIVE const float *vox_motion_step(float seconds, float scale, float x, float z, float way)
     {

@@ -17,12 +17,12 @@ function makeShelf(changed, grow) {
     return new Uint32Array(bytes.buffer, 0, bytes.length / 4);
   }
 
-  const good = t => t && t.format === FORMAT && Number.isInteger(t.levels) && t.levels >= 1 && t.levels <= 7 && typeof t.tree === 'string' && typeof t.name === 'string' && Number.isFinite(t.made)
+  const good = t => t && t.format === FORMAT && Number.isInteger(t.levels) && t.levels >= 1 && t.levels <= 9 && (t.fine === undefined || t.fine === 1 || t.fine === 2) && typeof t.tree === 'string' && typeof t.name === 'string' && Number.isFinite(t.made)
     && (t.text === undefined || typeof t.text === 'string') && (t.pieces === undefined || Array.isArray(t.pieces) && t.pieces.length <= 64 && t.pieces.every(p => typeof p === 'string') && goodLinks(t.links, t.pieces.length))
     && (t.names === undefined || goodWords(t.names, 64, 40)) && (t.motions === undefined || goodWords(t.motions, 24, 60000));
   const goodWords = (all, most, long) => Array.isArray(all) && all.length <= most && all.every(w => typeof w === 'string' && w.length <= long);
   const goodLinks = (all, n) => Array.isArray(all) && all.every(l => [l.a, l.b].every(i => Number.isInteger(i) && i >= 0 && i < n) && Array.isArray(l.at) && l.at.length === 3 && [...l.at, l.holds, l.stiff].every(Number.isFinite));
-  const clean = (id, t) => ({ id, format: FORMAT, name: t.name.slice(0, 40), levels: t.levels, tree: t.tree, made: t.made, picture: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t.picture) ? t.picture : '', ...(t.text ? { text: t.text, seed: t.seed | 0 } : {}), ...(t.pieces ? { pieces: t.pieces, links: t.links.map(({ a, b, at, holds, stiff }) => ({ a, b, at, holds, stiff })), ...(t.names ? { names: t.names, motions: t.motions ?? [] } : {}) } : {}) });
+  const clean = (id, t) => ({ id, format: FORMAT, name: t.name.slice(0, 40), levels: t.levels, ...(t.fine ? { fine: t.fine } : {}), tree: t.tree, made: t.made, picture: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t.picture) ? t.picture : '', ...(t.text ? { text: t.text, seed: t.seed | 0 } : {}), ...(t.pieces ? { pieces: t.pieces, links: t.links.map(({ a, b, at, holds, stiff }) => ({ a, b, at, holds, stiff })), ...(t.names ? { names: t.names, motions: t.motions ?? [] } : {}) } : {}) });
   const order = () => items.sort((a, b) => b.made - a.made);
   function local(mine) { try { if (mine) localStorage.setItem(KEY, JSON.stringify(items)); else return JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { return []; } }
 
@@ -63,10 +63,10 @@ function makeShelf(changed, grow) {
     },
     pieces: item => Promise.all((item.pieces ?? []).map(unpack)),
     // found is words that give the same tree. They are kept if they are shorter than the tree.
-    async save({ id, name, levels, words, picture, found, seed = 1, pieces, links, names, motions }) {
+    async save({ id, name, levels, fine = 0, words, picture, found, seed = 1, pieces, links, names, motions }) {
       const packed = await pack(words), short = !pieces && found && found.length < packed.length, tree = short ? '' : packed;
       if (tree.length > MOST) throw new Error('too big');
-      const item = { id, format: FORMAT, name, levels, tree, made: Date.now(), picture, waiting: true, ...(short ? { text: found, seed } : {}), ...(pieces ? { pieces: await Promise.all(pieces.map(pack)), links, ...(names ? { names, motions } : {}) } : {}) };
+      const item = { id, format: FORMAT, name, levels, ...(fine ? { fine } : {}), tree, made: Date.now(), picture, waiting: true, ...(short ? { text: found, seed } : {}), ...(pieces ? { pieces: await Promise.all(pieces.map(pack)), links, ...(names ? { names, motions } : {}) } : {}) };
       if (pieces && item.pieces.reduce((n, p) => n + p.length, tree.length + (motions ?? []).join('').length) > MOST) throw new Error('too big');
       items = [item, ...items.filter(t => t.id !== id)];
       local(true);
