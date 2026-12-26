@@ -523,7 +523,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   let watching = null; // The motion a model follows in a world
   const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
   function stage(text) { // The ground and the gravity it practised with. Larger for those who walk by themselves, and can't turn on the spot.
-    const n = /^(learned|free)\b/m.test(text) && /^go [^0]/m.test(text) ? 256 : 128, { ground, much, gravity } = workshop.practiceOf(text), wave = '(sin(x*7+40, 100)+sin(z*9+80, 100)+200)';
+    const n = /^(learned|free)\b/m.test(text) && /^(go|side) [^0]/m.test(text) ? 256 : 128, { grounds, much, gravity } = workshop.practiceOf(text), ground = grounds.find(g => g !== 'flat') ?? 'flat', wave = '(sin(x*7+40, 100)+sin(z*9+80, 100)+200)';
     const top = { hills: `${wave}*${much * 17}/100000`, steps: `${wave}*7/400*${much * 11}/1000`, rubble: `(any(4, x/3, z/3)*${much * 5}+500)/1000`, slope: `x*${much * 28}/10000` }[ground];
     return `name Try it\nworld ${n}\ngravity ${gravity}\nbox 0:${n} 0:4 0:${n} pick((x/8+z/8)%2, paper, plate)\n${top ? `box 0:${n} 4:${ground === 'slope' ? 5 + Math.ceil(n * much * 28 / 10000) : 13} 0:${n} pick((x/8+z/8)%2, paper, plate) if y-4<${top}\n` : ''}walk ${n > 128 ? '40 128' : '22 64'}\n`;
   }
@@ -1142,9 +1142,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();
     talk.put(text);
     if (engine._vox_motion()) return null;
-    const { seconds, loops, go, learned, free } = JSON.parse(talk.get());
+    const { seconds, loops, go, side, turns, learned, free } = JSON.parse(talk.get());
     watching = text;
-    return { seconds, loops, go, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
+    return { seconds, loops, go, side, turns, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
   }
   const known = () => [...new Set([watching, ...(bench.motions ?? []), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {

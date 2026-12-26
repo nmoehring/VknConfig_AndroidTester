@@ -1021,26 +1021,28 @@ void main() {
   // Whoever is far away gets fewer pictures a second, down to 8, as in an old game
   const pictures = far => world.motion === 'held' ? 0.125 : far < 70 ? 0 : far < 130 ? 1 / 16 : 0.125;
   function perform(b, dt) { // It follows a motion. If that goes somewhere, it goes round and round.
-    const m = b.motion, middle = place.n / 2, wide = place.n * 0.22, fast = m.go / 100 * engine._vox_puppet_hips() * b.size * m.speed;
+    const m = b.motion, middle = place.n / 2, wide = place.n * 0.22, moving = Math.hypot(m.go, m.side), fast = moving / 100 * engine._vox_puppet_hips() * b.size * m.speed;
     m.time = (m.time ?? 0) + dt * m.speed;
     if (!m.loops && m.time > m.seconds + 1) m.time = 0;
-    m.round = (m.round ?? Math.PI) + (m.go ? fast * dt / wide : 0);
-    const x = middle + (m.go ? Math.cos(m.round) * wide : 0), z = middle + (m.go ? Math.sin(m.round) * wide : 0), way = m.go ? m.round + Math.PI / 2 : Math.PI;
+    m.round = (m.round ?? Math.PI) + (moving ? fast * dt / wide : 0);
+    if (m.turns) m.spun = (m.spun ?? 0) + dt * m.speed * m.turns * Math.PI / 180;
+    const x = middle + (moving ? Math.cos(m.round) * wide : 0), z = middle + (moving ? Math.sin(m.round) * wide : 0), way = (moving ? m.round + Math.PI / 2 - Math.atan2(m.side, m.go) : Math.PI) + (m.spun ?? 0);
     const at = engine._vox_motion_step(m.time, b.size, x, z, way) >> 2, all = engine.HEAPF32.slice(at, at + b.parts.length * 10);
     b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
     stirred = true;
   }
   function byItself(b, steps) { // It has weight, and does what it learned. If it falls, it gets another try.
-    const m = b.motion, middle = place.n / 2, wide = place.n * 0.26, put = (x, z, way) => { engine._vox_follow_place(x, z, way, 0, b.size, 1); m.way = way; m.fell = 0; };
-    if (m.way === undefined) put(middle - (m.go ? wide : 0), middle, m.go ? -Math.PI / 2 : Math.PI);
+    const m = b.motion, moves = Math.hypot(m.go, m.side), aside = moves ? Math.atan2(m.side, m.go) : 0, middle = place.n / 2, wide = place.n * 0.26, put = (x, z, way) => { engine._vox_follow_place(x, z, way, 0, b.size, 1); m.way = way; m.fell = 0; };
+    if (m.way === undefined) put(middle - (moves ? wide : 0), middle, (moves ? -Math.PI / 2 : Math.PI) - aside);
     const { x, z } = b.parts[0], far = Math.hypot(x - middle, z - middle), round = Math.atan2(z - middle, x - middle);
     if (m.fell > 130) put(far > wide * 1.8 ? middle : x, far > wide * 1.8 ? middle : z, m.way);
-    if (m.go && !m.fell && m.told) m.way = round + Math.PI / 2 + Math.max(-0.9, Math.min(0.9, (far - wide) / wide * 1.2));
+    if (m.turns && !m.fell) m.way += steps / 60 * m.turns * Math.PI / 180;
+    if (moves && !m.fell && m.told) m.way = round - aside + Math.PI / 2 + Math.max(-0.9, Math.min(0.9, (far - wide) / wide * 1.2));
     m.told = true;
     const at = engine._vox_follow_step(Math.min(steps, 4), b.size, m.way) >> 2, many = b.parts.length * 10, all = engine.HEAPF32.slice(at + 2, at + 2 + many);
     if (engine.HEAPF32[at]) m.fell += steps;
     b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
-    if (m.go && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else
+    if (moves && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else
       const to = Math.atan2(b.parts[0].z - walker.z, b.parts[0].x - walker.x), off = to - walker.turn;
       walker.turn += (off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI) * Math.min(1, steps * 0.05);
     }

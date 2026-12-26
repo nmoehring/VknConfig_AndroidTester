@@ -731,7 +731,7 @@ extern "C"
         try
         {
             g_motion = voxigen::Motion::read(g_text);
-            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
+            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"side\":" + std::to_string(g_motion.side) + ",\"turns\":" + std::to_string(g_motion.turns) + ",\"skills\":" + std::to_string(g_motion.skills.size()) + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
             std::string more;
             for (const auto &n : g_motion.bones()) g_text += std::exchange(more, ",") + quoted(n);
             g_text += "]}";
@@ -802,25 +802,50 @@ extern "C"
     // --- Learning to do a motion with weight (see VoxFollow.hpp)
     static std::unique_ptr<voxigen::Follower> g_follower, g_tried; // The one that is shown, and one to make tries with
     static std::unique_ptr<voxigen::Teacher> g_teacher;
-    static voxigen::FollowNetwork g_knows;
+    static voxigen::Knowledge g_knows;
+    static std::vector<int> g_ranked;
     static std::vector<float> g_numbers;
-    static std::optional<voxigen::FollowNetwork> knownBy(const voxigen::Motion &m) { return m.learned.empty() ? std::nullopt : voxigen::FollowNetwork::read(m.learned); }
+    static std::optional<voxigen::Knowledge> knownBy(const voxigen::Motion &m) { return voxigen::Knowledge::read(m); }
     /// With the puppet and the motion that were read last. fresh: forgets what was learned. The answer is 0 if it has nothing to stand on.
     EMSCRIPTEN_KEEPALIVE int vox_teach_begin(int fresh)
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
         g_tried = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
         const auto known = fresh == 1 ? std::nullopt : knownBy(g_motion);
-        g_knows = known ? *known : voxigen::FollowNetwork::learned();
-        g_teacher = std::make_unique<voxigen::Teacher>(g_knows.numbers());
-        g_teacher->become(g_knows.numbers(), 0, !known ? 0.5 : fresh == 2 ? 0.6 : 0.9); // 2: it knows how, but somewhere else
+        g_knows = known ? *known : voxigen::Knowledge{voxigen::FollowNetwork::learned()};
+        g_teacher = std::make_unique<voxigen::Teacher>(g_knows, 1, 0, known ? 0.9 : 0.5);
         return g_follower->stands();
+    }
+    /// Goes on from what it knows. onTop: with a new network on top of it, named in vox_text, of that many neurons. Whichever is on top
+    /// learns, may grow up to most neurons, and those below change as much as loose says. The answer is how many networks there are.
+    EMSCRIPTEN_KEEPALIVE int vox_teach_set(int onTop, int neurons, int most, float loose, float level)
+    {
+        g_ranked.clear();
+        if (onTop && g_knows.skills.size() < voxigen::Knowledge::MOST) g_knows = voxigen::Teacher::onTop(g_knows, g_text, neurons, *g_tried, &g_ranked);
+        g_teacher = std::make_unique<voxigen::Teacher>(g_knows, loose, most, level);
+        g_teacher->ranked(g_ranked);
+        return 1 + static_cast<int>(g_knows.skills.size());
+    }
+    /// The shape of what it knows, as a motion's words in vox_text, for someone who makes tries for it
+    EMSCRIPTEN_KEEPALIVE void vox_teach_shape() { voxigen::Motion m = g_motion; g_teacher->now().write(m); g_text = m.write(); }
+    EMSCRIPTEN_KEEPALIVE int vox_teach_take(float loose)
+    {
+        try
+        {
+            const auto known = knownBy(voxigen::Motion::read(g_text));
+            if (!known) return 0;
+            g_teacher = std::make_unique<voxigen::Teacher>(*known, loose, 0, 0.5);
+            return 1;
+        }
+        catch (const voxigen::Motion::Wrong &) { return 0; }
     }
     /// How many tries there are in a round, how many numbers the network has, which round it is and how hard
     EMSCRIPTEN_KEEPALIVE const float *vox_teach_state()
     {
-        static std::array<float, 4> out;
-        out = {2.0f * voxigen::Teacher::PAIRS, static_cast<float>(voxigen::FollowNetwork::ALL), static_cast<float>(g_teacher->round()), static_cast<float>(g_teacher->level())};
+        static std::array<float, 9> out;
+        const auto &k = g_teacher->knows();
+        out = {2.0f * voxigen::Teacher::PAIRS, static_cast<float>(g_teacher->numbers().size()), static_cast<float>(g_teacher->round()), static_cast<float>(g_teacher->level()),
+               static_cast<float>(g_teacher->grown()), 1.0f + static_cast<float>(k.skills.size()), k.skills.empty() ? 12.0f : static_cast<float>(k.skills.back().neurons), k.skills.empty() ? 0.0f : static_cast<float>(k.skills.back().links.size()), static_cast<float>(k.neurons())};
         return out.data();
     }
     EMSCRIPTEN_KEEPALIVE float *vox_teach_numbers() { g_numbers = g_teacher->numbers(); return g_numbers.data(); }
@@ -831,36 +856,36 @@ extern "C"
     {
         static std::array<float, 2> out;
         double lasted = 0;
-        out[0] = static_cast<float>(voxigen::Teacher::live(*g_tried, g_teacher->attempt(which), g_teacher->round(), g_teacher->level(), &lasted));
+        out[0] = static_cast<float>(voxigen::Teacher::live(*g_tried, [&] { auto k = g_teacher->knows(); k.numbers(g_teacher->attempt(which)); return k; }(), g_teacher->meets(which), g_teacher->level(), &lasted));
         out[1] = static_cast<float>(lasted);
         return out.data();
     }
     EMSCRIPTEN_KEEPALIVE float *vox_teach_room(int many) { g_numbers.assign(static_cast<size_t>(many), 0); return g_numbers.data(); }
     /// The scores of the whole round, from that room
-    EMSCRIPTEN_KEEPALIVE void vox_teach_learn(float lasted) { g_teacher->learn(g_numbers, lasted); g_knows = voxigen::FollowNetwork::from(g_teacher->numbers()); }
+    EMSCRIPTEN_KEEPALIVE void vox_teach_learn(float lasted) { g_teacher->learn(g_numbers, lasted); g_knows = g_teacher->now(); }
     /// The one that is shown does as the teacher does now
-    EMSCRIPTEN_KEEPALIVE void vox_teach_know() { g_knows = voxigen::FollowNetwork::from(g_teacher->numbers()); }
+    EMSCRIPTEN_KEEPALIVE void vox_teach_know() { g_knows = g_teacher->now(); }
     /// How it does alone, without a hand, shoved this hard: how much of the time it stays up, and how far off it is, in degrees
     EMSCRIPTEN_KEEPALIVE const float *vox_teach_exam(int which, float level)
     {
         static std::array<float, 2> out;
         double lasted = 0;
-        const double score = voxigen::Teacher::live(*g_tried, g_teacher->numbers(), 900000u + static_cast<uint32_t>(which), level, &lasted);
+        const double score = voxigen::Teacher::live(*g_tried, g_teacher->now(), 900000u + static_cast<uint32_t>(which), level, &lasted);
         out = {static_cast<float>(lasted), static_cast<float>(score)};
         return out.data();
     }
     /// The motion's words, with what was learned in them
-    EMSCRIPTEN_KEEPALIVE void vox_teach_write() { voxigen::Motion m = g_motion; m.learned = g_knows.write(); g_text = m.write(); }
+    EMSCRIPTEN_KEEPALIVE void vox_teach_write() { voxigen::Motion m = g_motion; g_knows.write(m); g_text = m.write(); }
 
     /// Puts the one that is shown somewhere, on its feet. In a world its voxels are that long.
     EMSCRIPTEN_KEEPALIVE int vox_follow_place(float x, float z, float way, float moment, float scale, int inWorld)
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion, inWorld ? std::function<double(double, double)>([k = scale / (voxigen::Follower::TALL / g_puppet.hips())](double a, double b) { return floorAt(a * k, b * k, 1e9) / k; }) : std::function<double(double, double)>{});
-        if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::FollowNetwork::learned());
+        if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::Knowledge{voxigen::FollowNetwork::learned()});
         const double k = scale / g_follower->scale();
         const auto &as = g_motion.practice;
         if (inWorld) g_follower->gravity(g_place->gravity() / 100.0);
-        else g_follower->ground(as.ground, as.much / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->gravity(as.gravity / 100.0);
+        else g_follower->grip(as.grip / 100.0), g_follower->sways(as.sway / 100.0, as.dizzy / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->ground(as.ground, as.much / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->gravity(as.gravity / 100.0);
         g_follower->place(x / k, z / k, way, moment);
         return g_follower->stands();
     }
