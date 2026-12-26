@@ -21,6 +21,8 @@ uniform float usual;      // How many voxels are as long as one of the usual siz
 uniform float top;        // Everything above this height is cut away
 uniform vec3 palette[48];
 uniform float solid[48];  // How much light one voxel's depth of each material stops, 0 to 1
+uniform vec4 cube;        // The see-through cube of a tool: its corner and its size, or no size
+uniform vec3 tint;
 // SHAPE is filled in below: 0 cubes, 1 truncated octahedra, 2 rhombic dodecahedra, 3 spheres, 4 none
 uniform int fine;         // Rays along each side of a pixel, or 0 to split the pixel as needed
 out vec4 outColor;
@@ -153,10 +155,15 @@ float sunlight(vec3 from) {
   return left;
 }
 
+float seen;               // How far away the first thing is that a ray meets
+
 vec3 surface(uint m, vec3 hit, vec3 normal, float t, bool shadow) {
   float light = max(dot(normal, sun), 0.0);
   if (light > 0.0 && shadow) light *= 0.25 + 0.75 * sunlight(hit + normal * (SHAPE == 0 ? 0.02 : 1.2) + sun * 0.02);
-  vec3 color = palette[min(m, 47u)] * (0.66 + 0.10 * abs(normal.x) + 0.42 * light);
+  seen = min(seen, t);
+  vec3 own = palette[min(m, 47u)], inner = hit - normal * 0.01 - cube.xyz; // What the tool reaches into is tinted
+  if (cube.w > 0.0 && all(greaterThan(inner, vec3(0.0))) && all(lessThan(inner, vec3(cube.w)))) own = mix(own, tint, 0.45);
+  vec3 color = own * (0.66 + 0.10 * abs(normal.x) + 0.42 * light);
   if (SHAPE == 0) { // Faint seams between voxels, once they are big enough on screen to see
     float pixel = t * 2.0 / (lens * min(screen.x, screen.y));
     vec3 seam = abs(fract(hit) - 0.5) * (1.0 - abs(normal));
@@ -289,6 +296,25 @@ float lineAt(float v, float width) { // 1 on whole numbers, fading over one pixe
   return 1.0 - smoothstep(width * 0.5, width * 1.5, abs(v - floor(v + 0.5)));
 }
 
+// The cube of a tool, over what is behind it. Its edges are drawn where they are in front of the model.
+vec3 withCube(vec3 color, vec3 dir) {
+  vec3 way = mix(dir, vec3(1e-5), lessThan(abs(dir), vec3(1e-5))), a = (cube.xyz - eye) / way, b = (cube.xyz + cube.w - eye) / way;
+  vec3 low = min(a, b), high = max(a, b);
+  float from = max(low.x, max(low.y, low.z)), to = min(high.x, min(high.y, high.z));
+  float wide = 2.4 * 2.0 / (lens * min(screen.x, screen.y) * max(dot(normalize(target - eye), dir), 0.1)) * max(1.0, min(screen.x, screen.y) / 500.0);
+  if (from >= to || to <= 0.0) return color;
+  for (int i = 1; i >= 0; --i) { // The far side first
+    float t = i == 1 ? to : from;
+    if (t > seen + 0.05) continue;
+    vec3 p = abs((eye + dir * t - cube.xyz) / cube.w - 0.5), edge = step(vec3(0.5 - wide * t / cube.w), p);
+    if (edge.x + edge.y + edge.z > 1.5) color = mix(color, vec3(0.149, 0.2, 0.122), i == 1 ? 0.45 : 0.9);
+    else color = mix(color, tint, 0.14);
+  }
+  return color;
+}
+
+vec3 paperBehind(vec3 dir, vec3 color, float left);
+
 vec3 look(vec2 point) {
   vec2 uv = (point * 2.0 - screen) / min(screen.x, screen.y);
   vec3 forward = normalize(target - eye);
@@ -297,8 +323,13 @@ vec3 look(vec2 point) {
   vec3 dir = normalize(forward * lens + right * uv.x + up * uv.y);
 
   float left;
+  seen = 1e9;
   vec3 color = march(eye, dir, left);
-  if (left <= 0.0) return color;
+  if (left > 0.0) { float met = seen; color = paperBehind(dir, color, left); seen = met; }
+  return cube.w > 0.0 ? withCube(color, dir) : color;
+}
+
+vec3 paperBehind(vec3 dir, vec3 color, float left) {
 
   vec3 behind = paper;
   float size = float(1 << levels);
@@ -377,7 +408,7 @@ void main() {
     if (!p.at) {
       if (!gl.getProgramParameter(p.made, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(p.shaders.map(s => gl.getShaderInfoLog(s)).join(' ') + gl.getProgramInfoLog(p.made));
       p.at = {};
-      for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'usual', 'top', 'palette', 'fine', 'solid']) p.at[name] = gl.getUniformLocation(p.made, name);
+      for (const name of ['screen', 'eye', 'target', 'lens', 'levels', 'usual', 'top', 'palette', 'fine', 'solid', 'cube', 'tint']) p.at[name] = gl.getUniformLocation(p.made, name);
     }
     program = p.made;
     at = p.at;
@@ -406,6 +437,7 @@ void main() {
   const view = {
     turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1, height: 0.25,
     shape: 0, rays: 3, // What the shader calls shape and fine, for a still picture
+    cube: null, // { from, size, color }, in voxels of the usual size
     draw, setTree, home, ray, project, lost: false, rough: false
   };
   function camera() {
@@ -488,6 +520,9 @@ void main() {
     gl.uniform1f(at.lens, lens);
     gl.uniform1i(at.levels, tree.levels);
     gl.uniform1f(at.usual, 1 << tree.fine);
+    const c = view.cube, k = 1 << tree.fine;
+    gl.uniform4f(at.cube, ...(c ? [...c.from.map(v => v * k), c.size * k] : [0, 0, 0, 0]));
+    gl.uniform3f(at.tint, ...(c?.color ?? [0, 0, 0]));
     gl.uniform1i(at.fine, fine);
     gl.uniform1fv(at.solid, tree.solid);
     gl.uniform1f(at.top, Math.max(1, Math.round(view.cut * size)));

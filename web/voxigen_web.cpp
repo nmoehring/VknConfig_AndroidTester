@@ -64,19 +64,6 @@ extern "C"
         catch (const std::exception &) { return -1; }
     }
 
-    /// Uses a chisel where a ray lands. how: 0 adds, 1 takes away, 2 paints. Returns how many
-    /// blocks it worked on, or 0 if the ray missed.
-    EMSCRIPTEN_KEEPALIVE int vox_touch(float x, float y, float z, float dx, float dy, float dz, int how, int size, int count, int material, int mirror, int seed)
-    {
-        const voxigen::Chisel chisel{static_cast<voxigen::VoxDag::Edit>(how), static_cast<uint32_t>(size), static_cast<uint32_t>(count), static_cast<uint32_t>(material), mirror != 0};
-        if (auto hit = g_tree.trace({x, y, z}, {dx, dy, dz}))
-            return static_cast<int>(voxigen::chisel(g_tree, static_cast<int>(hit->x), static_cast<int>(hit->y), static_cast<int>(hit->z), hit->face, chisel, static_cast<uint32_t>(seed)));
-        if (how != 0 || dy >= 0)
-            return 0;
-        // On the graph paper
-        return static_cast<int>(voxigen::chisel(g_tree, static_cast<int>(std::floor(x - dx * y / dy)), -1, static_cast<int>(std::floor(z - dz * y / dy)), 2, chisel, static_cast<uint32_t>(seed)));
-    }
-
     /// How much of its box the tree reaches across, in thousandths: how wide from the middle, or how tall
     EMSCRIPTEN_KEEPALIVE int vox_reach(int tall)
     {
@@ -301,6 +288,42 @@ extern "C"
         for (const auto &p : g_pieces) all.addUnder(p);
         g_shown = std::move(all);
     }
+    // --- The cube that is drawn along the surface, to take away, add or paint a layer of it
+    static std::unique_ptr<voxigen::Shaver> g_shaver;
+    static std::optional<voxigen::Shaver::Spot> g_spot;
+    /// Starts with all the pieces that were lent
+    EMSCRIPTEN_KEEPALIVE void vox_shave_begin() { g_shaver = std::make_unique<voxigen::Shaver>(g_pieces); g_spot.reset(); }
+    /// Puts the cube where a ray lands. how: 0 adds, 1 takes away, 2 paints. The answer is 0 or 1, the corner
+    /// of the cube, and where the ray met the surface.
+    EMSCRIPTEN_KEEPALIVE const float *vox_shave_aim(float x, float y, float z, float dx, float dy, float dz, int how, int size, int depth, int grain)
+    {
+        static std::array<float, 7> out;
+        out.fill(0);
+        if (const auto spot = g_shaver->aim({x, y, z}, {dx, dy, dz}, static_cast<voxigen::VoxDag::Edit>(how), size, depth, grain))
+        {
+            g_spot = spot;
+            out = {1, static_cast<float>(spot->from[0]), static_cast<float>(spot->from[1]), static_cast<float>(spot->from[2]), spot->at[0], spot->at[1], spot->at[2]};
+        }
+        return out.data();
+    }
+    /// Works there. Returns how many voxels changed.
+    EMSCRIPTEN_KEEPALIVE int vox_shave(int how, int depth, int material, int mirror, int floorPiece)
+    { return g_spot ? static_cast<int>(g_shaver->work(*g_spot, static_cast<voxigen::VoxDag::Edit>(how), depth, static_cast<uint32_t>(material), mirror != 0, static_cast<size_t>(floorPiece))) : 0; }
+    EMSCRIPTEN_KEEPALIVE void vox_shave_again() { g_shaver->again(); }
+    /// All of it in one, to be shown
+    EMSCRIPTEN_KEEPALIVE void vox_shave_show()
+    {
+        voxigen::VoxDag all{g_shaver->trees()[0].levels()};
+        for (const auto &p : g_shaver->trees()) all.addUnder(p);
+        g_shown = std::move(all);
+    }
+    /// The words of one of its pieces, as vox_words
+    EMSCRIPTEN_KEEPALIVE const uint32_t *vox_shave_words(int piece)
+    {
+        g_words = g_shaver->trees()[static_cast<size_t>(piece)].flatten();
+        return g_words.data();
+    }
+
     /// The first piece along a ray, or -1
     EMSCRIPTEN_KEEPALIVE int vox_piece_at(float x, float y, float z, float dx, float dy, float dz)
     {

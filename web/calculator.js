@@ -178,9 +178,10 @@
   // words is the piece being worked on. If there are several, pieces has all of them, and links what holds
   // them together. text is the recipe it was grown from, as long as nothing else was done to it.
   const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null, seed: 1 };
-  const BRUSHES = [0.25, 0.5, 1, 2, 4, 8, 16]; // How long its blocks are, in voxels of the usual size
-  const maker = { tool: 0, brush: 3, count: 0, mirror: 0, material: 9, morph: 'grow', seed: 1 };
-  const COUNTS = [1, 3, 10, 30];
+  // The cube that is drawn along the model: how long its sides are, and how thick a layer it works on, in voxels of the usual size
+  const SIZES = [0.5, 1, 2, 4, 8, 16, 32], DEPTHS = [0.25, 0.5, 1, 2, 4, 8, 16];
+  const part = n => ({ 0.25: '¼', 0.5: '½' }[n] ?? n);
+  const maker = { tool: 0, size: 3, depth: 2, mirror: 0, material: 9, morph: 'grow', seed: 1 };
   // The blocks to start from: which one, and how many times the voxels double up to its box
   const STARTS = {
     cell: [0, 5, ['細胞', 'さいぼう', 'one cell']], cube: [1, 5, ['立方', 'りっぽう', 'cube']], slab: [2, 5, ['板', 'いた', 'slab']], ball: [3, 5, ['球', 'きゅう', 'ball']],
@@ -189,16 +190,22 @@
   const MORPHS = { swell: [0, ['膨らむ', 'ふくらむ', 'swell']], thin: [1, ['痩せる', 'やせる', 'thin']], round: [2, ['丸める', 'まるめる', 'round']], crumble: [3, ['崩す', 'くずす', 'crumble']], grow: [4, ['育てる', 'そだてる', 'grow']] };
   programs.make = {
     name: ['作る', 'つくる', 'Create'], short: ['作る', 'つくる', 'create'], height: 0.3, jelly: jelly({ ...crystal(0.12), 7: 0.12, 8: 0.12 }),
-    get soft() { const b = BRUSHES[maker.brush], n = { 0.25: '¼', 0.5: '½' }[b] ?? b, c = COUNTS[maker.count]; return [TOOLS[maker.tool], [`${n}³`, '', `${n}³`], [`${c} 個`, '', `×${c}`], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
+get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); return [TOOLS[maker.tool], [`− ${n}³ +`, `大きさ ${n}`, `− ${n}³ +`, 1], [`−深さ${d}+`, `深さ ${d}`, `−${d} deep+`, 1], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [],
     build() {
       if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }); }
       bench.past = [];
     },
-    press(i) {
-      if (i === 0) maker.tool = (maker.tool + 1) % 3;
-      if (i === 1) { maker.brush = (maker.brush + 1) % BRUSHES.length; if (BRUSHES[maker.brush] < 1) tell(['小さなボクセルです。必要な所だけ細かくなります。', 'Small voxels. The model only gets finer where you use them.']); }
-      if (i === 2) maker.count = (maker.count + 1) % COUNTS.length;
+    press(i, _, by = 0) { // by: -1 or 1 from the sides of a button. A key goes round and round.
+      if (i === 0) { maker.tool = (maker.tool + 1) % 3; shaving.again(); }
+      if (i === 1 || i === 2) {
+        const all = i === 1 ? SIZES : DEPTHS, k = i === 1 ? 'size' : 'depth', was = maker[k];
+        maker[k] = by ? Math.max(0, Math.min(all.length - 1, was + by)) : (was + 1) % all.length;
+        const small = all[maker[k]] < 1 && all[was] >= 1, size = SIZES[maker.size], depth = DEPTHS[maker.depth];
+        tell(depth > size ? ['深さは大きさまでです。', 'It goes no deeper than the cube is wide.'] : small ? ['小さなボクセルです。必要な所だけ細かくなります。', 'Small voxels. The model only gets finer where you use them.']
+          : i === 1 ? [`立方体の一辺は ${part(size)}。`, `The cube is ${part(size)} wide.`] : [`一度に ${part(depth)} の層。`, `One stroke works on a layer ${part(depth)} thick.`]);
+        shaving.again();
+      }
       if (i === 3) openMenu(true, 'tools');
       if (i === 4) openMenu(true, 'starts');
     }
@@ -224,7 +231,7 @@
     const at = engine._vox_words_of(1) >> 2;
     return engine.HEAPU32.slice(at, at + engine._vox_word_count());
   }
-  const look = (words, levels, fine = bench.fine) => { view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({}), fine); view.draw(); };
+  const look = (words, levels, fine = bench.fine) => { view.cube = shaving.shown(levels - fine); view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({}), fine); view.draw(); };
   const refresh = () => look(together(), bench.levels);
   // After an edit: show it, and keep a copy in this browser in case the page closes. same says that the
   // voxels are still what the recipe gives.
@@ -235,20 +242,21 @@
     if (!same) bench.text = null;
     if (bench.pieces) {
       bench.pieces = bench.pieces.map((w, i) => i === bench.active ? bench.words : w);
-      if (bench.words[0] === 0) { // The last of it is gone, and what held it
-        const gone = bench.active, shift = i => i - (i > gone);
-        bench.links = bench.links.filter(l => l.a !== gone && l.b !== gone).map(l => ({ ...l, a: shift(l.a), b: shift(l.b) }));
-        bench.pieces = bench.pieces.filter((_, i) => i !== gone);
-        bench.names &&= bench.names.filter((_, i) => i !== gone);
-        bench.active = 0;
-        if (bench.pieces.length < 2) { bench.words = bench.pieces[0]; bench.pieces = null; bench.links = []; bench.names = null; }
-        load({ words: bench.pieces ? bench.pieces[0] : bench.words, levels: bench.levels });
-        bench.words = readOut();
-      }
+      if (bench.words[0] === 0) { without(i => i === bench.active); load(bench); bench.words = readOut(); }
     }
     bench.saved = bench.sure = false;
     refresh();
     keepBench();
+  }
+  function without(gone) { // Leaves out pieces of which nothing is left, and what held them
+    const stays = bench.pieces.map((_, i) => i).filter(i => !gone(i)), kept = stays.length ? stays : [0];
+    if (kept.length === bench.pieces.length) return;
+    bench.links = bench.links.filter(l => kept.includes(l.a) && kept.includes(l.b)).map(l => ({ ...l, a: kept.indexOf(l.a), b: kept.indexOf(l.b) }));
+    bench.pieces = kept.map(i => bench.pieces[i]);
+    bench.names &&= kept.map(i => bench.names[i]);
+    bench.active = Math.max(0, kept.indexOf(bench.active));
+    bench.words = bench.pieces[bench.active];
+    if (kept.length < 2) Object.assign(bench, { pieces: null, links: [], names: null, active: 0 });
   }
   function goTo(then, as) { // Back to a snapshot. as: as saved as it was
     Object.assign(bench, then, as ? {} : { saved: false, sure: false });
@@ -276,20 +284,113 @@
         ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [] } : {}) });
     } catch { /* nothing there */ }
   }
-  function touch(x, y) {
-    if (workshop?.busy) return;
-    const before = snapshot(), size = BRUSHES[maker.brush];
-    if (size < 1 && bench.fine < -Math.log2(size)) { finer(-Math.log2(size)); refresh(); }
-    const ray = view.ray(x, y);
-    if (bench.pieces) { // Whichever piece is under the finger is the one to work on
+  // The cube. A tap puts it on the model, and nothing else happens. Drawing it along works like an eraser: a layer
+  // goes from whatever it reaches into, whichever piece that is, once in each stroke. Waiting in one place goes on.
+  const shaving = (() => {
+    const WAIT = 130, HOLD = 650, STILL = 5; // Milliseconds before it starts and before it goes on, and how far a finger can stray
+    let cube = null, stroke = null, timer = 0;
+    const depth = () => Math.min(DEPTHS[maker.depth], SIZES[maker.size]);
+    const tint = () => { const c = maker.tool === 1 ? 0xc9527f : engine._vox_color(maker.material); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); };
+    const spotOf = c => view.project(c.at.map(v => v * (1 << bench.fine)));
+    function ready() { // Lends all the pieces, in voxels as small as are needed
+      const least = Math.min(1, SIZES[maker.size], depth());
+      if (bench.fine < -Math.log2(least)) { finer(-Math.log2(least)); refresh(); }
       workshop.lend();
-      const i = engine._vox_piece_at(...ray);
-      if (i >= 0 && i !== bench.active) { activate(i); buzz('soft'); return tell([`部品 ${i + 1} です。`, `This is piece ${i + 1}. Tap again to work on it.`]); }
+      engine._vox_shave_begin();
     }
-    const n = engine._vox_touch(...ray, maker.tool, size * (1 << bench.fine), COUNTS[maker.count], maker.material, maker.mirror, maker.seed++);
-    if (n) { edited(before); buzz('soft'); }
-    else (buzz('no'), tell)(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]);
-  }
+    function aim(x, y) {
+      const k = 1 << bench.fine, size = SIZES[maker.size], at = engine._vox_shave_aim(...view.ray(x, y), maker.tool, size * k, depth() * k, Math.min(1, size, depth()) * k) >> 2;
+      const [hit, ...all] = Array.from(engine.HEAPF32.subarray(at, at + 7));
+      if (hit) cube = { from: all.slice(0, 3).map(v => v / k), at: all.slice(3).map(v => v / k), size, color: tint(), room: bench.levels - bench.fine };
+      return !!hit;
+    }
+    const shown = room => { if (cube && (cube.room !== room || !building())) cube = null; return workshop?.busy ? null : cube; };
+    function draw() { view.cube = shown(bench.levels - bench.fine); view.draw(); }
+    function work() {
+      const n = engine._vox_shave(maker.tool, depth() * (1 << bench.fine), maker.material, maker.mirror, bench.pieces ? bench.active : 0);
+      if (n) { stroke.did += n; stroke.stale = true; }
+      return n;
+    }
+    function show() {
+      if (stroke?.stale) { stroke.stale = false; engine._vox_shave_show(); const at = engine._vox_words_of(1) >> 2; look(engine.HEAPU32.slice(at, at + engine._vox_word_count()), bench.levels); }
+      else draw();
+    }
+    function hold() { // It stayed where it is, so on to the next layer
+      timer = setTimeout(() => {
+        if (!stroke) return;
+        if (stroke.begun) engine._vox_shave_again(); // The first time there is still a layer to do
+        const [x, y] = stroke.to;
+        stroke.begun = true;
+        aim(x, y);
+        if (work()) { buzz('soft'); show(); }
+        if (maker.tool !== 2) hold();
+      }, stroke.begun ? HOLD : WAIT);
+    }
+    function grab(x, y) { // Whether a finger is on the cube, and it can be seen
+      if (!cube || workshop.busy || !shown(bench.levels - bench.fine)) return false;
+      const k = 1 << bench.fine, ends = Array.from({ length: 8 }, (_, i) => view.project(cube.from.map((v, a) => (v + (i >> a & 1) * cube.size) * k)));
+      for (const [a, v] of [x, y].entries()) {
+        const all = ends.map(e => e[a]), low = Math.min(...all), high = Math.max(...all), more = Math.max(6, 24 - (high - low) / 2);
+        if (v < low - more || v > high + more) return false;
+      }
+      const before = snapshot(), was = cube, [px, py] = spotOf(cube);
+      ready();
+      if (!aim(px, py) || Math.hypot(...cube.at.map((v, a) => v - was.at[a])) > cube.size * 1.5 + 2) { cube = was; return false; } // It is behind something
+      stroke = { before, off: [px - x, py - y], to: [px, py], begun: false, did: 0, stale: false };
+      hold();
+      draw();
+      return true;
+    }
+    function drag(x, y) {
+      if (!stroke) return;
+      const to = [x + stroke.off[0], y + stroke.off[1]], from = stroke.to, far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (far < STILL) return;
+      const k = 1 << bench.fine, [a, b] = [cube.at, [cube.at[0], cube.at[1] + cube.size, cube.at[2]]].map(p => view.project(p.map(v => v * k)));
+      const steps = Math.min(16, Math.max(1, Math.ceil(far / Math.max(4, Math.hypot(a[0] - b[0], a[1] - b[1]) / 3))));
+      for (let i = 1; i <= steps; ++i) if (aim(from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps) && stroke.begun) work();
+      stroke.to = to;
+      clearTimeout(timer);
+      hold();
+      show();
+    }
+    function drop(really) {
+      if (!stroke) return;
+      clearTimeout(timer);
+      if (!stroke.begun && really) { aim(...stroke.to); work(); } // Only a tap
+      const { before, did, to } = stroke;
+      if (did) {
+        const words = (bench.pieces ?? [bench.words]).map((_, i) => { const at = engine._vox_shave_words(i) >> 2; return engine.HEAPU32.slice(at, at + engine._vox_word_count()); });
+        stroke = null;
+        if (bench.pieces) { bench.pieces = words; bench.words = words[bench.active]; without(i => bench.pieces[i][0] === 0); }
+        else bench.words = words[0];
+        load(bench);
+        aim(...to); // On the new surface
+        edited(before);
+        buzz('soft');
+      } else {
+        stroke = null;
+        draw();
+        if (really) (buzz('no'), tell)(maker.tool === 1 ? ['何もありません。', 'Nothing there.'] : maker.tool ? ['もうその色です。', 'It already has that colour.'] : ['ここには置けません。', "It doesn't fit there."]);
+      }
+      labels();
+    }
+    return {
+      shown, grab, drag, drop,
+      get idle() { return !stroke?.did; },
+      leave() { clearTimeout(timer); stroke = null; }, // Two fingers were meant
+      away() { cube = null; },
+      hide(yes) { view.cube = yes ? null : cube; view.draw(); },
+      again() { if (!cube) return; const [x, y] = spotOf(cube); ready(); aim(x, y); draw(); }, // After a change of tool, size or depth
+      put(x, y) {
+        if (workshop.busy) return;
+        ready();
+        if (!aim(x, y)) { if (cube) { cube = null; draw(); } return tell(maker.tool ? ['何もありません。', 'Nothing there.'] : ['ここには置けません。', "It doesn't fit there."]); }
+        buzz('soft');
+        draw();
+        tell(maker.tool === 1 ? ['立方体を引くと削れます。ほかを引くと回ります。', 'Drag the cube to shave. Elsewhere turns it.'] : maker.tool ? ['立方体を引くと塗れます。ほかを引くと回ります。', 'Drag the cube to paint. Elsewhere turns it.'] : ['立方体を引くと足せます。ほかを引くと回ります。', 'Drag the cube to add. Elsewhere turns it.']);
+      }
+    };
+  })();
   function fingerOn(x, y) { // On a program that wants to know
     const n = running.about.size, [a, b, c, ...way] = view.ray(x, y), k = n / (1 << engine._vox_levels());
     if (happens(engine._vox_tap(0, a * k, b * k, c * k, ...way, 1e5))) buzz('soft');
@@ -343,8 +444,10 @@
     const making = building();
     const id = making && bench.id ? bench.id : Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     const name = making ? bench.name ?? `作品 ${count}` : state.program === 'graph' ? `y = ${inLine(state.f)}`.slice(0, 40) : `${p.short[0]} ${p.numbers(state).join(' ')}`.trim();
+    if (making) { shaving.hide(true); await frames(2); } // Not in its picture
     const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height);
     small.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 88, 88);
+    if (making) shaving.hide(false);
     try {
       const picture = small.toDataURL('image/jpeg', 0.75), several = making && bench.pieces;
       if (!making) await frames(1);
@@ -498,7 +601,7 @@
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting ? -1 : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
     const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
-    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: () => press(`f${i}`) })));
+    $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: e => press(`f${i}`, w[3] === 1 && e.detail ? e.offsetX < e.currentTarget.clientWidth / 2 ? -1 : 1 : 0) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
     drawTools();
@@ -1287,7 +1390,7 @@
     if (name === 'graph') { spoken = false; return labels(); }
     if (!message[0]) tell(greeting()); else say(); // It may have said something itself
   }
-  const greeting = () => state.program === 'make' ? ['触ると置けます。引くと回ります。', 'Tap to build. Drag to turn.'] : [program().name[0], program().name[2]];
+  const greeting = () => state.program === 'make' ? ['触ると立方体を置けます。引くと回ります。', 'Tap to put the cube there. Drag to turn.'] : [program().name[0], program().name[2]];
 
   function step(by) {
     typed = '';
@@ -1381,14 +1484,14 @@
     labels();
   }
 
-  function press(key) {
+  function press(key, by) {
     if (!view || inFlight) return;
     spoken = false;
     if (/^f\d$/.test(key) && !walking && !big) { const b = $('soft').children[key[1]]; if (b) springBack(b); }
     if (/^f\d$/.test(key)) { const sub_ = menuOpen() && menuPage; openMenu(false);
       if (building() && ((key === 'f3' && sub_ === 'morphs') || (key === 'f4' && sub_ === 'starts'))) return; // The same key closes it
       if (typed) chosen = null;
-      typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state); return labels(); }
+      typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state, by); return labels(); }
     if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
     if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
       if (key === 'draw') return outsideKey(5);
@@ -1507,7 +1610,7 @@
   // --- touching the drawing
   const fingers = new Map(), canvas = $('gl');
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-  let pinch = 0, tap = null, grabbed = null;
+  let pinch = 0, tap = null, grabbed = null, holding = null, heldAt = null;
   $('formula').addEventListener('click', e => { if (inFlight) return; const hole = e.target.closest('[data-at]'), at = e.target.closest('[data-i]'), ed = formulaNow();
     buzz('soft');
     spoken = false;
@@ -1518,8 +1621,16 @@
   canvas.addEventListener('pointerdown', e => {
     if (!view || inFlight) return;
     canvas.setPointerCapture(e.pointerId);
-    if (!fingers.size && workshop.grab(e.offsetX, e.offsetY)) { grabbed = e.pointerId; buzz('soft'); return; } // A joint, and not the view
-    if (grabbed !== null) return;
+    if (!fingers.size && grabbed === null) {
+      const what = workshop.grab(e.offsetX, e.offsetY) ? workshop : building() && shaving.grab(e.offsetX, e.offsetY) ? shaving : null; // A joint or the cube, and not the view
+      if (what) { grabbed = e.pointerId; holding = what; heldAt = [e.offsetX, e.offsetY]; if (what === workshop) buzz('soft'); return; }
+    }
+    if (grabbed !== null) {
+      if (holding !== shaving || !shaving.idle) return;
+      shaving.leave(); // Two fingers, so they mean the view
+      fingers.set(grabbed, { x: heldAt[0], y: heldAt[1] });
+      grabbed = null;
+    }
     fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     stop();
     view.draw();
@@ -1527,7 +1638,7 @@
     tap = fingers.size === 1 && (building() || !setting && running?.id === state.program && running.about.taps) ? { x: e.offsetX, y: e.offsetY } : null;
   });
   canvas.addEventListener('pointermove', e => {
-    if (grabbed === e.pointerId) return workshop.drag(e.offsetX, e.offsetY);
+    if (grabbed === e.pointerId) { heldAt = [e.offsetX, e.offsetY]; return holding.drag(...heldAt); }
     const f = fingers.get(e.pointerId);
     if (!f) return;
     if (tap && Math.hypot(e.offsetX - tap.x, e.offsetY - tap.y) < 9) return; // Fingers are never quite still
@@ -1538,7 +1649,7 @@
     else if (fingers.size === 1) { view.turn += dx * 0.009; view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + dy * 0.008)); }
     view.draw();
   });
-  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (grabbed === e.pointerId) { grabbed = null; return workshop.drop(x === 'pointerup'); } if (tap && x === 'pointerup' && fingers.has(e.pointerId)) (building() ? touch : fingerOn)(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
+  for (const x of ['pointerup', 'pointercancel']) canvas.addEventListener(x, e => { if (grabbed === e.pointerId) { grabbed = null; return holding.drop(x === 'pointerup'); } if (tap && x === 'pointerup' && fingers.has(e.pointerId)) (building() ? shaving.put : fingerOn)(tap.x, tap.y); tap = null; fingers.delete(e.pointerId); pinch = fingers.size === 2 ? spread() : 0; });
   function zoom(by) { view.zoom = Math.min(8, Math.max(0.5, view.zoom * by)); }
   canvas.addEventListener('wheel', e => { if (!view) return; e.preventDefault(); stop(); zoom(Math.exp(-e.deltaY * 0.0015)); view.draw(); }, { passive: false });
 
