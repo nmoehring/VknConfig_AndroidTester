@@ -79,16 +79,18 @@ function makeLibrary(host) {
   const secondsOf = text => +(/^seconds ([\d.]+)/m.exec(text)?.[1] ?? 0);
   const clean = name => name.replace(/[\n#]/g, ' ').replace(/, /g, ' · ').replace(/ \/ /g, '/').trim().slice(0, 90) || 'Motion';
   // Files become motions: exactly as they are, each clip by itself. They go into that folder.
+  async function store(file, folder, { text, clip }, name = null) {
+    const own = file.name.replace(/\.\w+$/, ''), what = said(file.name), title = clean([name ?? own, what, clip && clip !== own && !/^(mixamo\.com|take 001|\d+)$/i.test(clip) ? clip : ''].filter(Boolean).join(' '));
+    const item = { id: numberOf(folder + title + text), folder, name: title, text: text.replace(/^motion .*$/m, `motion ${title}`), made: Date.now() };
+    items = items.filter(t => t.id !== item.id); items.push(item);
+    await put('motions', item);
+    return item;
+  }
   async function bring(files, folder, name = null) {
     const made = [];
     const mains = files.filter(f => /\.(bvh|glb|gltf)$/i.test(f.name));
     for (const f of mains) {
-      for (const { text, clip } of await host.convert([f, ...files.filter(o => o !== f && !/\.(bvh|glb|gltf)$/i.test(o.name))])) {
-        const own = f.name.replace(/\.\w+$/, ''), what = said(f.name), title = clean([name ?? own, what, clip && clip !== own && !/^(mixamo\.com|take 001|\d+)$/i.test(clip) ? clip : ''].filter(Boolean).join(' '));
-        const item = { id: numberOf(folder + title + text), folder, name: title, text: text.replace(/^motion .*$/m, `motion ${title}`), made: Date.now() };
-        items = items.filter(t => t.id !== item.id); items.push(item); made.push(item);
-        await put('motions', item);
-      }
+      for (const one of await host.convert([f, ...files.filter(o => o !== f && !/\.(bvh|glb|gltf)$/i.test(o.name))])) made.push(await store(f, folder, one, name));
     }
     return made;
   }
@@ -128,7 +130,10 @@ function makeLibrary(host) {
   }
   const entry = (pack, e) => {
     const file = e.path.split('/').at(-1), own = file.replace(/\.\w+$/, ''), folder = [pack.name, ...e.path.split('/').slice(0, -1)].join('/');
-    return { name: [own, said(file)].filter(Boolean).join(' '), about: `${(e.size / 1e6).toFixed(1)} MB`, text: async () => { const had = items.find(t => t.folder === folder && (t.name === clean([own, said(file)].filter(Boolean).join(' ')) || t.name.startsWith(clean([own, said(file)].filter(Boolean).join(' '))))); return (had ?? (await bring(await filesOf(pack, e), folder))[0])?.text; } };
+    const before = () => items.find(t => t.folder === folder && t.name.startsWith(clean([own, said(file)].filter(Boolean).join(' '))));
+    return { name: [own, said(file)].filter(Boolean).join(' '), about: `${(e.size / 1e6).toFixed(1)} MB`,
+      open: async () => { const files = await filesOf(pack, e); return (await host.convert(files, true)).map(c => ({ ...c, keep: async () => (before() ?? await store(files[0], folder, c)).text })); },
+      text: async () => { const had = items.find(t => t.folder === folder && (t.name === clean([own, said(file)].filter(Boolean).join(' ')) || t.name.startsWith(clean([own, said(file)].filter(Boolean).join(' '))))); return (had ?? (await bring(await filesOf(pack, e), folder))[0])?.text; } };
   };
   function everywhere(words) { // Whatever has all of these words in its name
     const w = words.toLowerCase().split(/\s+/).filter(Boolean), has = t => { const l = t.toLowerCase(); return w.every(x => l.includes(x)); }, own = text => ({ name: host.said(titleOf(text)), about: `${secondsOf(text).toFixed(1)} s`, text: async () => text });
@@ -139,18 +144,48 @@ function makeLibrary(host) {
   }
 
   const NAMES = { model: ['この体の動き', "This body's own"], original: ['元からある動き', 'Original'], cmu: ['モーションキャプチャ（CMU）', 'Motion capture, from CMU'], written: ['言葉で書いた動き', 'Written'], mine: null };
-  async function choose(then, never) { // Opens it. then(text) gets what was chosen.
+  async function choose(then, never, player) { // Opens it. then(text) gets what was chosen. player shows a motion on the body, until then.
     await ready; await starter();
     const { panel } = host, values = { looked };
-    let busy = false, asked = '';
+    let busy = false, asked = '', seen = null, running = 0, wasIn = 0, side = 0.6;
+    const bones = document.createElement('canvas');
+    bones.className = 'bones';
+    bones.setAttribute('aria-label', say(['記録の骨', 'The bones, as recorded']));
+    { let from = null; bones.addEventListener('pointerdown', e => { from = e.clientX; bones.setPointerCapture(e.pointerId); }); bones.addEventListener('pointermove', e => { if (from !== null) { side += (e.clientX - from) * 0.012; from = e.clientX; } }); for (const n of ['pointerup', 'pointercancel']) bones.addEventListener(n, () => { from = null; }); }
+    const tick = now => { // The bones as they were recorded, before anything was made of them. A finger turns them.
+      running = requestAnimationFrame(tick);
+      const b = seen?.clips[values.which]?.bones;
+      if (!b || !bones.isConnected || now - wasIn < 33) return;
+      wasIn = now;
+      const w = bones.clientWidth, h = bones.clientHeight, more = Math.min(2, devicePixelRatio || 1), g = bones.getContext('2d');
+      if (bones.width !== Math.round(w * more)) { bones.width = Math.round(w * more); bones.height = Math.round(h * more); }
+      g.setTransform(more, 0, 0, more, 0, 0);
+      g.clearRect(0, 0, w, h);
+      const f = b.frames[Math.floor(Math.max(0, now - seen.began) / 1000 * b.rate) % b.frames.length], k = (h - 22) / Math.max(b.high - b.low, b.wide * 0.5), c = Math.cos(side), s = Math.sin(side), at = i => [w / 2 + (f[i] * c + f[i + 2] * s) * k, h - 11 - (f[i + 1] - b.low) * k];
+      g.strokeStyle = '#26331f55'; g.lineWidth = 1; g.beginPath(); g.moveTo(12, h - 10); g.lineTo(w - 12, h - 10); g.stroke();
+      g.strokeStyle = '#b8365a'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
+      for (let i = 0; i < f.length; i += 6) { g.moveTo(...at(i)); g.lineTo(...at(i + 3)); }
+      g.stroke();
+      g.fillStyle = '#26331f';
+      for (let i = 0; i < f.length; i += 6) { const [x, y] = at(i + 3); g.fillRect(x - 2, y - 2, 4, 4); }
+    };
+    running = requestAnimationFrame(tick);
+    const stop = () => { cancelAnimationFrame(running); player?.stop(); };
+    const show = () => { seen.began = performance.now(); player?.show(seen.clips[values.which].text); };
     const get = async m => {
       if (busy) return;
       busy = true;
-      try { const text = await m.text(); if (!text) throw new Error('Nothing moves in it.'); panel.close(); then(text); }
+      try {
+        const clips = m.open ? await m.open() : [{ text: await m.text() }];
+        if (!panel.isOpen) return void (busy = false);
+        if (!clips[0]?.text) throw new Error('Nothing moves in it.');
+        seen = { m, name: m.name, clips }; values.which = 0;
+        show(); panel.draw();
+      }
       catch (error) { console.warn(error); host.tell(error.said ?? ['読めません。', "It can't be read."]); }
       busy = false;
     };
-    const go = to => { path = to; shown = 60; looked = values.looked = ''; panel.draw(); panel.top(); };
+    const go = to => { path = to; shown = 60; seen = null; looked = values.looked = ''; panel.draw(); panel.top(); };
     const all = async pack => { // Brings everything that is here
       if (busy) return;
       busy = true;
@@ -170,10 +205,14 @@ function makeLibrary(host) {
       rows: () => {
         const here = looked ? { folders: [], motions: everywhere(looked) } : inside(), many = here.motions.length;
         return [
-          { type: 'search', k: 'looked', name: ['探す（歩く、crawl、limp…）', 'Search, like walk, crawl or limp'], then: v => { looked = v.trim(); shown = 60; panel.draw(); } },
+          ...(seen ? [
+            ...(seen.clips[values.which].bones ? [{ type: 'stage', stage: bones }] : []),
+            { type: 'note', name: seen.clips[values.which].bones ? [`${seen.name}。上は記録の骨、後ろは今の体です。「これを使う」までは何も残りません。`, `${seen.name}. These are its bones as recorded, and behind is your model doing it. Nothing is kept until you press Use this.`] : [`${seen.name}。気に入ったら「これを使う」。`, `${seen.name}. If it is the one, press Use this.`] },
+            ...(seen.clips.length > 1 ? [{ type: 'choice', k: 'which', name: ['中の動き', 'Which one in it'], options: seen.clips.map((c, i) => [i, c.clip || `${i + 1}`]), then: () => { show(); panel.draw(); } }] : [])] : []),
+          { type: 'search', k: 'looked', name: ['探す（歩く、crawl、limp…）', 'Search, like walk, crawl or limp'], then: v => { looked = v.trim(); shown = 60; seen = null; panel.draw(); } },
           ...(looked ? [{ type: 'note', name: [`${many} 件`, `${many.toLocaleString('en')} found`] }] : path.length ? [{ type: 'button', name: [`← ${NAMES[path[0]] ? NAMES[path[0]][0] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`, `← ${NAMES[path[0]] ? NAMES[path[0]][1] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`], act: () => go(path[0] === 'mine' && path.length === 2 ? [] : path.slice(0, -1)) }] : []),
           ...here.folders.map(f => ({ type: 'item', folder: true, name: f.name, about: f.about, act: () => go(f.to) })),
-          ...here.motions.slice(0, shown).map(m => ({ type: 'item', name: m.name, about: m.about, act: () => get(m) })),
+          ...here.motions.slice(0, shown).map(m => ({ type: 'item', on: seen?.name === m.name, name: m.name, about: m.about, act: () => get(m) })),
           ...(many > shown ? [{ type: 'button', name: [`もっと（あと ${many - shown}）`, `More, ${(many - shown).toLocaleString('en')} are left`], act: () => { shown += 120; panel.draw(); } }] : []),
           ...(here.note ? [{ type: 'note', name: here.note }] : []),
           ...(here.pack && !looked ? [{ type: 'button', name: ['ここの全部を取り込む', 'Bring all of these here'], act: () => all(here.pack) }] : []),
@@ -191,7 +230,12 @@ function makeLibrary(host) {
             { type: 'note', name: ['.bvh はモーションキャプチャで最もよく使われる形です。動きはそのまま残り、変えるときは写しを変えます。', '.bvh is what most motion capture is kept as. A motion stays exactly as it came. Whatever you change is a copy.'] }] : [])
         ];
       },
-      cancel: never
+      ok: ['これを使う', 'Use this'],
+      get done() { return seen && (async () => {
+        stop();
+        try { const c = seen.clips[values.which]; then(c.keep ? await c.keep() : c.text); } catch (error) { console.warn(error); host.tell(['残せません。', "It couldn't be kept."]); never(); }
+      }); },
+      cancel() { stop(); never(); }
     });
   }
   return { choose, short, long, ready, get size() { return items.length; } };

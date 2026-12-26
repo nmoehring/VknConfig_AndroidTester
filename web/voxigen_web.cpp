@@ -598,8 +598,27 @@ extern "C"
         }
         catch (const std::exception &error) { return static_cast<float>(failed(error)) - 1; }
     }
+    /// Where in the motion that was read last something goes round best: from and to, in percent
+    EMSCRIPTEN_KEEPALIVE const float *vox_motion_round() { static std::array<float, 2> out; const auto r = g_motion.round(); out = {static_cast<float>(r.first * 100), static_cast<float>(r.second * 100)}; return out.data(); }
+    /// The bones of the recording that was read last at one frame, as lines: x y z of both ends, over the middle of the hips. How many come first.
+    EMSCRIPTEN_KEEPALIVE int vox_take_frames() { return static_cast<int>(g_take.frames.size()); }
+    EMSCRIPTEN_KEEPALIVE const float *vox_take_lines(int frame)
+    {
+        static std::vector<float> out;
+        out.assign(1, 0);
+        if (g_take.frames.empty()) return out.data();
+        const auto &now = g_take.frames[static_cast<size_t>(std::clamp(frame, 0, static_cast<int>(g_take.frames.size()) - 1))];
+        for (size_t i = 0; i < now.size(); ++i)
+            if (const int a = g_take.bones[i].above; a >= 0)
+            {
+                const voxigen::Vec3 p = now[static_cast<size_t>(a)].at - voxigen::Vec3{now[0].at.x, 0, now[0].at.z}, q = now[i].at - voxigen::Vec3{now[0].at.x, 0, now[0].at.z};
+                for (double v : {p.x, p.y, p.z, q.x, q.y, q.z}) out.push_back(static_cast<float>(v));
+                ++out[0];
+            }
+        return out.data();
+    }
     /// A part of the motion that was read last, as words, in percent of how long it is
-    EMSCRIPTEN_KEEPALIVE void vox_motion_part(int from, int to, int loop) { g_text = g_motion.part(from / 100.0, to / 100.0, loop != 0).write(); }
+    EMSCRIPTEN_KEEPALIVE void vox_motion_part(float from, float to, int loop) { g_text = g_motion.part(from / 100.0, to / 100.0, loop != 0).write(); }
     /// Takes the pieces of a skeleton as the ones being worked on, and writes the bones in vox_text: the piece it hangs on and the
     /// place x y z of the joint, and its name
     static int taken(voxigen::Puppet puppet)
@@ -733,7 +752,7 @@ extern "C"
         try
         {
             g_motion = voxigen::Motion::read(g_text);
-            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"side\":" + std::to_string(g_motion.side) + ",\"turns\":" + std::to_string(g_motion.turns) + ",\"skills\":" + std::to_string(g_motion.skills.size()) + ",\"recorded\":" + (g_motion.recorded() ? "1" : "0") + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
+            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"side\":" + std::to_string(g_motion.side) + ",\"turns\":" + std::to_string(g_motion.turns) + ",\"skills\":" + std::to_string(g_motion.skills.size()) + ",\"place\":" + quoted(g_motion.place) + ",\"recorded\":" + (g_motion.recorded() ? "1" : "0") + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
             std::string more;
             for (const auto &n : g_motion.bones()) g_text += std::exchange(more, ",") + quoted(n);
             g_text += "]}";
@@ -815,6 +834,39 @@ extern "C"
     static std::unique_ptr<voxigen::Teacher> g_teacher;
     static voxigen::Knowledge g_knows;
     static std::vector<int> g_ranked;
+    // --- the ground of a world, to practise on
+    static std::shared_ptr<voxigen::Field> g_field;
+    static std::vector<float> g_fieldNumbers;
+    /// Of the place that has been grown, for the puppet, with its voxels that long. The answer is how many numbers say it all, which are in vox_field.
+    EMSCRIPTEN_KEEPALIVE int vox_field_make(float scale)
+    {
+        using namespace voxigen;
+        if (!g_place) return 0;
+        const Field f = Field::of(*g_place, scale / (Follower::TALL / g_puppet.hips()));
+        g_fieldNumbers = {static_cast<float>(f.wide), static_cast<float>(f.cell), static_cast<float>(f.tempo), static_cast<float>(f.wind), static_cast<float>(f.sway), static_cast<float>(f.starts.size()), 0, 0};
+        for (const auto &at : f.starts) g_fieldNumbers.insert(g_fieldNumbers.end(), {at[0], at[1]});
+        g_fieldNumbers.insert(g_fieldNumbers.end(), f.high.begin(), f.high.end()), g_fieldNumbers.insert(g_fieldNumbers.end(), f.grip.begin(), f.grip.end());
+        for (const uint8_t what : f.made) g_fieldNumbers.push_back(what);
+        return static_cast<int>(g_fieldNumbers.size());
+    }
+    EMSCRIPTEN_KEEPALIVE float *vox_field(int many) { if (many > 0) g_fieldNumbers.assign(static_cast<size_t>(many), 0); return g_fieldNumbers.data(); }
+    /// Everybody practises there from now on, or, with 0, on a ground of their own
+    EMSCRIPTEN_KEEPALIVE void vox_field_use(int on)
+    {
+        g_field.reset();
+        if (!on || g_fieldNumbers.size() < 9) return;
+        const float *f = g_fieldNumbers.data();
+        auto field = std::make_shared<voxigen::Field>();
+        const auto n = static_cast<size_t>(f[0]), many = static_cast<size_t>(f[5]);
+        if (g_fieldNumbers.size() != 8 + 2 * many + 3 * n * n || !many) return;
+        field->wide = static_cast<int>(n), field->cell = f[1], field->tempo = f[2], field->wind = f[3], field->sway = f[4];
+        f += 8;
+        for (size_t i = 0; i < many; ++i) field->starts.push_back({f[2 * i], f[2 * i + 1]});
+        f += 2 * many;
+        field->high.assign(f, f + n * n), field->grip.assign(f + n * n, f + 2 * n * n);
+        for (size_t i = 0; i < n * n; ++i) field->made.push_back(static_cast<uint8_t>(f[2 * n * n + i]));
+        g_field = std::move(field);
+    }
     static std::vector<float> g_numbers;
     static std::optional<voxigen::Knowledge> knownBy(const voxigen::Motion &m) { return voxigen::Knowledge::read(m); }
     /// With the puppet and the motion that were read last. fresh: forgets what was learned. The answer is 0 if it has nothing to stand on.
@@ -822,6 +874,7 @@ extern "C"
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
         g_tried = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
+        if (g_field) for (auto *b : {g_follower.get(), g_tried.get()}) b->in(g_field, 1, g_field->starts[0][0], g_field->starts[0][1]);
         const auto known = fresh == 1 ? std::nullopt : knownBy(g_motion);
         g_knows = known ? *known : voxigen::Knowledge{voxigen::FollowNetwork::learned()};
         g_teacher = std::make_unique<voxigen::Teacher>(g_knows, 1, 0, known ? 0.9 : 0.5);
@@ -891,23 +944,69 @@ extern "C"
     /// Puts the one that is shown somewhere, on its feet. In a world its voxels are that long.
     EMSCRIPTEN_KEEPALIVE int vox_follow_place(float x, float z, float way, float moment, float scale, int inWorld)
     {
-        g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion, inWorld ? std::function<double(double, double)>([k = scale / (voxigen::Follower::TALL / g_puppet.hips())](double a, double b) { return floorAt(a * k, b * k, 1e9) / k; }) : std::function<double(double, double)>{});
+        g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion, inWorld ? std::function<double(double, double)>([k = scale / (voxigen::Follower::TALL / g_puppet.hips()), f = g_field](double a, double b) { return f ? f->height(a, b) + g_lift / k : floorAt(a * k, b * k, 1e9) / k; }) : std::function<double(double, double)>{});
         if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::Knowledge{voxigen::FollowNetwork::learned()});
         const double k = scale / g_follower->scale();
         const auto &as = g_motion.practice;
-        if (inWorld) g_follower->gravity(g_place->gravity() / 100.0);
+        if (inWorld) g_follower->gravity(g_field ? 1 : g_place->gravity() / 100.0);
         else g_follower->grip(as.grip / 100.0), g_follower->sways(as.sway / 100.0, as.dizzy / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->ground(as.ground, as.much / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->gravity(as.gravity / 100.0);
         if (!inWorld && (as.carry || as.pack || as.wind)) // As much as it will ever be
             g_follower->load(as.carry / 100.0, 0, as.pack / 100.0), g_follower->wind({as.wind / 400.0, 0, 0});
         else if (inWorld && (as.carry || as.pack)) g_follower->load(as.carry / 100.0, 0, as.pack / 100.0);
+        if (!inWorld && g_field)
+        {
+            static uint32_t next = 0;
+            const auto at = g_field->start(next += 7);
+            g_follower->in(g_field, 1, at[0], at[1]), g_follower->gravity(1), g_follower->wind({g_field->wind / 4, 0, 0});
+            g_follower->sways(g_field->sway, as.dizzy / 100.0, next);
+            g_follower->place(at[0], at[1], at[2], moment);
+            return g_follower->stands();
+        }
+        if (inWorld) // What this place has for those who practise
+        {
+            g_follower->sways(g_place->sway() / 100.0, 0, 3), g_follower->wind({g_place->wind() / 400.0, 0, 0});
+            if (g_field) g_follower->slick([f = g_field](double a, double b) { return static_cast<double>(f->grip[f->at(a, b)]); });
+            else g_follower->slick([k = scale / g_follower->scale()](double a, double b) {
+                const auto cell = [](double v) { return static_cast<uint32_t>(std::max(0.0, v * g_fine)); };
+                const double y = (floorAt(a * k, b * k, 1e9) - g_lift) * g_fine - 0.5;
+                return y < 0 ? 1.0 : g_place->grip(static_cast<int>(g_place->get(cell(a * k), static_cast<uint32_t>(y), cell(b * k)))) / 100.0;
+            });
+        }
         g_follower->place(x / k, z / k, way, moment);
         return g_follower->stands();
     }
+    /// In a world whose field was made: a start near there, x and z, and a way with room ahead. again: another one than the nearest.
+    EMSCRIPTEN_KEEPALIVE const float *vox_field_start(float x, float z, int again)
+    {
+        static std::array<float, 3> out;
+        static std::mt19937 random{11};
+        out = {x, z, 0};
+        if (!g_field) return out.data();
+        const double k = 1 / g_field->cell;
+        std::vector<std::pair<double, size_t>> near;
+        for (size_t i = 0; i < g_field->starts.size(); ++i) near.emplace_back(std::hypot(g_field->starts[i][0] * k - x, g_field->starts[i][1] * k - z), i);
+        std::sort(near.begin(), near.end());
+        const auto &s = g_field->starts[near[again ? random() % std::min<size_t>(4, near.size()) : 0].second];
+        double way = 0;
+        for (int i = 0; i < 12; ++i)
+            if (way = static_cast<double>(random() % 6283) / 1000; g_field->avoid(s[0], s[1], way, 2.6) == 0) break;
+        out = {static_cast<float>(s[0] * k), static_cast<float>(s[1] * k), static_cast<float>(way)};
+        return out.data();
+    }
+    /// How fast time goes for bodies there
+    EMSCRIPTEN_KEEPALIVE float vox_field_tempo() { return g_field ? static_cast<float>(g_field->tempo) : 1; }
+    /// Which way the one that is shown should turn, so that it doesn't walk into anything: -1, 0 or 1
+    EMSCRIPTEN_KEEPALIVE float vox_follow_avoid() { return g_field ? static_cast<float>(g_field->avoid(g_follower->at().x, g_follower->at().z, g_follower->way(), 2.6)) : 0; }
     EMSCRIPTEN_KEEPALIVE void vox_follow_push(float x, float z) { g_follower->push({x, 0, z}); }
     /// Moves it on by so many sixtieths of a second, and shows it in a box. The answer is 1 once it has fallen.
     EMSCRIPTEN_KEEPALIVE int vox_follow_show(int frames, int levels, int fine)
     {
-        for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
+        static double turned = 0;
+        for (int i = 0; i < frames; ++i)
+        {
+            if (g_field) turned = g_follower->fallen() ? 0 : turned + 0.02 * g_field->avoid(g_follower->at().x, g_follower->at().z, g_follower->way(), 2.6), g_follower->steer(turned + g_follower->base());
+            g_follower->step(g_knows);
+        }
         if (g_follower->ended()) g_follower->again();
         const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
         g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine, g_follower->floor());

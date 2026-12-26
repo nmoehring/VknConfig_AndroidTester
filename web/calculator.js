@@ -37,7 +37,7 @@
   // Everything on the menu is a program, and all but the graph and the creator are texts, in the
   // language of recipes/LANGUAGE.md in the engine. They can be opened in the library and changed. A
   // changed one that came with the calculator can always be had back.
-  const BUILT = { ...PROGRAMS, ...RECIPES, ...MOTIONS };
+  const BUILT = { ...PROGRAMS, ...RECIPES, ...TRAINING, ...MOTIONS };
   const isMotion = text => /^\s*(#[^\n]*\n\s*)*motion\b/i.test(text ?? ''); // How a skeleton moves. It needs a model to be seen.
   const textOf = id => written_.find(r => r.id === id)?.text ?? (Object.hasOwn(BUILT, id) ? BUILT[id] : undefined);
   const small = text => /^\s*world\s+(16|32|64|128)\b(?!.*fine\s+2)/im.test(text); // Small enough to be a model
@@ -274,13 +274,13 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   const loose = s => { if (Array.isArray(s)) return Uint32Array.from(s); const half = new Uint16Array(s.length); for (let i = 0; i < s.length; ++i) half[i] = s.charCodeAt(i) - 256; return new Uint32Array(half.buffer); };
   function writeBench() {
     benchTimer = 0;
-    const { levels, fine, id, name, saved, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions: motions.map(library.short), active } : {}) })); } catch { /* full or private */ }
+    const { levels, fine, id, name, saved, person, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, person, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions: motions.map(library.short), active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
       const b = JSON.parse(localStorage.getItem('graphilator-bench'));
-      if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, fine: [1, 2].includes(b.fine) ? b.fine : 0, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
+      if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, person: b.person === true, fine: [1, 2].includes(b.fine) ? b.fine : 0, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
         ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [] } : {}) });
     } catch { /* nothing there */ }
   }
@@ -482,7 +482,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   let chosenFor = null, chooseTitle = ['', '']; // What a model from the shelf is wanted for
   const library = makeLibrary({
     get panel() { return workshop.panel; }, tell: (...a) => tell(...a), get english() { return state.english; }, said: t => two(t)[+state.english],
-    convert: files => workshop.convert(files), model: () => (bench.motions ?? []).map(t => library.long(t)), original: () => Object.keys(MOTIONS).map(textOf), written: () => written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text),
+    convert: (files, look) => workshop.convert(files, look), model: () => (bench.motions ?? []).map(t => library.long(t)), original: () => Object.keys(MOTIONS).map(textOf), written: () => written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text),
     pick(then) { const input = $('motionfiles'); input.value = ''; input.onchange = () => { const files = [...input.files]; if (files.length) then(files); }; input.click(); }
   });
   const workshop = makeWorkshop({
@@ -501,7 +501,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     },
     replace({ words, levels, text, seed, name, pieces = null, links = [], names = null, fine = 0 }) { // Something new altogether
       const before = snapshot();
-      Object.assign(bench, { id: null, name: name ?? null, pieces, links, names, motions: [], fine, active: 0, text, seed });
+      Object.assign(bench, { id: null, person: false, name: name ?? null, pieces, links, names, motions: [], fine, active: 0, text, seed });
       load({ words, levels });
       edited(before, true);
       frameIt();
@@ -513,8 +513,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
     library,
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
-    letGo() { big = false; watching = null; enter('build', ROOM); },
-    watch(text) { big = false; watching = text; enter('build', stage(text)); }
+    letGo() { big = false; watching = null; placed = false; enter('build', ROOM); },
+    // Worlds that someone can practise in, those made for it first
+    grounds: () => [...Object.keys(TRAINING), ...Object.keys(RECIPES), ...written_.filter(w => isWorld(w.text) && !Object.hasOwn(BUILT, w.id)).map(w => w.id)].filter(id => isWorld(textOf(id))).map(id => ({ id, name: two(titled(textOf(id))), text: textOf(id), made: Object.hasOwn(TRAINING, id) })),
+    stock: text => developer.stock(text),
+    left: () => left(),
+    watch(text, where = null) { big = false; watching = text; const id = where ?? /^in (\S+)/m.exec(text)?.[1], there = id && textOf(id); placed = !!there && isWorld(there); enter('build', placed ? there : stage(text)); }
   });
   const developer = makeDeveloper({
     panel: workshop.panel, tell: (...a) => { quiet = performance.now() + 3500; tell(...a); }, shelf, materialRow: workshop.materialRow, grown: (text, seed) => workshop.grown(text, seed), partName: k => [places[k][0], places[k][2]], materials: MATERIAL_WORDS,
@@ -527,6 +531,21 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     trying = null;
     await enter(id, text, true);
   }
+  // Whoever came to Create from Animate goes back there, and Create is left as it was
+  let animating = null;
+  function left() {
+    const to = animating;
+    animating = null;
+    if (!to || !building() || !big) return false;
+    (async () => {
+      if (bench.id && !bench.saved) await save(); // What it learned stays with it
+      await grown(false);
+      if (to.program !== 'make' && state.program === 'make') run(to.program);
+      openMenu(true, 'animate');
+    })();
+    return true;
+  }
+  let placed = false; // Whether that is a world of its own, and not only some ground
   let watching = null; // The motion a model follows in a world
   const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
   function stage(text) { // The ground and the gravity it practised with. Larger for those who walk by themselves, and can't turn on the spot.
@@ -543,6 +562,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   }
   async function useTool(name) {
     openMenu(false);
+    animating = null;
     if (name === 'import') return $('file').click(); // It has to be asked for at once, or the browser won't
     if (!big) { await grown(true); if (!big) return; }
     ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), bones: () => bench.names ? workshop.joints() : workshop.bones(), moves: () => workshop.moves(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
@@ -550,10 +570,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   async function animate(name) { // A body first, then what it does
     openMenu(false);
     trying = null;
+    const from = { program: state.program }, had = name === 'person' && bench.person && !bench.id ? bench.motions : [];
     if (shelf.items.some(t => t.id === name)) { await open(name); if (bench.id !== name) return; } else run('make');
     if (!big) await grown(true);
     if (!big) return;
-    if (name === 'person') { workshop.person(); bench.saved = true; }
+    if (name === 'person') { workshop.person(); Object.assign(bench, { person: true, motions: had, saved: !had.length }); keepBench(); }
+    animating = from;
     workshop.moves();
   }
   $('file').addEventListener('change', async () => {
@@ -1062,6 +1084,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // The creator works inside the calculator, with all its keys, or fills the window.
   async function grown(open) {
     if (inFlight || big === open || !building()) return;
+    if (!open) animating = null;
     openMenu(false);
     big = open;
     turned = false;
@@ -1149,9 +1172,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();
     talk.put(text);
     if (engine._vox_motion()) return null;
-    const { seconds, loops, go, side, turns, learned, free } = JSON.parse(talk.get());
+    const { seconds, loops, go, side, turns, learned, free, recorded } = JSON.parse(talk.get());
     watching = text;
-    return { seconds, loops, go, side, turns, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
+    return { seconds, loops, go, side, turns, recorded, placed, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
   }
   const known = () => [...new Set([watching, ...(bench.motions ?? []).map(library.long), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {
@@ -1397,7 +1420,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
     main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'animate', 'develop', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
-    worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs']; } },
+    worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs', ...Object.keys(TRAINING).filter(k => !state.pins.includes(k))]; } },
     library: { name: ['図書館', 'Library'], get items() { return ['blank', 'blankworld', ...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
     animate: { name: ['誰を動かしますか', 'Animate whom?'], get items() { return ['person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.map(t => t.id)]; } },
@@ -1417,6 +1440,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     stairs: ['階段', 'かいだん', 'stairs'], spiral: ['螺旋階段', 'らせん', 'spiral'], wall: ['壁', 'かべ', 'wall'], roof: ['屋根', 'やね', 'roof'], dome: ['ドーム', 'どーむ', 'dome'], table: ['机と椅子', 'つくえ', 'table'], tree: ['木', 'き', 'tree']
   });
   Object.assign(places, { animate: ['動かす', 'うごかす', 'animate'], develop: ['世界作り', 'せかいづくり', 'develop'], thisone: ['今の作品', 'いまのさくひん', 'this one'], newland: ['新天地', 'しんてんち', 'new land'] });
+  for (const k in TRAINING) places[k] = three(titled(TRAINING[k]));
   for (const k in MOTIONS) places[k] = three(titled(MOTIONS[k]));
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -1639,6 +1663,11 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   icon.library = '<path d="M4 6h8v26H4z" fill="#b8365a"/><path d="M13 10h7v22h-7z" fill="#3fb6b0"/><path d="M21 6h6v26h-6z" fill="#ffd66b"/><path d="m28 11 6-2 5 22-6 2z" fill="#8e2453"/><path d="M6 10h4v3H6zm9 4h3v3h-3zm7.500-4h3v3h-3z" fill="#fff1ea"/><path d="M2 32h36v4H2z" fill="#6b4030"/>';
   icon.life = '<path d="M4 4h32v32H4z" fill="#fff1ea"/><path d="M17 7h7v7h-7zM25 16h7v7h-7zM8 25h7v7H8zM17 25h7v7h-7zM25 25h7v7h-7z" fill="#f0647a"/>';
   icon.sand = '<path d="M18 2h4v14h-4z" fill="#ffd66b"/><path d="M20 13 34 31H6z" fill="#f2a93b"/><path d="M20 13 24 18l-10 13H6z" fill="#ffd66b"/><path d="M2 24h4v9h28v-9h4v13H2z" fill="#176b7c"/>';
+  icon.balance = '<path d="M0 32h40v4H0z" fill="#8fbf5a"/><path d="M2 24h36v4H2zM8 28h4v4H8zm20 0h4v4h-4z" fill="#b9794c"/><path d="M18 5h5v5h-5zM18 11h5v7h-5zM5 11h13v3H5zm18 0h12v3H23zM18 18h2v6h-2zm3 0h2v6h-2z" fill="#c9527f"/>';
+  icon.course = '<path d="M0 32h40v4H0z" fill="#e9e2d0"/><path d="M4 28h5v4H4zm9-4h5v8h-5zm9-5h5v13h-5zm9-7h5v20h-5z" fill="#f0647a"/><path d="M4 26h5v2H4zm9-4h5v2h-5zm9-5h5v2h-5zm9-7h5v2h-5z" fill="#fff1ea"/>';
+  icon.ice = '<path d="M0 30h40v6H0z" fill="#9fdfe8"/><path d="M4 30h9v3H4zm18 2h11v3H22z" fill="#fff"/><path d="M2 8h22v3H2zm22-4h4v7h-4zM2 15h31v3H2zm31 0h4v8h-4zM2 22h16v3H2z" fill="#3fb6b0"/>';
+  icon.ship = '<path d="M0 30h40v6H0z" fill="#176b7c"/><path d="M4 22h32l-5 9H9z" fill="#6b4030"/><path d="M19 3h3v19h-3z" fill="#b9794c"/><path d="M22 5h11v13H22zM8 8h11v10H8z" fill="#fff1ea"/>';
+  icon.moon = '<path d="M0 0h40v40H0z" fill="#26224a"/><path d="M13 6h14v3h4v4h3v14h-3v4h-4v3H13v-3H9v-4H6V13h3V9h4z" fill="#f3ecef"/><path d="M14 13h6v5h-6zM24 21h5v5h-5zM15 26h4v3h-4z" fill="#c9bfd0"/>';
   icon.cabin = '<path d="M2 20 20 5l18 15z" fill="#5c5470"/><path d="M6 20h28v15H6z" fill="#b9794c"/><path d="M10 24h7v11h-7z" fill="#3a1530"/><path d="M22 24h8v6h-8z" fill="#ffd66b"/>';
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.blankworld = icon.blank;

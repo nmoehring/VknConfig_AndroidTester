@@ -1033,6 +1033,12 @@ void main() {
   }
   function byItself(b, steps) { // It has weight, and does what it learned. If it falls, it gets another try.
     const m = b.motion, moves = Math.hypot(m.go, m.side), aside = moves ? Math.atan2(m.side, m.go) : 0, middle = place.n / 2, wide = place.n * 0.26, put = (x, z, way) => { engine._vox_follow_place(x, z, way, 0, b.size, 1); m.way = way; m.fell = 0; };
+    if (m.placed) { // In a world that wasn't made for this one: it starts where there is room, and turns away from walls
+      if (m.way === undefined) { engine._vox_field_use(engine._vox_field_make(b.size) ? 1 : 0); m.start = (x, z, again) => { const at = engine._vox_field_start(x, z, again) >> 2, [sx, sz, way] = engine.HEAPF32.slice(at, at + 3); put(sx, sz, way - aside); }; m.start(walker.x + Math.cos(walker.turn) * 60, walker.z + Math.sin(walker.turn) * 60, 0); }
+      else if (m.fell > 130) m.start(b.parts[0].x, b.parts[0].z, 1);
+      else if (!m.fell) m.way += steps * (0.02 * engine._vox_follow_avoid() + (m.turns ?? 0) / 60 * Math.PI / 180);
+    } else {
+    if (m.way === undefined) engine._vox_field_use(0);
     if (m.way === undefined) put(middle - (moves ? wide : 0), middle, (moves ? -Math.PI / 2 : Math.PI) - aside);
     const { x, z } = b.parts[0], far = Math.hypot(x - middle, z - middle), round = Math.atan2(z - middle, x - middle);
     if (m.recorded && !moves && far > place.n * 0.42) put(middle, middle, m.way);
@@ -1040,7 +1046,11 @@ void main() {
     if (m.turns && !m.fell) m.way += steps / 60 * m.turns * Math.PI / 180;
     if (moves && !m.fell && m.told) m.way = round - aside + Math.PI / 2 + Math.max(-0.9, Math.min(0.9, (far - wide) / wide * 1.2));
     m.told = true;
-    const at = engine._vox_follow_step(Math.min(steps, 4), b.size, m.way) >> 2, many = b.parts.length * 10, all = engine.HEAPF32.slice(at + 2, at + 2 + many);
+    }
+    m.steps = Math.min(m.steps ?? 0, 1) + Math.min(steps, 4) * (m.placed ? engine._vox_field_tempo() : 1);
+    const some = Math.floor(m.steps);
+    m.steps -= some;
+    const at = engine._vox_follow_step(some, b.size, m.way) >> 2, many = b.parts.length * 10, all = engine.HEAPF32.slice(at + 2, at + 2 + many);
     if (engine.HEAPF32[at]) m.fell += steps;
     b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
     if ((moves || m.recorded) && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else

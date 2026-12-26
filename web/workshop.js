@@ -19,6 +19,7 @@ function makePanel(host) {
   function row(r, values) {
     const label = make('span', { textContent: say(r.name), className: 'name' });
     if (r.type === 'note') return make('p', { textContent: say(r.name) });
+    if (r.type === 'stage') return r.stage;
     if (r.type === 'button') return make('button', { textContent: say(r.name), className: 'wide', onclick: r.act });
     if (r.type === 'meter') { // now() gives its name, how full it is, and what stands beside it. It can change while a finger is on something else.
       const bar = make('i', {}), name = make('span', {}), show = make('output', {});
@@ -34,7 +35,7 @@ function makePanel(host) {
       input.addEventListener('input', () => { values[r.k] = input.value; clearTimeout(wait); wait = setTimeout(() => { r.then(input.value); const now_ = $('panelrows').querySelector('.search'); now_?.focus(); now_?.setSelectionRange(now_.value.length, now_.value.length); }, 350); });
       return input;
     }
-    if (r.type === 'item') return make('button', { className: `item${r.folder ? ' folder' : ''}`, onclick: r.act }, make('span', { textContent: say(r.name) }), make('small', { textContent: r.about ?? '' }));
+    if (r.type === 'item') return make('button', { className: `item${r.folder ? ' folder' : ''}${r.on ? ' on' : ''}`, onclick: r.act }, make('span', { textContent: say(r.name) }), make('small', { textContent: r.about ?? '' }));
     if (r.type === 'several') { // Any of them, a bit for each, but at least one
       const box = make('div', { className: 'choices' });
       const draw = () => box.replaceChildren(...r.options.map(([v, w]) => { const on = values[r.k] >>> v & 1, b = make('button', { textContent: say(w), className: on ? 'on' : '', onclick: () => { const next = values[r.k] ^ 1 << v; if (!next) return; values[r.k] = next; draw(); r.then?.(v, values); later(); } }); b.setAttribute('aria-pressed', !!on); return b; }));
@@ -359,7 +360,7 @@ function makeWorkshop(host) {
     bench.motions = own;
     const first = from?.text ?? own[0] ?? host.motions().find(t => /Original walk$/m.test(t)) ?? host.motions()[0];
     const all = clips.length ? clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })) : [{ text: first, name: titleOf(first), mine: own.includes(first) }];
-    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100, exact: 1 };
+    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100, exact: 1, place: '' };
     let about = null, text = '', off = 0, fallen = 0, given = null, began = performance.now(), running = 0, wasIn = 0, frames = 1;
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
     const read = t => { putText(t); if (E()._vox_motion()) { host.tell([getText(), getText()]); return null; } return JSON.parse(getText()); };
@@ -377,7 +378,7 @@ function makeWorkshop(host) {
         text = getText();
       } else text = one.text;
       about = read(text);
-      if (about?.free) { E()._vox_teach_begin(0); E()._vox_follow_place(0, 0, 0, 0, 1, 0); host.tell([`${text.length} 文字・自分で見つけた動き`, `${text.length} characters. It found this out by itself.`]); }
+      if (about?.free) { useField(null); E()._vox_teach_begin(0); E()._vox_follow_place(0, 0, 0, 0, 1, 0); host.tell([`${text.length} 文字・自分で見つけた動き`, `${text.length} characters. It found this out by itself.`]); }
       else if (about) {
         const missing = about.bones.filter(b => bench.names.includes(b)).length;
         host.tell(one.clip ? [`${text.length} 文字・ずれ ${Math.round(off)}° まで・骨 ${missing}`, `${text.length.toLocaleString('en')} characters, at most ${Math.round(off)}° off. ${missing} bones move.`] : missing ? [`${text.length} 文字・骨 ${missing} 本が動きます。`, `${text.length} characters. ${missing} of ${bench.names.length} bones move.`] : ['合う骨がありません。', 'None of its bones are in this model. Name them under Pieces.']);
@@ -423,13 +424,14 @@ function makeWorkshop(host) {
         ...(/^free\b/m.test(all[v.which].text ?? '') ? [] : [{ type: 'button', name: ['手で姿を直す', 'Pose it by hand'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; pose(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } }]),
         ...(all[v.which].text && !/^free\b/m.test(all[v.which].text) ? [{ type: 'button', name: ['一部だけの写しを作る', 'Make a copy of a part of it'], act: () => { stop(); if (!about) return; panel.close(); part_(text); } }] : []),
         { type: 'button', name: ['新しい動きを作る', 'Make a new one by hand'], act: () => { stop(); panel.close(); pose(); } },
-        { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text); } },
+        { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text, v.place || null); } },
+        { type: 'choice', k: 'place', name: ['どの世界で見るか', 'Which world to watch it in'], options: [['', ['練習した所', 'where it practised']], ...host.grounds().map(g => [g.id, g.name])] },
         { type: 'button', name: ['言葉を見る', 'See its words'], act: () => { stop(); panel.close(); keepIt(); host.writeRecipe(text); } },
         ...(all[v.which].mine ? [{ type: 'button', name: ['この動きを捨てる', 'Throw this motion away'], act: () => { stop(); panel.close(); bench.motions = own.filter(t => t !== all[v.which].text); host.edited(before, true); moves(); } }] : [])
       ],
       change: choose,
-      done() { stop(); if (about) { keepIt(); host.tell([`「${host.said(titleOf(text))}」を覚えました。`, `It knows “${host.said(titleOf(text))}” now.`]); } back(); host.frame(bench.pieces ? shown() : bench.words, bench.levels); },
-      cancel() { stop(); back(); host.frame(shown(), bench.levels); }
+      done() { stop(); if (about) { keepIt(); host.tell([`「${host.said(titleOf(text))}」を覚えました。`, `It knows “${host.said(titleOf(text))}” now.`]); } back(); if (!host.left()) host.frame(bench.pieces ? shown() : bench.words, bench.levels); },
+      cancel() { stop(); back(); if (!host.left()) host.frame(shown(), bench.levels); }
     });
     let framed = false;
     running = requestAnimationFrame(tick);
@@ -551,6 +553,7 @@ onmessage = async ({ data }) => {
       for (const l of data.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100);
       say(data.names); engine._vox_puppet();
       say(data.motion); if (engine._vox_motion()) throw new Error('motion');
+      if (data.field) { engine.HEAPF32.set(data.field, engine._vox_field(data.field.length) >> 2); engine._vox_field_use(1); }
       engine._vox_teach_begin(0);
       engine.loose = data.loose;
       return postMessage({ ready: true });
@@ -577,7 +580,50 @@ onmessage = async ({ data }) => {
     } catch (error) { console.warn('It learns alone:', error); }
     return all;
   }
-  const find = from => host.library.choose(text => moves({ text }), () => moves(from));
+  // Shows a motion on the model, without keeping anything
+  function player() {
+    const big = Math.min(7, bench.levels - bench.fine + 1);
+    let about = null, began = 0, running = 0, wasIn = 0, framed = false;
+    const tick = t => {
+      running = requestAnimationFrame(tick);
+      if (!about || t - wasIn < 80 || document.hidden) return;
+      wasIn = t;
+      if (about.free) E()._vox_follow_show(5, big, bench.fine); else E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big, bench.fine);
+      host.look(words(1), big, 0);
+      if (!framed) { framed = true; host.frame(words(1), big); }
+    };
+    return {
+      show(text) {
+        lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+        putText(text); if (E()._vox_motion()) { about = null; return host.tell([getText(), getText()]); }
+        about = JSON.parse(getText()); began = performance.now();
+        if (about.free) { useField(null); E()._vox_teach_begin(0); E()._vox_follow_place(0, 0, 0, 0, 1, 0); }
+        if (!running) running = requestAnimationFrame(tick);
+      },
+      stop() { cancelAnimationFrame(running); }
+    };
+  }
+  // --- worlds to practise in: how high their ground is, what it is made of, and where one can start
+  const fields = new Map();
+  const useField = f => { if (f) E().HEAPF32.set(f, E()._vox_field(f.length) >> 2); E()._vox_field_use(f ? 1 : 0); };
+  async function fieldOf(world) { // For the model that the engine has now
+    const size = 32 / Math.max(32, 1 << bench.levels - bench.fine) * (bench.levels - bench.fine > 6 ? 1.5 : 1) / (1 << bench.fine), id = `${size} ${E()._vox_puppet_hips()} ${world.text}`;
+    if (fields.has(id)) return fields.get(id);
+    await host.stock(world.text);
+    putText(world.text);
+    const steps = E()._vox_place(1);
+    if (steps < 0) throw new Error(getText());
+    for (let s = 0, since = performance.now(); s < steps;) { s = Math.min(steps, s + Math.max(1, Math.ceil(steps / 60))); E()._vox_place_grow(s); if (performance.now() - since > 60) { await new Promise(done => setTimeout(done, 0)); since = performance.now(); } }
+    E()._vox_place_ground(20);
+    const n = E()._vox_field_make(size), at = E()._vox_field(0) >> 2, f = E().HEAPF32.slice(at, at + n);
+    E()._vox_place_ground(-1);
+    if (!n) throw new Error('field');
+    if (fields.size > 5) fields.clear();
+    fields.set(id, f);
+    return f;
+  }
+  const roundOf = text => { putText(text); if (E()._vox_motion()) return null; const at = E()._vox_motion_round() >> 2, [from, to] = E().HEAPF32.subarray(at, at + 2); return { from: Math.round(from * 10) / 10, to: Math.round(to * 10) / 10 }; };
+  const find = from => host.library.choose(text => moves({ text }), () => moves(from), player());
   function part_(base) { // Cuts a piece out of a motion, or makes it go round. The one it is from stays as it is.
     const own = bench.motions ?? [], before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), v0 = { from: 0, to: 100, loop: 0 };
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
@@ -598,11 +644,12 @@ onmessage = async ({ data }) => {
       rows: () => [
         { k: 'from', name: ['始め', 'Starts at'], from: 0, to: 98, show: a => `${a}%` }, { k: 'to', name: ['終わり', 'Ends at'], from: 2, to: 100, show: a => `${a}%` },
         { type: 'choice', k: 'loop', name: ['くり返し', 'Again and again'], options: [[0, ['一度', 'once']], [1, ['くり返す', 'it goes round']]] },
+        { type: 'button', name: ['輪になる所を探す', 'Find where it goes round best'], act: () => { const r = roundOf(base); if (!r) return; Object.assign(v0, r, { loop: 1 }); panel.draw(); panel.later(); } },
         { type: 'note', name: ['くり返すときは、終わりを始めに少しずつ寄せます。元の動きは変わりません。', 'To go round, its end is brought to its start little by little. The one it is from stays as it is.'] }
       ],
       change(v) {
         putText(base); if (E()._vox_motion()) return host.tell([getText(), getText()]);
-        E()._vox_motion_part(Math.min(v.from, v.to - 2), v.to, v.loop);
+        E()._vox_motion_part(Math.min(v.from, v.to - 0.5), v.to, v.loop);
         text = getText().replace(/^motion .*$/m, `motion ${title(n)}`);
         putText(text); if (E()._vox_motion()) return host.tell([getText(), getText()]);
         about = JSON.parse(getText()); began = performance.now();
@@ -613,9 +660,14 @@ onmessage = async ({ data }) => {
     });
     running = requestAnimationFrame(tick);
   }
-  async function convert(files) { // Every motion in a file, as words, exactly as it was recorded
+  function takeBones() { // As they are in the recording that the engine has now, for looking at
+    const n = E()._vox_take_frames(), step = Math.max(1, Math.round(E()._vox_take_rate() / 30), Math.ceil(n / 1800)), b = { rate: E()._vox_take_rate() / step, frames: [], low: 1e9, high: -1e9, wide: 0 };
+    for (let f = Math.min(1, n - 1); f < n; f += step) { const at = E()._vox_take_lines(f) >> 2, l = E().HEAPF32.slice(at + 1, at + 1 + 6 * E().HEAPF32[at]); b.frames.push(l); for (let i = 0; i < l.length; i += 3) { b.low = Math.min(b.low, l[i + 1]); b.high = Math.max(b.high, l[i + 1]); b.wide = Math.max(b.wide, Math.abs(l[i]), Math.abs(l[i + 2])); } }
+    return b.frames[0]?.length ? b : null;
+  }
+  async function convert(files, look = false) { // Every motion in a file, as words, exactly as it was recorded. look: with the bones that were in it
     const model = await importModel(files), out = [], loops = 3;
-    const fit = clip => { putText(model.name.replace(/[\n#]/g, ' ')); const off = E()._vox_take_fit(loops, 0, -1, 5, 1); if (off < 0) throw Object.assign(new Error(getText()), { said: [getText(), getText()] }); out.push({ text: getText(), clip }); };
+    const fit = clip => { const bones = look ? takeBones() : null; putText(model.name.replace(/[\n#]/g, ' ')); const off = E()._vox_take_fit(loops, 0, -1, 5, 1); if (off < 0) throw Object.assign(new Error(getText()), { said: [getText(), getText()] }); out.push({ text: getText(), clip, bones }); };
     if (model.bvh) { putText(model.bvh); if (E()._vox_take_bvh() < 0) throw Object.assign(new Error(getText()), { said: [getText(), getText()] }); fit(''); }
     else for (const clip of model.take?.clips ?? []) { giveBones(model.take, clip); fit(clip.name); }
     return out;
@@ -632,6 +684,7 @@ onmessage = async ({ data }) => {
     return p;
   }
   const practiceLine = p => `practice ${p.grounds.join(' ')} ${p.much} gravity ${p.gravity}${p.most > p.gravity ? ` to ${p.most}` : ''} shoves ${p.shoves}${['yield', 'urge', 'match', 'grip', 'sway', 'wind', 'carry', 'pack', 'dizzy'].map(k => p[k] === USUAL[k] ? '' : ` ${k} ${p[k]}`).join('')}`;
+  const placeOf = text => /^in (\S+)/m.exec(text ?? '')?.[1] ?? '';
   const whereOf = (p, i) => {
     const rough = p.grounds.filter(g => g !== 'flat').map(g => GROUNDS.find(o => o[0] === g)[1][i]);
     return [rough.length > 2 ? ['色々な地面', 'many grounds'][i] : rough.join(i ? ' and ' : 'と'), p.most > p.gravity ? (i ? `${p.gravity}-${p.most}% gravity` : `重力${p.gravity}-${p.most}%`) : p.gravity !== 100 ? (i ? `${p.gravity}% gravity` : `重力${p.gravity}%`) : '', p.sway ? ['船の上', 'at sea'][i] : '', p.wind ? ['風の中', 'in the wind'][i] : '', p.carry ? ['物を持って', 'carrying'][i] : '', p.pack ? ['荷物を背負って', 'with a pack'][i] : '', p.dizzy ? ['目が回る', 'dizzy'][i] : '', p.grip < 60 ? ['滑る所', 'slippery'][i] : '', p.yield > 60 ? ['流される', 'adapting'][i] : ''].filter(Boolean);
@@ -640,9 +693,10 @@ onmessage = async ({ data }) => {
   const plainName = text => titleOf(text).split(' / ').map(w => w.replace(/(, [^,]*)*, learned$|(・[^・]*)*・習得$/, ''));
   const slugOf = text => plainName(text).at(-1).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'skill';
   function namedFor(text) { // What it does, and where it learned that
-    const p = practiceOf(text), w = plainName(text);
+    const p = practiceOf(text), w = plainName(text), world = host.grounds().find(g => g.id === placeOf(text)), whereOf = (q, i) => world ? [world.name[i], ...whereIs({ ...q, grounds: ['flat'], gravity: 100, most: 0 }, i)] : whereIs(q, i);
     return w.length > 1 ? w.map((t, i) => i === w.length - 1 ? [t, ...whereOf(p, 1), 'learned'].join(', ') : i ? t : [t, ...whereOf(p, 0), '習得'].join('・')).join(' / ') : [w[0], ...whereOf(p, 1), 'learned'].join(', ');
   }
+  const whereIs = (q, i) => whereOf(q, i);
   const FREE = [[0, ['前へ', 'go ahead']], [1, ['横へ', 'go sideways']], [2, ['その場で回る', 'turn around']], [3, ['立つ', 'stand']]];
   function practise(text = null, mine = false, onTop = false) {
     noDots();
@@ -650,36 +704,70 @@ onmessage = async ({ data }) => {
     const isFree = !text || /^free\b/m.test(text), was = practiceOf(text), number = k => +(new RegExp(`^${k} (-?[\\d.]+)`, 'm').exec(text ?? '')?.[1] ?? 0);
     const known = [...new Set([...(text && mindOf(text) ? [text] : []), ...(bench.motions ?? []).map(host.library.long), ...host.motions()])].filter(t => mindOf(t)); // What it could start from
     const self = text && mindOf(text) ? 0 : -1, goal = number('turn') ? 2 : number('side') ? 1 : !text || number('go') ? 0 : 3;
-    const values = { ...was, places: was.grounds.reduce((n, g) => n | 1 << GROUNDS.findIndex(o => o[0] === g), 0), most: Math.max(was.most, was.gravity), alone: isFree ? 1 : 0, goal, fast: (goal === 2 ? Math.abs(number('turn')) : Math.abs(number('go') || number('side'))) || 100, from: self, top: self < 0 || onTop ? 1 : 0, size: 0, loose: 1, more: 0 };
+    const values = { ...was, places: was.grounds.reduce((n, g) => n | 1 << GROUNDS.findIndex(o => o[0] === g), 0), most: Math.max(was.most, was.gravity), alone: isFree ? 1 : 0, goal, fast: (goal === 2 ? Math.abs(number('turn')) : Math.abs(number('go') || number('side'))) || 100, from: self, top: self < 0 || onTop ? 1 : 0, size: 0, loose: 1, more: 0, world: placeOf(text), clip: 0, start: 0, stop: 100 };
+    const worlds = host.grounds();
+    if (!worlds.some(g => g.id === values.world)) values.world = '';
+    let field = null, fieldIs = '', loading = false;
     const big = Math.min(7, bench.levels - bench.fine + 1);
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
     const wording = v => {
       const p = { ...v, grounds: GROUNDS.filter((_, i) => v.places >>> i & 1).map(g => g[0]) };
-      let t = v.alone ? `motion ${[v.fast > 140 ? '自分の走り方 / Own run' : '自分の歩き方 / Own walk', '自分の横歩き / Own sidestep', '自分の回り方 / Own turn', '自分の立ち方 / Own stand'][v.goal]}\nseconds ${v.goal === 0 && v.fast > 140 ? 0.7 : v.goal === 3 ? 2 : 0.95}\nloop\n${['go', 'side', 'turn'][v.goal] ? `${['go', 'side', 'turn'][v.goal]} ${v.fast}\n` : ''}free\n` : mindless(text);
-      t = t.replace(/^practice .*\n?/m, '').replace(/\n*$/, '\n') + practiceLine(p) + '\n';
+      let whole = text ? mindless(text) : '';
+      if (v.clip && !v.alone) { // Only a part of it. The motion itself stays as it is.
+        putText(whole); E()._vox_motion(); E()._vox_motion_part(Math.min(v.start, v.stop - 0.5), v.stop, v.clip === 2 ? 1 : 0);
+        const w = plainName(text); whole = getText().replace(/^motion .*$/m, `motion ${w.map((t, i) => `${t}${i || w.length < 2 ? v.clip === 2 ? ' loop' : ' part' : v.clip === 2 ? 'の輪' : 'の一部'}`).join(' / ')}`);
+      }
+      let t = v.alone ? `motion ${[v.fast > 140 ? '自分の走り方 / Own run' : '自分の歩き方 / Own walk', '自分の横歩き / Own sidestep', '自分の回り方 / Own turn', '自分の立ち方 / Own stand'][v.goal]}\nseconds ${v.goal === 0 && v.fast > 140 ? 0.7 : v.goal === 3 ? 2 : 0.95}\nloop\n${['go', 'side', 'turn'][v.goal] ? `${['go', 'side', 'turn'][v.goal]} ${v.fast}\n` : ''}free\n` : whole;
+      t = t.replace(/^(practice|in) .*\n?/gm, '').replace(/\n*$/, '\n') + practiceLine(p) + '\n' + (v.world ? `in ${v.world}\n` : '');
       return v.from >= 0 ? t + mindOf(known[v.from]) + '\n' : t;
     };
-    const ready = v => { putText(wording(v)); if (E()._vox_motion()) { host.tell([getText(), getText()]); return false; } return !!E()._vox_teach_begin(0); };
+    const ready = v => { putText(wording(v)); if (E()._vox_motion()) { host.tell([getText(), getText()]); return false; } useField(v.world ? field : null); return !!E()._vox_teach_begin(0); };
+    async function goTo(id) { // Grows that world, to know its ground
+      if (loading) return;
+      loading = true;
+      host.tell(['世界を育てています。', 'Growing that world, to know its ground.']);
+      await new Promise(done => setTimeout(done, 30));
+      try { field = await fieldOf(worlds.find(g => g.id === id)); fieldIs = id; host.tell(['準備できました。', 'Ready.']); } catch (error) { console.warn(error); values.world = ''; host.tell(['その世界では練習できません。', "It can't practise in that world."]); }
+      loading = false;
+      if (panel.isOpen && isMine()) { panel.draw(); panel.later(); }
+    }
+    let mineNow = true;
+    const isMine = () => mineNow;
     const again = () => panel.draw(), pc = a => `${a}%`, planet = a => `${a}%${a === 17 ? host.english ? ' Moon' : ' 月' : a === 38 ? host.english ? ' Mars' : ' 火星' : ''}`;
     const between = (a, words) => { const i = Math.min(words.length - 1, Math.floor(a / 100.01 * words.length)); return host.english ? words[i][1] : words[i][0]; };
-    let framed = false;
+    let framed = false, playing = 0, wasIn = 0, began = 0, long_ = 1, goes = true;
+    const tick = t => { // A part is shown as it goes, so that one can see what is in it
+      playing = requestAnimationFrame(tick);
+      if (!values.clip || values.alone || t - wasIn < 80 || document.hidden || loading) return;
+      wasIn = t;
+      E()._vox_motion_show(((t - began) / 1000) % (long_ + (goes ? 0 : 0.6)), big, bench.fine);
+      host.look(words(1), big, 0);
+    };
+    playing = requestAnimationFrame(tick);
+    const over_ = () => { mineNow = false; cancelAnimationFrame(playing); };
     panel.open({
       title: ['練習の準備', 'Before it practises'], values, ok: ['始める', 'Start'],
       rows: v => [
         ...(isFree ? [] : [{ type: 'choice', k: 'alone', name: ['お手本', 'Who shows it how'], options: [[0, ['この動き', 'this motion']], [1, ['なし。自分で見つける', 'nobody, it finds out']]], then: again }]),
         ...(v.alone ? [{ type: 'choice', k: 'goal', name: ['目標', 'What it should do'], options: FREE, then: again }, ...(v.goal < 3 ? [{ k: 'fast', name: ['速さ', 'How fast'], from: 20, to: 220, show: a => v.goal === 2 ? `${a}°/s` : pc(a) }] : [])]
           : [{ k: 'match', name: ['大事なこと', 'What counts more'], from: 0, to: 100, show: a => between(a, [['倒れないことだけ', 'only staying up'], ['主に倒れないこと', 'mostly staying up'], ['両方', 'both'], ['主に動きの形', 'mostly the motion'], ['動きの形', 'the motion']]) }]),
+        ...(v.alone ? [] : [{ type: 'choice', k: 'clip', name: ['どこを練習するか', 'Which part of it'], options: [[0, ['全部', 'all of it']], [1, ['一部だけ', 'only a part']], [2, ['一部を輪にして', 'a part, round and round']]], then: k => { if (k === 2 && v.start === 0 && v.stop === 100) { const r = roundOf(mindless(text)); if (r) [v.start, v.stop] = [r.from, r.to]; } panel.draw(); } }]),
+        ...(v.clip && !v.alone ? [{ k: 'start', name: ['始め', 'Starts at'], from: 0, to: 98, show: a => `${a}%` }, { k: 'stop', name: ['終わり', 'Ends at'], from: 2, to: 100, show: a => `${a}%` },
+          ...(v.clip === 2 ? [{ type: 'button', name: ['輪になる所を探す', 'Find where it goes round best'], act: () => { const r = roundOf(mindless(text)); if (r) { [v.start, v.stop] = [r.from, r.to]; panel.draw(); panel.later(); } } }] : []),
+          { type: 'note', name: ['この練習だけのことです。元の動きは変わりません。後で全部に進めます。', 'Only for this practice. The motion itself stays whole, and what learns this part can go on to all of it afterwards.'] }] : []),
+        { type: 'choice', k: 'world', name: ['どの世界で', 'Which world it practises in'], options: [['', ['ただの地面', 'none, only ground']], ...worlds.map(g => [g.id, g.name])], then: again },
+        ...(v.world ? [{ type: 'note', name: ['その世界の地面、滑りやすさ、風、揺れ、重力で練習します。試すたびに違う所から始まり、始めはなだらかです。', 'It practises on the ground of that world, with its ice, wind, sway and gravity. Every try starts somewhere else in it, and it is gentle at first.'] }] : []),
         { k: 'yield', name: ['押されたら', 'When something pushes it'], from: 0, to: 100, show: a => between(a, [['こらえる', 'it resists'], ['少し流される', 'gives a little'], ['流されて戻る', 'gives, and comes back'], ['押された方へ', 'goes where it leads'], ['新しい方へ走る', 'runs a new way']]) },
         { k: 'shoves', name: ['押す強さ', 'How hard it is pushed'], from: 0, to: 200, show: pc },
-        { type: 'several', k: 'places', name: ['地面（いくつでも）', 'Ground, as many as you like'], options: GROUNDS.map((g, i) => [i, g[1]]), then: again },
-        ...(v.places === 1 ? [] : [{ k: 'much', name: ['荒さ', 'How rough'], from: 5, to: 100, show: pc }]),
+        ...(v.world ? [] : [{ type: 'several', k: 'places', name: ['地面（いくつでも）', 'Ground, as many as you like'], options: GROUNDS.map((g, i) => [i, g[1]]), then: again }]),
+        ...(v.places === 1 || v.world ? [] : [{ k: 'much', name: ['荒さ', 'How rough'], from: 5, to: 100, show: pc }]),
         { type: 'choice', k: 'from', name: ['何から始めるか', 'It starts from'], options: [[-1, ['いつもの始まり', 'the usual start']], ...known.map((t, i) => [i, titleOf(t)])], then: again },
         { type: 'choice', k: 'top', name: ['どのネットワークで', 'What learns it'], options: [[1, ['上に新しい網', 'a new network on top']], [0, ['同じ網のまま', 'the same network goes on']]], then: again },
         ...(v.top ? [{ type: 'choice', k: 'size', name: ['新しい網の大きさ', 'How large the new one is'], options: [[0, ['育つ（6〜16）', 'it grows, 6 to 16']], [4, '4'], [6, '6'], [10, '10'], [16, '16']] }] : []),
         { type: 'choice', k: 'loose', name: ['下の網', 'Those below it'], options: [[0, ['変えない', 'stay as they are']], [1, ['少し変わる', 'change a little']], [2, ['自由に変わる', 'change freely']]] },
         { type: 'choice', k: 'more', name: ['体と世界', 'Body and world'], options: [[0, ['普通', 'usual']], [1, ['決める', 'choose']]], then: again },
         ...(v.more || ['gravity', 'grip', 'sway', 'wind', 'carry', 'pack', 'dizzy', 'urge'].some(k => was[k] !== USUAL[k]) ? [
-          { k: 'gravity', name: ['重力・最低', 'Gravity, at least'], from: 10, to: 250, show: planet }, { k: 'most', name: ['重力・最高', 'Gravity, at most'], from: 10, to: 250, show: a => a <= v.gravity ? host.english ? 'the same' : '同じ' : planet(a) },
+          ...(v.world ? [] : [{ k: 'gravity', name: ['重力・最低', 'Gravity, at least'], from: 10, to: 250, show: planet }, { k: 'most', name: ['重力・最高', 'Gravity, at most'], from: 10, to: 250, show: a => a <= v.gravity ? host.english ? 'the same' : '同じ' : planet(a) }]),
           { k: 'grip', name: ['足の滑りにくさ', 'Grip'], from: 5, to: 150, show: a => `${a}%${a < 25 ? host.english ? ' ice' : ' 氷' : ''}` },
           { k: 'sway', name: ['船の揺れ', 'The ground tips, like a ship'], from: 0, to: 100, show: pc },
           { k: 'wind', name: ['風', 'Wind, in gusts'], from: 0, to: 100, show: a => a ? between(a, [['そよ風', 'a breeze'], ['強い風', 'strong'], ['嵐', 'a storm']]) : host.english ? 'none' : 'なし' },
@@ -691,17 +779,22 @@ onmessage = async ({ data }) => {
         { type: 'note', name: ['やさしい所から始めて、できるようになるほど厳しくします。元の動きはそのまま残ります。', 'It starts easy, and gets as hard as this as it learns. Staying up always comes first, then getting there, then being comfortable. What it started from stays as it was, under its own name.'] }
       ],
       change(v) {
+        if (loading) return;
+        if (v.world && fieldIs !== v.world) return void goTo(v.world);
         if (!ready(v)) return;
+        if (v.clip && !v.alone) { const a = JSON.parse(getText()); long_ = a.seconds; goes = a.loops; began = performance.now(); host.tell([`${long_.toFixed(1)} 秒`, `${long_.toFixed(1)} seconds of it.`]); if (!framed) { framed = true; E()._vox_motion_show(0, big, bench.fine); host.frame(words(1), big); } return; }
         E()._vox_follow_place(0, 0, 0, 0.3, 1, 0); E()._vox_follow_show(0, big, bench.fine);
         host.look(words(1), big, 0);
         if (!framed) { framed = true; host.frame(words(1), big); }
       },
       done(v) {
+        over_();
+        if (loading || v.world && fieldIs !== v.world) { const wait = setInterval(() => { if (loading) return; clearInterval(wait); if (v.world && fieldIs !== v.world) return moves(text ? { text } : null); this.done(v); }, 100); if (!loading) goTo(v.world); return; }
         if (!ready(v)) { back(); moves(text ? { text } : null); return host.tell(['立つ足がありません。', 'Nothing in it stands on the ground, so there is no falling to learn about.']); }
         const same = v.from === self && self === 0 && !v.top && practiceLine(practiceOf(wording(v))) === practiceLine(was);
-        train(wording(v), { mine: mine && same, top: v.top, size: v.size || 6, most: v.size || 16, loose: [0, 0.35, 1][v.loose], level: same ? 0.9 : 0.5 });
+        train(wording(v), { field: v.world ? field : null, whole: v.clip && !v.alone ? wording({ ...v, clip: 0, from: -1 }) : null, mine: mine && same, top: v.top, size: v.size || 6, most: v.size || 16, loose: [0, 0.35, 1][v.loose], level: same ? 0.9 : 0.5 });
       },
-      cancel() { back(); moves(text ? { text } : null); }
+      cancel() { over_(); useField(null); back(); moves(text ? { text } : null); }
     });
   }
   // As children do: it stands where that is hard, then turns, steps aside, walks, and so on. It is one network that goes through all of it.
@@ -717,7 +810,8 @@ onmessage = async ({ data }) => {
   }
   function train(base, how = {}) { // how: mine, top, size, most, loose, level, course
     noDots();
-    how = { loose: 0.35, most: 0, size: 6, level: 0.9, ...how };
+    how = { loose: 0.35, most: 0, size: 6, level: 0.9, field: null, ...how };
+    useField(how.field);
     const before = host.snapshot(), own = bench.motions ?? [], big = Math.min(7, bench.levels - bench.fine + 1);
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
     putText(base); if (E()._vox_motion()) return host.tell([getText(), getText()]);
@@ -760,7 +854,7 @@ onmessage = async ({ data }) => {
       if (!best || well >= best.well) best = { well, stays, numbers: numbers(), grown: state().grown, text: (E()._vox_teach_know(), E()._vox_teach_write(), getText()) };
     };
     async function learn() {
-      team = await helpers({ pieces: (bench.pieces ?? [bench.words]).map(w => w.slice()), levels: bench.levels, links: bench.links, names: bench.names.join('\n'), motion: base, loose: how.loose });
+      team = await helpers({ pieces: (bench.pieces ?? [bench.words]).map(w => w.slice()), levels: bench.levels, links: bench.links, names: bench.names.join('\n'), motion: base, loose: how.loose, field: how.field });
       if (over) return team.forEach(w => w.terminate());
       await exam();
       if (!over) panel.live();
@@ -789,7 +883,7 @@ onmessage = async ({ data }) => {
     const tick = t => {
       running = requestAnimationFrame(tick);
       if (document.hidden || t - wasIn < 60) return;
-      due_ = Math.min(12, due_ + (wasIn ? (t - wasIn) * 0.06 : 0)); wasIn = t;
+      due_ = Math.min(12, due_ + (wasIn ? (t - wasIn) * 0.06 : 0) * E()._vox_field_tempo()); wasIn = t;
       const down = E()._vox_follow_show(Math.floor(due_), big, bench.fine);
       due_ %= 1;
       host.look(words(1), big, 0);
@@ -822,6 +916,7 @@ onmessage = async ({ data }) => {
         { type: 'button', name: on ? ['休む', 'Pause'] : ['続ける', 'Go on'], act: () => { on = !on; panel.draw(); } },
         { type: 'button', name: ['押してみる', 'Shove it'], act: () => { const a = Math.random() * 6.28; E()._vox_follow_push(Math.cos(a) * 14, Math.sin(a) * 14); } },
         ...(how.course?.next ? [{ type: 'button', name: ['次へ進む', 'On to the next step'], act: () => { const text = written(); end(); panel.close(); keep(text); how.course.next(text); } }] : []),
+        ...(how.whole ? [{ type: 'button', name: ['動きの全部へ進む', 'Go on to the whole motion'], act: () => { const text = written(); end(); panel.close(); keep(text); train(how.whole + mindOf(text) + '\n', { ...how, whole: null, mine: false, top: false, level: 0.6 }); } }] : []),
         { type: 'button', name: ['ほかの場で練習する', 'Practise something else with it'], act: () => onward(false) },
         ...(state().nets < 6 ? [{ type: 'button', name: ['上に新しい網を重ねる', 'Put a new network on top'], act: () => onward(true) }] : [])
       ],
