@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -16,6 +17,7 @@
 #include "Voxigen/include/VoxMind.hpp"
 #include "Voxigen/include/VoxPerson.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
+#include "Voxigen/include/VoxShell.hpp"
 #include "Voxigen/include/VoxMotion.hpp"
 #include "Voxigen/include/VoxPosing.hpp"
 #include "Voxigen/include/VoxFollow.hpp"
@@ -415,6 +417,7 @@ extern "C"
             k = {x, z, g_land->height(x, z)};
         return k.high;
     }
+    static std::shared_ptr<voxigen::Field> g_field; // The ground of a world, to practise on
     static std::vector<float> g_floors; // In a place grown from a recipe: how high its ground is
     static int g_wide = 0, g_fine = 1; // How many voxels wide it is, and how many of them are as long as one of the land's
     static constexpr int FLOORS = 3; // One over the other
@@ -483,8 +486,29 @@ extern "C"
     {
         if (p.y < stands + STEP + 0.6)
             return false;
+        if (p.y < g_lift) return stands < -1e8; // Only for those who find the ground this way
         const int n = static_cast<int>(g_place->size()), x = static_cast<int>(std::floor(p.x * g_fine)), z = static_cast<int>(std::floor(p.z * g_fine));
         return x >= 0 && z >= 0 && x < n && z < n && g_place->get(static_cast<uint32_t>(x), static_cast<uint32_t>((p.y - g_lift) * g_fine), static_cast<uint32_t>(z)) != 0;
+    }
+    static std::vector<const voxigen::Rig *> g_others; // Whoever people may run into besides each other, as they were when they moved last
+    static std::vector<std::unique_ptr<voxigen::Rig>> g_ghosts;
+    /// Bodies in units of another length, for those who touch them there
+    static const voxigen::Rig *ghost(const voxigen::Rig &from, double k)
+    {
+        static std::map<std::pair<const voxigen::Shell *, double>, std::pair<std::shared_ptr<const voxigen::Shell>, std::shared_ptr<const voxigen::Shell>>> known;
+        if (known.size() > 400) known.clear();
+        auto to = std::make_unique<voxigen::Rig>();
+        to->parts = from.parts, to->reach = from.reach * k;
+        for (auto &p : to->parts) p.at = p.at * k, p.speed = p.speed * k, p.center = p.center * k;
+        for (const auto &s : from.shells)
+        {
+            if (!s) { to->shells.push_back(nullptr); continue; }
+            auto &both = known[{s.get(), k}];
+            if (!both.second) both = {s, s->times(k)}; // It keeps the first, or another could come to be in its place
+            to->shells.push_back(both.second);
+        }
+        g_ghosts.push_back(std::move(to));
+        return g_ghosts.back().get();
     }
     // --- A model let go in a place (see VoxBuild.hpp)
     static std::vector<voxigen::Build::Link> g_links;
@@ -494,6 +518,9 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_build(float scale, float x, float z, float above)
     {
         g_build = g_pieces.empty() ? nullptr : std::make_unique<voxigen::Build>(g_pieces, g_links, scale, ground, x, z, above, g_place ? g_place->gravity() / 100.0 : 1.0);
+        g_others.clear();
+        if (g_build && g_place) // What is there is solid from all sides
+            g_build->in([](voxigen::Vec3 p) { return wallAt(p, -1e9); }, 1.0 / g_fine);
         return g_build ? static_cast<int>(g_build->pieces()) : 0;
     }
     EMSCRIPTEN_KEEPALIVE void vox_build_push(int piece, float x, float y, float z) { g_build->push(piece, {x, y, z}); }
@@ -505,8 +532,12 @@ extern "C"
         std::vector<voxigen::Rig::Post> posts;
         if (tall > 0)
             posts.push_back({{x, feet, z}, {vx, 0, vz}, tall, 2.6});
+        std::vector<const voxigen::Rig *> people;
+        for (const auto &p : g_people) people.push_back(&p->rig());
+        g_build->among(people);
         for (; frames > 0; --frames)
             g_build->step(posts);
+        g_others = g_build->rigs();
         out.clear();
         for (int i = 0; i < static_cast<int>(g_build->pieces()); ++i)
         {
@@ -782,7 +813,7 @@ extern "C"
         for (size_t i = 0; i < poses.size(); ++i)
         {
             voxigen::Vec3 at = voxigen::turned(turn, (poses[i].at - voxigen::Vec3{half, 0, half}) * scale) + voxigen::Vec3{x, 0, z};
-            at.y += floorAt(x, z, 1e9);
+            at.y += g_field ? g_field->height(x * g_field->cell, z * g_field->cell) / g_field->cell + g_lift : floorAt(x, z, 1e9); // Under a roof, not on it
             const voxigen::Quat q = turn * poses[i].turn;
             const voxigen::Vec3 c = g_puppet.center(static_cast<int>(i)) * scale;
             for (double v : {at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.x, c.y, c.z}) out.push_back(static_cast<float>(v));
@@ -835,7 +866,6 @@ extern "C"
     static voxigen::Knowledge g_knows;
     static std::vector<int> g_ranked;
     // --- the ground of a world, to practise on
-    static std::shared_ptr<voxigen::Field> g_field;
     static std::vector<float> g_fieldNumbers;
     /// Of the place that has been grown, for the puppet, with its voxels that long. The answer is how many numbers say it all, which are in vox_field.
     EMSCRIPTEN_KEEPALIVE int vox_field_make(float scale)
@@ -972,6 +1002,8 @@ extern "C"
                 return y < 0 ? 1.0 : g_place->grip(static_cast<int>(g_place->get(cell(a * k), static_cast<uint32_t>(y), cell(b * k)))) / 100.0;
             });
         }
+        if (inWorld && g_place)
+            g_follower->amid([k](voxigen::Vec3 p) { const auto at = g_follower->at() * k; return wallAt(p * k, g_field ? g_field->height(at.x / k, at.z / k) * k + g_lift : floorAt(at.x, at.z, at.y)); }, 1.0 / (g_fine * k));
         g_follower->place(x / k, z / k, way, moment);
         return g_follower->stands();
     }
@@ -993,6 +1025,8 @@ extern "C"
         out = {static_cast<float>(s[0] * k), static_cast<float>(s[1] * k), static_cast<float>(way)};
         return out.data();
     }
+    /// Which way to turn for someone who goes that way there
+    EMSCRIPTEN_KEEPALIVE float vox_field_avoid(float x, float z, float way) { return g_field ? static_cast<float>(g_field->avoid(x * g_field->cell, z * g_field->cell, way, 2.6)) : 0; }
     /// How fast time goes for bodies there
     EMSCRIPTEN_KEEPALIVE float vox_field_tempo() { return g_field ? static_cast<float>(g_field->tempo) : 1; }
     /// Which way the one that is shown should turn, so that it doesn't walk into anything: -1, 0 or 1
@@ -1014,15 +1048,25 @@ extern "C"
     }
     /// The same in a world. The numbers are those of vox_motion_step, after whether it has fallen and which way it faces.
     static int g_ended = 0;
-    EMSCRIPTEN_KEEPALIVE const float *vox_follow_step(int frames, float scale, float way)
+    EMSCRIPTEN_KEEPALIVE const float *vox_follow_step(int frames, float scale, float way, float x, float feet, float z, float vx, float vz, float tall)
     {
         static std::vector<float> out;
         if (g_follower->ended()) { if (++g_ended > 60) g_follower->again(), g_ended = 0; }
         else g_ended = 0;
         g_follower->steer(way + g_follower->base());
+        const double k = scale / g_follower->scale(), own = 1 / k;
+        g_ghosts.clear();
+        std::vector<const voxigen::Rig *> people;
+        std::vector<voxigen::Rig::Post> posts;
+        const auto at_ = g_follower->at() * k;
+        for (const auto &p : g_people)
+            if (const auto q = p->pose(voxigen::Person::Pelvis).at; std::hypot(q.x - at_.x, q.z - at_.z) < 40) people.push_back(ghost(p->rig(), own));
+        if (tall > 0) posts.push_back({voxigen::Vec3{x, feet, z} * own, voxigen::Vec3{vx, 0, vz} * own, tall * own, 2.6 * own});
+        g_follower->among(people, posts);
         for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
+        g_ghosts.clear(), g_follower->among({}, {});
+        g_others = {ghost(g_follower->rig(), k)};
         out = {g_follower->fallen() ? 1.0f : 0.0f, static_cast<float>(g_follower->way())};
-        const double k = scale / g_follower->scale();
         for (int i = 0; i < g_follower->pieces(); ++i)
         {
             const auto p = g_follower->pose(i);
@@ -1036,7 +1080,7 @@ extern "C"
     /// The people of the place that was read last
     EMSCRIPTEN_KEEPALIVE void vox_people()
     {
-        g_people.clear();
+        g_people.clear(), g_others.clear();
         g_stands.assign(g_place->people().size(), 0);
         for (const auto &p : g_place->people())
         {
@@ -1049,6 +1093,7 @@ extern "C"
                 return std::abs(y - g_stands[i]) > STEP ? g_stands[i] : y;
             }, static_cast<voxigen::Person::Look>(p.look)));
             g_people.back()->rig().solid = [i](voxigen::Vec3 at) { return wallAt(at, g_stands[i]); };
+            g_people.back()->rig().grain = 1.0 / g_fine;
         }
         g_minds.assign(g_place->spots().empty() ? 0 : g_people.size(), voxigen::Mind{});
         for (size_t i = 0; i < g_minds.size(); ++i) // Not all of them thirsty at once
@@ -1129,6 +1174,7 @@ extern "C"
                 if ((dx != 0 || dz != 0) && !p.down())
                     p.push({dx * 0.03, 0, dz * 0.03}, 0);
             }
+            for (voxigen::Person *p : all) p->rig().others = g_others;
             voxigen::Person::step(all, posts);
             for (size_t i = 0; i < all.size(); ++i)
                 if (all[i]->rig().bumped > 0.8 && !all[i]->down())
