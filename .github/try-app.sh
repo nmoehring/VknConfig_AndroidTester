@@ -53,7 +53,7 @@ page() { # Opens the page, presses keys, and expects this on its screen
 }
 page "words" 'Chaos Cake|cake|カオスケーキ' 0-graphilator
 page "words menu 1" 'Graph \|' 0-graph
-page "words menu 4 1" 'Shop \| His weight' 0-shop
+page "words menu 6 1" 'Shop \| His weight' 0-shop
 front() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$APP"; }
 for _ in $(seq 20); do front && break; sleep 3; done # This phone is slow to notice what is in front
 adb shell input keyevent KEYCODE_BACK
@@ -67,11 +67,11 @@ front && { echo "FAILED: back at the calculator did not leave the app"; failed=1
 adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" > /dev/null
 sleep 12
 adb exec-out screencap -p > shots/0-return.png
-page "words menu 4 2" 'Town \|.*(triangles|fps\. [A-Z])' 0-town
-page "words menu 4 3" 'Woods \|.*triangles' 0-woods
-page "words menu 4 5" 'Cake land \|.*triangles' 0-world
-page "words menu 4 4" 'Cabin \|.*triangles' 0-cabin
-page "words menu 8 next" 'Rule 687' 0-crystal
+page "words menu 6 2" 'Town \|.*(triangles|fps\. [A-Z])' 0-town
+page "words menu 6 3" 'Woods \|.*triangles' 0-woods
+page "words menu 6 5" 'Cake land \|.*triangles' 0-world
+page "words menu 6 4" 'Cabin \|.*triangles' 0-cabin
+page "words menu 0 next" 'Rule 687' 0-crystal
 page "words menu 3 f4 9 f3 6" 'bones move' 0-motions
 adb shell am force-stop "$APP"
 

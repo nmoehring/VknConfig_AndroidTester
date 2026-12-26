@@ -669,9 +669,7 @@ void main() {
     engine._vox_walker_push(l.i, x * fast, 0, z * fast, 2); l.think = 0;
   }
   function poke(px, py) { // Pushes whichever is under a finger, away from the walker
-    const w = canvas.clientWidth, h = canvas.clientHeight, sx = (px / w * 2 - 1) * tall / world.zoom * w / h, sy = (1 - py / h * 2) * tall / world.zoom;
-    const c = Math.cos(walker.tilt), s = Math.sin(walker.tilt), a = Math.cos(walker.turn), b = Math.sin(walker.turn);
-    const way = unit([a * c - b * sx - a * s * sy, s + c * sy, b * c + a * sx - b * s * sy]);
+    const way = ray(px, py);
     let best = null, most = indoors ? 130 : 90;
     if (indoors) for (const p of patties) { // Or flips a patty
       const d = [p.x - eye[0], p.y - eye[1], p.z - eye[2]], along = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
@@ -702,6 +700,69 @@ void main() {
   // Text goes in and out of the engine by way of vox_text
   const put = text => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); };
   const said = () => { const at = engine._vox_text(-1); return new TextDecoder().decode(engine.HEAPU8.slice(at, at + engine._vox_text_length())); };
+  function settlers(all, count, long, x, z) { // The people the place speaks of
+    for (let i = 0; i < count; ++i) {
+      const mine = Int32Array.from(all.subarray(12 + i * 7, 19 + i * 7)), look = mine[0], [px, pz, x0, x1, z0, z1] = [...mine.subarray(1)].map(long), way = Math.atan2(z - pz, x - px);
+      people.push({ i, look, person: true, room: [x0, x1, z0, z1], does: 'roam', x: px, z: pz, way, falls: 0, down: 0, goal: null, think: 2 + i, face: null, left: 0.5, right: 0.5 });
+    }
+  }
+  // While a world is being built by hand, its text changes all the time. What is there stays in sight until the
+  // new one is ready, and you stay where you are. The answer is what is wrong with it, if anything is.
+  function change(text) {
+    if (!place?.solid) return ['もう少しで育ちます。', 'Still growing. In a moment.'];
+    const who = JSON.stringify(place.about.people), more = built() && text.startsWith(place.text);
+    put(text);
+    let steps = more ? engine._vox_place_more(place.seed) : -1000000;
+    const goesOn = steps !== -1000000;
+    if (!goesOn) { put(text); steps = engine._vox_place(place.seed); }
+    if (steps < 0) {
+      const why = said();
+      if (!goesOn) { put(place.text); engine._vox_place(place.seed); engine._vox_place_grow(place.steps); }
+      return [why, why];
+    }
+    const at = engine._vox_place_about() >> 2, all = engine.HEAPU32.slice(at, at + 68), view = Int32Array.from(all);
+    if (view[0] / view[1] !== place.n || view[1] !== place.fine) { const kept = { ...walker }; open(text, place.seed); if (kept.x < place.n && kept.z < place.n) Object.assign(walker, kept); return null; }
+    engine._vox_about(1);
+    const clock = place.about.hour, about = JSON.parse(said());
+    about.people = Array.from(all.subarray(12, 12 + view[11] * 7));
+    if (!goesOn) for (const step of [1, 4]) { const name = 'place around' + step; drop(shapes.get(name)); shapes.delete(name); }
+    Object.assign(place, { text, about, steps, done: goesOn ? place.done : 0, next: 0, waits: goesOn ? place.waits : [], ready: false, quick: true, anew: !goesOn, all, moved: JSON.stringify(about.people) !== who || !goesOn });
+    if (about.hour !== clock) place.clock = Math.max(0, about.hour);
+    if (steps === place.done) place.done = Math.max(0, steps - 1); // Even if nothing is new to paint, it has to be gone through
+    return null;
+  }
+  // Where a finger points: what is there in the place's own voxels, and the empty one in front of it
+  const ray = (px, py) => {
+    const w = canvas.clientWidth, h = canvas.clientHeight, sx = (px / w * 2 - 1) * tall / world.zoom * w / h, sy = (1 - py / h * 2) * tall / world.zoom;
+    const c = Math.cos(walker.tilt), s = Math.sin(walker.tilt), a = Math.cos(walker.turn), b = Math.sin(walker.turn);
+    return unit([a * c - b * sx - a * s * sy, s + c * sy, b * c + a * sx - b * s * sy]);
+  };
+  function pointed(px, py) {
+    if (!place?.solid) return null;
+    const f = place.fine, at = engine._vox_place_look(eye[0] * f, (eye[1] - LIFT) * f, eye[2] * f, ...ray(px, py), 400 * f) >> 2, v = engine.HEAP32.slice(at, at + 7);
+    return v[0] ? { at: [...v.subarray(1, 4)], beside: [...v.subarray(4, 7)], from: [eye[0] * f, (eye[1] - LIFT) * f, eye[2] * f], way: ray(px, py) } : null;
+  }
+  // The light of a world that says what time it is. The sun comes up where you look at the start, on the right.
+  function skyAt(minutes) {
+    const h = minutes / 60, turn = (h - 6) / 12 * Math.PI, e = Math.sin(turn), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), soft = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const day = LIGHTS.day, low = { ...LIGHTS.dusk, filter: [1, 0.72, 0.62, 0.16], dark: 0.14 };
+    // The moon is white, with barely any pink in it
+    const night = { sunColor: [0.34, 0.31, 0.35], dim: [0.13, 0.15, 0.29], high: [0.012, 0.018, 0.075], low: [0.05, 0.075, 0.19], lamp: [0.5, 0.36, 0.22, 60], filter: [0.42, 0.55, 1, 0.55], dark: 0.74 };
+    const up = e > -0.03, toDay = soft(0.05, 0.5, e), toNight = soft(0.04, -0.2, e), out = {};
+    for (const k of ['sunColor', 'dim', 'high', 'low', 'lamp', 'filter']) out[k] = mix(mix(low[k], day[k], toDay), night[k], toNight);
+    out.dark = (low.dark * (1 - toDay)) * (1 - toNight) + night.dark * toNight;
+    // One goes down as the other comes up, and neither throws a shadow while they change places
+    out.sunColor = mix(up ? low.sunColor : night.sunColor, up ? day.sunColor : night.sunColor, up ? toDay : 1).map(v => v * soft(0, 0.12, Math.abs(e + 0.03)));
+    const side = up ? 1 : -1;
+    out.sun = [Math.cos(turn) * side * 0.9, Math.max(0.1, e * side), 0.42];
+    return out;
+  }
+  const lightNow = () => {
+    if (!indoors || !(place.about.hour >= 0) || world.light !== 'day') return (indoors ? place.lights : LIGHTS)[world.light];
+    const minutes = Math.floor(place.clock * 4) / 4;
+    if (place.skyOf !== minutes) { place.skyOf = minutes; place.sky = skyAt(minutes % 1440); }
+    return place.sky;
+  };
   function open(text, seed = Math.floor(wild() * 1e6), state = null) { // Grown again every time. With a state, it goes on where it was
     if (state) { put(Object.entries(state).map(e => e.join(' ')).join('\n')); engine._vox_given(1); }
     const stays = state && place?.solid ? { ...walker } : null;
@@ -717,10 +778,7 @@ void main() {
     walker.feet = walks ? LIFT + y : 0;
     if (stays) Object.assign(walker, stays);
     eye = [walker.x, walker.y, walker.z];
-    for (let i = 0; i < count; ++i) {
-      const mine = Int32Array.from(all.subarray(12 + i * 7, 19 + i * 7)), look = mine[0], [px, pz, x0, x1, z0, z1] = [...mine.subarray(1)].map(long), way = Math.atan2(z - pz, x - px);
-      people.push({ i, look, person: true, room: [x0, x1, z0, z1], does: 'roam', x: px, z: pz, way, falls: 0, down: 0, goal: null, think: 2 + i, face: null, left: 0.5, right: 0.5 });
-    }
+    settlers(all, count, long, x, z);
     if (grill) for (let i = 0; i < 4; ++i) patties.push({ x: gx + (i & 2 ? 2.7 : -4.3), y: LIFT + gy + 1, z: gz + (i & 1 ? 3 : -5.5), down: 0, up: 0, flip: 0, turned: 0 });
     // The ground it stands on goes on around it, as far as you can see
     const under = Math.round((walker.y - TALL_AS - LIFT) * fine) - 1; // In its own voxels
@@ -730,7 +788,8 @@ void main() {
     place?.seen.forEach(q => q.query && gl.deleteQuery(q.query));
     engine._vox_about(1);
     const about = JSON.parse(said());
-    place = { text, seed, about, name: '', n, fine, waits: [], chunks: new Map(), seen: new Map(), side: 1, up: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
+    about.people = Array.from(all.subarray(12, 12 + count * 7));
+    place = { clock: Math.max(0, about.hour), text, seed, about, name: '', n, fine, waits: [], chunks: new Map(), seen: new Map(), side: 1, up: 1, walks: !!walks, turn, steps, done: 0, next: 0, under, grill: !!grill, lights: Object.fromEntries(Object.keys(INSIDE).map(k => [k, light(k)])) };
     indoors = true;
     owed = 0;
     changed = true;
@@ -742,16 +801,18 @@ void main() {
   }
   function build(now, dt) { // A few more steps of the recipe at a time, so that it takes about three seconds
     if (!place.waits.length && place.done < place.steps && now >= place.next) {
-      place.done = Math.min(place.steps, place.done + Math.max(1, Math.ceil(place.steps / (place.n > 128 ? 18 : 36))));
+      place.done = Math.min(place.steps, place.done + Math.max(1, place.quick ? place.steps : Math.ceil(place.steps / (place.n > 128 ? 18 : 36))));
       place.next = now + 0.085;
       const at = engine._vox_place_grow(place.done) >> 2, [many, side, up] = engine.HEAPU32.subarray(at, at + 3);
       Object.assign(place, { side, up, waits: [...engine.HEAPU32.subarray(at + 3, at + 3 + many)] });
+      if (place.anew) { place.waits = [...new Set([...place.waits, ...place.chunks.keys()])]; place.anew = false; } // What was taken away may leave nothing behind
       // The ground comes first, before anything stands on it, and it goes on all around
       if (place.walks && !shapes.has('place around1')) for (const step of [1, 4]) { engine._vox_place_around(place.under, step); shapes.set('place around' + step, take()); }
       if (place.done >= place.steps) { // Now it is known where one can stand
         engine._vox_place_ground(LIFT);
-        engine._vox_people();
-        for (const p of people) engine._vox_person_place(p.i, p.x, p.z, p.way);
+        if (place.quick && place.moved) { const [wide, fine, ...rest] = Int32Array.from(place.all), long = v => v / fine; people.length = 0; settlers(place.all, rest[9], long, ...[rest[0], rest[2]].map(long)); }
+        if (!place.quick || place.moved) engine._vox_people();
+        if (!place.quick || place.moved) for (const p of people) engine._vox_person_place(p.i, p.x, p.z, p.way);
         place.solid = true;
       }
       place.fresh = [];
@@ -891,7 +952,13 @@ void main() {
       const [x0, x1, z0, z1] = p.room, dx = Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1), dz = Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
       if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0, 0);
     }
-    if (steps) engine._vox_people_step(steps, walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0);
+    // Where gravity is weaker, everything that stands, walks and falls does so more slowly, by its square root, and is the
+    // same otherwise. So people get by on any world with what they know, as long as their time goes by at that rate.
+    const rate = Math.sqrt((place.about.gravity ?? 100) / 100);
+    place.lives = (place.lives ?? 0) + steps * rate;
+    const beats = Math.floor(place.lives);
+    place.lives -= beats;
+    if (beats) engine._vox_people_step(beats, walker.x, walker.feet || 0, walker.z, ...speed.map(v => v / rate), place.walks ? TALL_AS : 0);
     for (const p of people) {
       const at = engine._vox_person(p.i) >> 2, v_ = engine.HEAPF32.subarray(at, at + PARTS * 10 + 5), more = PARTS * 10;
       Object.assign(p, { x: v_[0], y: v_[1], z: v_[2], way: v_[more + 1], left: p.left + (v_[more + 2] - p.left) * 0.1, right: p.right + (v_[more + 3] - p.right) * 0.1 });
@@ -1156,7 +1223,7 @@ void main() {
   let lantern = 0;
   let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
   function paint(now, list, castNow, blurs) {
-    const light = (indoors ? place.lights : LIGHTS)[world.light], fog = fogNow();
+    const light = lightNow(), fog = fogNow();
     const scale = Math.min(devicePixelRatio || 1, 2) * (world.retro ? 1 : sharp);
     let w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1268,7 +1335,10 @@ void main() {
     // Shadows are only drawn again when something has moved, and at most on every other frame
     const wx = eye[0] + Math.cos(walker.turn) * REACH * 0.62, wz = eye[2] + Math.sin(walker.turn) * REACH * 0.62;
     odd = !odd;
-    const cast = changed || shade.light !== world.light || Math.hypot(wx - shade.x, wz - shade.z) > 14 || (stirred && odd);
+    if (indoors && place.about.day && place.solid) place.clock = (place.clock + Math.min(gap, 1000) / 1000 * 1440 / place.about.day) % 1440;
+    const sun = lightNow().sun, turned = Math.hypot(...sun.map((v, i) => v - (shade.sun?.[i] ?? 9))) > 0.012;
+    if (turned) shade.sun = [...sun];
+    const cast = changed || turned || shade.light !== world.light || Math.hypot(wx - shade.x, wz - shade.z) > 14 || (stirred && odd);
     if (cast) { changed = stirred = false; shade.light = world.light; }
     paint(now, list, cast, blurs);
 
@@ -1300,7 +1370,7 @@ void main() {
   }
 
   const world = {
-    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, pressed, happened: null,
+    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, pressed, pointed, change, happened: null,
     patty() { const p = patties.reduce((a, b) => a.down + a.up > b.down + b.up ? a : b); p.down = p.up = p.flip = 0; }, // The oldest makes way for a fresh one
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },

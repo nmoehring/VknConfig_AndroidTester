@@ -434,7 +434,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function choose(i) { maker.material = (i - 2 + NAMES.length) % (NAMES.length - 1) + 1; tell([NAMES[maker.material][0], NAMES[maker.material][1]]); labels(); }
 
   // --- the shelf
-  const shelf = makeShelf(() => { if (menuOpen() && (menuPage === 'shelf' || menuPage === 'chosen')) drawMenu(); }, (...a) => workshop.grow(...a));
+  const shelf = makeShelf(() => { if (menuOpen() && ['shelf', 'chosen', 'animate'].includes(menuPage)) drawMenu(); }, (...a) => workshop.grow(...a));
   let saving = false;
   async function save() {
     if (saving) return;
@@ -507,11 +507,26 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; enter('build', ROOM); },
-    watch(text) { big = false; watching = text; enter('build', /^learned /m.test(text) && /^go /m.test(text) ? HALL : ROOM); }
+    watch(text) { big = false; watching = text; enter('build', stage(text)); }
   });
+  const developer = makeDeveloper({
+    panel: workshop.panel, tell: (...a) => { quiet = performance.now() + 3500; tell(...a); }, shelf, materialRow: workshop.materialRow, grown: (text, seed) => workshop.grown(text, seed), partName: k => [places[k][0], places[k][2]], materials: MATERIAL_WORDS,
+    buzz: k => buzz(k), labels: () => labels(), get engine() { return engine; }, get english() { return state.english; }, get world() { return world; },
+    keep(id, text) { const mine = written_.find(r => r.id === id); if (mine) Object.assign(mine, { text, name: titled(text) }); else written_.push({ id, name: titled(text), text }); if (!Object.hasOwn(BUILT, id) && !state.pins.includes(id)) { state.pins.push(id); keep(); } if (!keepNotes()) tell(['保存できませんでした。', 'It couldn\'t be kept.']); },
+    async read(id) { await leave(); openRecipe(id); }
+  });
+  async function develop(name) { // Into a world, to build it
+    const id = name === 'newland' ? `r${Date.now().toString(36)}` : name, text = name === 'newland' ? developer.NEW : textOf(name);
+    trying = null;
+    await enter(id, text, true);
+  }
   let watching = null; // The motion a model follows in a world
-  const HALL = 'name Try it\nworld 256\nbox 0:256 0:4 0:256 pick((x/8+z/8)%2, paper, plate)\nwalk 40 128\n'; // For those who walk by themselves, and can't turn on the spot
   const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
+  function stage(text) { // The ground and the gravity it practised with. Larger for those who walk by themselves, and can't turn on the spot.
+    const n = /^(learned|free)\b/m.test(text) && /^go [^0]/m.test(text) ? 256 : 128, { ground, much, gravity } = workshop.practiceOf(text), wave = '(sin(x*7+40, 100)+sin(z*9+80, 100)+200)';
+    const top = { hills: `${wave}*${much * 17}/100000`, steps: `${wave}*7/400*${much * 11}/1000`, rubble: `(any(4, x/3, z/3)*${much * 5}+500)/1000`, slope: `x*${much * 28}/10000` }[ground];
+    return `name Try it\nworld ${n}\ngravity ${gravity}\nbox 0:${n} 0:4 0:${n} pick((x/8+z/8)%2, paper, plate)\n${top ? `box 0:${n} 4:${ground === 'slope' ? 5 + Math.ceil(n * much * 28 / 10000) : 13} 0:${n} pick((x/8+z/8)%2, paper, plate) if y-4<${top}\n` : ''}walk ${n > 128 ? '40 128' : '22 64'}\n`;
+  }
   async function pickModel(id) { // From the shelf, for a tool
     const then = chosenFor, item = shelf.items.find(t => t.id === id);
     chosenFor = null;
@@ -524,6 +539,15 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (name === 'import') return $('file').click(); // It has to be asked for at once, or the browser won't
     if (!big) { await grown(true); if (!big) return; }
     ({ parts: () => openMenu(true, 'parts'), cut: () => workshop.cut(), join: () => workshop.join(), pieces: () => workshop.pieces(), own: () => workshop.automaton(), bones: () => bench.names ? workshop.joints() : workshop.bones(), moves: () => workshop.moves(), inwords: () => workshop.showWords(), morphs: () => openMenu(true, 'morphs') })[name]();
+  }
+  async function animate(name) { // A body first, then what it does
+    openMenu(false);
+    trying = null;
+    if (shelf.items.some(t => t.id === name)) { await open(name); if (bench.id !== name) return; } else run('make');
+    if (!big) await grown(true);
+    if (!big) return;
+    if (name === 'person') { workshop.person(); bench.saved = true; }
+    workshop.moves();
   }
   $('file').addEventListener('change', async () => {
     const files = [...$('file').files];
@@ -598,9 +622,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     }
     const p = program();
     $('mode').textContent = state.english ? p.name[2] : p.name[0];
-    $('rules').textContent = walking && world.place ? '' : (walking ? cakeNow().slice(0, 3) : p.numbers(state)).join(' ');
+    $('rules').textContent = walking && world.place ? developer.on ? developer.clock() : '' : (walking ? cakeNow().slice(0, 3) : p.numbers(state)).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
-    const on = setting ? -1 : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
+    const on = setting ? -1 : walking && developer.on ? developer.lit() : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
     const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: e => press(`f${i}`, w[3] === 1 && e.detail ? e.offsetX < e.currentTarget.clientWidth / 2 ? -1 : 1 : 0) })));
     $('soft').toggleAttribute('inert', !walking && !big);
@@ -1052,8 +1076,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
   const ownKeys = () => world.place?.about.keys.length ? ['f1', 'f2', 'f3'].map(f => world.place.about.keys.find(k => k[0] === f)) : null;
-  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], world.place.build.motion.learned ? ['押す', 'おす', 'push'] : [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const placeKeys = () => developer.on ? developer.keys() : ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], world.place.build.motion.learned ? ['押す', 'おす', 'push'] : [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
   function placeKey(i) {
+    if (developer.on) { developer.press(i); return labels(); }
     const p = world.people[0];
     if (ownKeys() && i < 3) return world.pressed(`f${i + 1}`);
     const m = world.place.build?.motion;
@@ -1071,8 +1096,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (i === 2) { if (world.place.grill) world.patty(); else world.again(); }
     if (i === 3) { state.light = (state.light + 1) % outside.light.length; useOutside(); keep(); }
   }
-  async function enter(which = 'world', text = textOf(which)) {
+  async function enter(which = 'world', text = textOf(which), building_ = false) {
     if (inFlight) return;
+    if (text) await developer.stock(text);
     const known = text && check(text);
     if (known?.wrong) return tell(['レシピが読めません。', 'This recipe can\'t be read.']);
     game = which;
@@ -1100,6 +1126,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (which === 'build') { workshop.lend(); engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); if (watching) motion = perform(watching); }
     world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, fine: bench.fine, links: bench.links, motion } : null);
     if (text) world.place.name = known.name;
+    if (building_) { developer.start(which, text); tell(['「置く」で始めます。', 'Start with place.']); }
     world.happened = h => {
       if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');
       if (h.again) world.place.name = known.name;
@@ -1115,15 +1142,16 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();
     talk.put(text);
     if (engine._vox_motion()) return null;
-    const { seconds, loops, go, learned } = JSON.parse(talk.get());
+    const { seconds, loops, go, learned, free } = JSON.parse(talk.get());
     watching = text;
-    return { seconds, loops, go, learned, speed: 1, time: 0, way: undefined, told: false };
+    return { seconds, loops, go, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
   }
   const known = () => [...new Set([watching, ...(bench.motions ?? []), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {
     if (!walking || inFlight) return;
     fingersOnLand.clear();
     $('stick').hidden = true;
+    if (developer.on) developer.stop();
     walking = false;
     turned = false;
     arrange();
@@ -1298,6 +1326,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; world.retro = !!state.retro; }
   let quiet = 0;
   function report(r) {
+    if (walking && developer.on) $('rules').textContent = developer.clock();
     if (!walking || performance.now() < quiet) return;
     if (game === 'legs') { const l = world.legs[0], kg = Math.round(l.mass / 8); return tell([`${kg} kg・${Math.round(r.fps)} fps・転んだ ${l.falls}`, `${kg} kg, ${Math.round(r.fps)} fps, fell ${l.falls}`]); }
     if (world.place && !world.place.solid) { const k = Math.min(99, Math.round(100 * world.place.done / Math.max(1, world.place.steps))); return tell([`育っています ${k}%`, `Growing, ${k}%`]); }
@@ -1360,10 +1389,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // --- the keys
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
-    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
+    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'animate', 'develop', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
     worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs']; } },
     library: { name: ['図書館', 'Library'], get items() { return ['blank', 'blankworld', ...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
+    animate: { name: ['誰を動かしますか', 'Animate whom?'], get items() { return ['person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.map(t => t.id)]; } },
+    develop: { name: ['世界を作る', 'Develop a world'], get items() { return ['newland', ...written_.filter(r => isWorld(r.text)).map(r => r.id), ...Object.keys(BUILT).filter(k => isWorld(BUILT[k]) && !written_.some(r => r.id === k))]; } },
     tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'bones', 'moves', 'pieces', 'own', 'inwords', 'morphs'] },
     parts: { name: ['何を育てますか', 'Grow which?'], items: Object.keys(PARTS) },
     chosen: { name: ['棚', 'Shelf'], get items() { return shelf.items.map(t => t.id); } },
@@ -1378,6 +1409,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], bones: ['骨', 'ほね', 'bones'], moves: ['動き', 'うごき', 'motions'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
     stairs: ['階段', 'かいだん', 'stairs'], spiral: ['螺旋階段', 'らせん', 'spiral'], wall: ['壁', 'かべ', 'wall'], roof: ['屋根', 'やね', 'roof'], dome: ['ドーム', 'どーむ', 'dome'], table: ['机と椅子', 'つくえ', 'table'], tree: ['木', 'き', 'tree']
   });
+  Object.assign(places, { animate: ['動かす', 'うごかす', 'animate'], develop: ['世界作り', 'せかいづくり', 'develop'], thisone: ['今の作品', 'いまのさくひん', 'this one'], newland: ['新天地', 'しんてんち', 'new land'] });
   for (const k in MOTIONS) places[k] = three(titled(MOTIONS[k]));
   for (const k in STARTS) places[k] = STARTS[k][2];
   for (const k in MORPHS) places[k] = MORPHS[k][1];
@@ -1388,8 +1420,8 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     const page = pages[menuPage];
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
-      const b = document.createElement('button'), made = (menuPage === 'shelf' || menuPage === 'chosen') && shelf.items.find(t => t.id === name);
-      const own = !made && ['main', 'worlds', 'library'].includes(menuPage) && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own && !Object.hasOwn(BUILT, name) ? three(own.name) : (menuPage === 'main' && programs[name] && !programs[name].text && programs[name].short) || places[name];
+      const b = document.createElement('button'), made = ['shelf', 'chosen', 'animate'].includes(menuPage) && shelf.items.find(t => t.id === name);
+      const own = !made && ['main', 'worlds', 'library', 'develop'].includes(menuPage) && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own && !Object.hasOwn(BUILT, name) ? three(own.name) : (menuPage === 'main' && programs[name] && !programs[name].text && programs[name].short) || places[name];
       const changed = own && Object.hasOwn(BUILT, name) && menuPage === 'library'; // Not as it came
       b.dataset.p = name;
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
@@ -1408,7 +1440,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (menuPage === 'parts') { openMenu(false); return workshop.part(PARTS[name]); }
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
     if (menuPage === 'library') return openRecipe(name);
-    if (name === 'shelf' || name === 'worlds' || name === 'library') return openMenu(true, name);
+    if (menuPage === 'animate') return animate(name);
+    if (menuPage === 'develop') return develop(name);
+    if (name === 'shelf' || name === 'worlds' || name === 'library' || name === 'animate' || name === 'develop') return openMenu(true, name);
     trying = null;
     run(name);
   }
@@ -1531,7 +1565,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (building() && ((key === 'f3' && sub_ === 'morphs') || (key === 'f4' && sub_ === 'starts'))) return; // The same key closes it
       if (typed) chosen = null;
       typed = ''; if (walking) outsideKey(+key[1]); else if (setting) change(+key[1]); else program().press(+key[1], state, by); return labels(); }
-    if (menuOpen() && /^[1-9]$/.test(key)) { const name = pages[menuPage].items[key - 1]; if (name) pickItem(name); return; }
+    if (menuOpen() && /^\d$/.test(key)) { const name = pages[menuPage].items[(+key + 9) % 10]; if (name) pickItem(name); return; }
     if (walking && !['menu', 'undo', 'words', 'turn', 'done'].includes(key)) {
       if (key === 'draw') return outsideKey(5);
       if (key === 'pixel') { state.retro ^= 1; useOutside(); keep(); return labels(); }
@@ -1602,6 +1636,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.blankworld = icon.blank;
   icon.moves = '<path d="M20 3h7v7h-7z" fill="#e0a07c"/><path d="M14 11h11v4h7v4H22v5l7 5-3 4-9-6v-8l-6 5-3-3z" fill="#c9527f"/><path d="M17 25l3 3-7 8H7v-4h4z" fill="#8e2453"/><path d="M2 8h8v3H2zm-1 7h6v3H1z" fill="#3fb6b0"/>';
+  icon.animate = icon.moves;
+  icon.thisone = icon.make;
+  icon.develop = '<path d="M2 28h36v8H2z" fill="#8fbf5a"/><path d="M22 14h12v14H22z" fill="#b8365a"/><path d="M20 14 28 6l8 8z" fill="#5c5470"/><path d="M4 21 16 9l4 4L8 25l-5 1z" fill="#ffd66b"/><path d="m16 9 3-3 4 4-3 3z" fill="#e8394f"/>';
+  icon.newland = icon.blank;
   icon.bones = '<path d="M9 5a5 5 0 0 1 6 6l14 14a5 5 0 1 1-1 7 5 5 0 1 1-6-1L8 17a5 5 0 1 1-3-7 5 5 0 0 1 4-5z" fill="#fff1ea" stroke="#26331f" stroke-width="2"/>';
   icon.person = '<path d="M16 3h8v8h-8z" fill="#e0a07c"/><path d="M12 12h16v12H12z" fill="#b8365a"/><path d="M8 12h4v12H8zm20 0h4v12h-4z" fill="#e0a07c"/><path d="M13 24h6v13h-6zm8 0h6v13h-6z" fill="#3d5a94"/>';
   icon.legs = '<path d="M7 9h24v14H7z" fill="#ffd66b"/><path d="M7 6h24v5H7z" fill="#fff1ea"/><path d="M7 17h24v6H7z" fill="#3fb6b0"/><path d="M24 13h3v4h-3zm5 0h2v4h-2z" fill="#3a1530"/><path d="M9 23h5v5h-3v6H7v-7h2zm15 0h5v4h3v7h-4v-5h-4z" fill="#ffa9c0"/><path d="M15 2h6v5h-6z" fill="#e8394f"/>';
@@ -1719,7 +1757,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   });
   for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, e => {
     const tapped = fingersOnLand.get(e.pointerId);
-    if (x === 'pointerup' && tapped && e.timeStamp - tapped.when < 300 && Math.hypot(e.offsetX - tapped.fromX, e.offsetY - tapped.fromY) < 12 && world.poke(e.offsetX, e.offsetY)) buzz('soft');
+    if (x === 'pointerup' && tapped && e.timeStamp - tapped.when < 300 && Math.hypot(e.offsetX - tapped.fromX, e.offsetY - tapped.fromY) < 12) { if (developer.on) developer.tap(e.offsetX, e.offsetY).then(did => { if (did) buzz('soft'); }); else if (world.poke(e.offsetX, e.offsetY)) buzz('soft'); }
     if (tapped?.walks) { world.push.x = world.push.y = 0; $('stick').hidden = true; }
     fingersOnLand.delete(e.pointerId);
   });

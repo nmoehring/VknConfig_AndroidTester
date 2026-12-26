@@ -493,7 +493,7 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE void vox_link_add(int a, int b, float x, float y, float z, float holds, float stiff) { g_links.push_back({a, b, {x, y, z}, holds, stiff}); }
     EMSCRIPTEN_KEEPALIVE int vox_build(float scale, float x, float z, float above)
     {
-        g_build = g_pieces.empty() ? nullptr : std::make_unique<voxigen::Build>(g_pieces, g_links, scale, ground, x, z, above);
+        g_build = g_pieces.empty() ? nullptr : std::make_unique<voxigen::Build>(g_pieces, g_links, scale, ground, x, z, above, g_place ? g_place->gravity() / 100.0 : 1.0);
         return g_build ? static_cast<int>(g_build->pieces()) : 0;
     }
     EMSCRIPTEN_KEEPALIVE void vox_build_push(int piece, float x, float y, float z) { g_build->push(piece, {x, y, z}); }
@@ -731,7 +731,7 @@ extern "C"
         try
         {
             g_motion = voxigen::Motion::read(g_text);
-            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
+            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
             std::string more;
             for (const auto &n : g_motion.bones()) g_text += std::exchange(more, ",") + quoted(n);
             g_text += "]}";
@@ -810,10 +810,10 @@ extern "C"
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
         g_tried = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
-        const auto known = fresh ? std::nullopt : knownBy(g_motion);
+        const auto known = fresh == 1 ? std::nullopt : knownBy(g_motion);
         g_knows = known ? *known : voxigen::FollowNetwork::learned();
         g_teacher = std::make_unique<voxigen::Teacher>(g_knows.numbers());
-        g_teacher->become(g_knows.numbers(), 0, known ? 0.9 : 0.5);
+        g_teacher->become(g_knows.numbers(), 0, !known ? 0.5 : fresh == 2 ? 0.6 : 0.9); // 2: it knows how, but somewhere else
         return g_follower->stands();
     }
     /// How many tries there are in a round, how many numbers the network has, which round it is and how hard
@@ -856,8 +856,11 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_follow_place(float x, float z, float way, float moment, float scale, int inWorld)
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion, inWorld ? std::function<double(double, double)>([k = scale / (voxigen::Follower::TALL / g_puppet.hips())](double a, double b) { return floorAt(a * k, b * k, 1e9) / k; }) : std::function<double(double, double)>{});
-        if (inWorld) if (const auto known = knownBy(g_motion)) g_knows = *known;
+        if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::FollowNetwork::learned());
         const double k = scale / g_follower->scale();
+        const auto &as = g_motion.practice;
+        if (inWorld) g_follower->gravity(g_place->gravity() / 100.0);
+        else g_follower->ground(as.ground, as.much / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->gravity(as.gravity / 100.0);
         g_follower->place(x / k, z / k, way, moment);
         return g_follower->stands();
     }
@@ -867,7 +870,7 @@ extern "C"
     {
         for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
         const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
-        g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine);
+        g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine, g_follower->floor());
         return g_follower->fallen();
     }
     /// The same in a world. The numbers are those of vox_motion_step, after whether it has fallen and which way it faces.
@@ -1069,7 +1072,16 @@ extern "C"
         out += "],\"jelly\":{", more.clear();
         for (const auto &[material, percent] : p.jelly())
             out += std::exchange(more, ",") + quoted(std::to_string(material)) + ":" + std::to_string(percent);
-        g_text = out + "}," + about(p) + "}";
+        out += "},\"gravity\":" + std::to_string(p.gravity()) + ",\"hour\":" + std::to_string(p.hour()) + ",\"day\":" + std::to_string(p.day()) + ",\"missing\":[", more.clear();
+        for (const auto &name : p.missing()) out += std::exchange(more, ",") + quoted(name);
+        out += "],\"placed\":[", more.clear();
+        for (const auto &m : p.placed())
+        {
+            out += std::exchange(more, ",") + "[" + std::to_string(m.line);
+            for (int v : {m.from[0], m.from[1], m.from[2], m.to[0], m.to[1], m.to[2]}) out += "," + std::to_string(v);
+            out += "]";
+        }
+        g_text = out + "]," + about(p) + "}";
     }
     static int happened(int which, const voxigen::Recipe::Happened &h)
     {
@@ -1099,6 +1111,43 @@ extern "C"
     /// Reads the recipe in vox_text, and says how many steps it has. If it can't be read, the
     /// answer is minus the line that is wrong, less one, and vox_text says why. If it can, vox_text
     /// is its name.
+    /// Models that worlds can put somewhere by name (see model in LANGUAGE.md). The words are those in vox_incoming, the name is in vox_text.
+    EMSCRIPTEN_KEEPALIVE void vox_models_clear() { voxigen::Recipe::models().clear(); }
+    EMSCRIPTEN_KEEPALIVE int vox_model_add(int levels, int fine)
+    {
+        auto tree = std::make_shared<voxigen::VoxDag>(static_cast<uint32_t>(levels));
+        if (!tree->load(static_cast<uint32_t>(levels), g_incoming)) return 0;
+        const auto b = tree->box();
+        voxigen::Recipe::Model m{nullptr, fine, {}, {}};
+        for (int a = 0; a < 3; ++a) m.from[a] = static_cast<int>(b.from[a]), m.to[a] = static_cast<int>(b.to[a]);
+        if (!m.to[0]) return 0;
+        m.tree = std::move(tree);
+        voxigen::Recipe::models()[g_text] = std::move(m);
+        return 1;
+    }
+    /// What the finger is on, in the place's own voxels: whether anything is, that voxel, and the empty one in front of it
+    EMSCRIPTEN_KEEPALIVE const int *vox_place_look(float x, float y, float z, float dx, float dy, float dz, float most)
+    {
+        static std::array<int, 7> out;
+        out = {};
+        if (const auto hit = g_place->look({x, y, z}, {dx, dy, dz}, most)) out = {1, hit->at[0], hit->at[1], hit->at[2], hit->beside[0], hit->beside[1], hit->beside[2]};
+        return out.data();
+    }
+    /// The text of the place with more at its end: what stands already stays. -1000000 if it can't be done that way.
+    EMSCRIPTEN_KEEPALIVE int vox_place_more(int seed)
+    {
+        if (!g_place) return -1000000;
+        auto next = std::make_unique<voxigen::Recipe>(g_text, static_cast<uint32_t>(seed));
+        if (!next->good())
+        {
+            g_text = next->error();
+            return -1 - next->line();
+        }
+        if (!next->goOn(*g_place)) return -1000000;
+        g_place = std::move(next);
+        g_text = g_place->name();
+        return static_cast<int>(g_place->steps());
+    }
     EMSCRIPTEN_KEEPALIVE int vox_place(int seed)
     {
         const auto before = std::move(g_place);
