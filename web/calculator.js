@@ -275,7 +275,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function writeBench() {
     benchTimer = 0;
     const { levels, fine, id, name, saved, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions, active } : {}) })); } catch { /* full or private */ }
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions: motions.map(library.short), active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
@@ -453,7 +453,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (!making) await frames(1);
       const words = several ? together() : readOut(), levels = engine._vox_levels();
       const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
-      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions } : {}) });
+      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions.map(library.short) } : {}) });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
       if (kept && short) tell([`棚に置きました。${bytes} 文字の言葉です。`, `On the shelf, as ${bytes.toLocaleString('en')} characters of words.`]);
       else tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
@@ -464,11 +464,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     saving = false;
   }
   async function open(id) {
+    await library.ready;
     if (!certain()) { const said = message; openMenu(false); tell(said); return; }
     try {
       let next;
       if (id === 'graphilator') { engine._vox_graphilator(); next = { words: readOut(), levels: 7, id: null, name: null }; }
-      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: item.motions ?? [], text: item.text ?? null, seed: item.seed ?? 1 }; }
+      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: (item.motions ?? []).map(library.long), text: item.text ?? null, seed: item.seed ?? 1 }; }
       if (!load(next)) throw new Error('damaged');
       Object.assign(bench, { pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }, next, { saved: true, sure: false });
       run('make');
@@ -479,6 +480,11 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   }
   // --- the tools (see workshop.js)
   let chosenFor = null, chooseTitle = ['', '']; // What a model from the shelf is wanted for
+  const library = makeLibrary({
+    get panel() { return workshop.panel; }, tell: (...a) => tell(...a), get english() { return state.english; }, said: t => two(t)[+state.english],
+    convert: files => workshop.convert(files), model: () => (bench.motions ?? []).map(t => library.long(t)), original: () => Object.keys(MOTIONS).map(textOf), written: () => written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text),
+    pick(then) { const input = $('motionfiles'); input.value = ''; input.onchange = () => { const files = [...input.files]; if (files.length) then(files); }; input.click(); }
+  });
   const workshop = makeWorkshop({
     bench, maker, snapshot, edited, refresh, look, activate, colorOf: i => colorOf(i), copy: (...a) => copy(...a), tell: m => tell(m),
     get engine() { return engine; }, get english() { return state.english; },
@@ -505,6 +511,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
+    library,
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; enter('build', ROOM); },
     watch(text) { big = false; watching = text; enter('build', stage(text)); }
@@ -1146,7 +1153,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     watching = text;
     return { seconds, loops, go, side, turns, learned: learned || free, speed: 1, time: 0, way: undefined, told: false };
   }
-  const known = () => [...new Set([watching, ...(bench.motions ?? []), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
+  const known = () => [...new Set([watching, ...(bench.motions ?? []).map(library.long), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {
     if (!walking || inFlight) return;
     fingersOnLand.clear();

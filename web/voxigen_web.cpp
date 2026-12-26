@@ -586,18 +586,20 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE float vox_take_rate() { return static_cast<float>(g_take.rate); }
     /// Finds the waves for frames from to to. how: 0 once, 1 a loop, 2 finds a loop in it, 3 guesses. close is in tenths of a
     /// degree. The motion is left in vox_text, called what was there, and the answer is how far off it is at most, in degrees, or -1.
-    EMSCRIPTEN_KEEPALIVE float vox_take_fit(int how, int from, int to, int close)
+    EMSCRIPTEN_KEEPALIVE float vox_take_fit(int how, int from, int to, int close, int exact)
     {
         try
         {
             double off = 0;
-            voxigen::Motion m = voxigen::Motion::from(g_take, {static_cast<voxigen::Motion::Fit::Loop>(how), from, to, close / 10.0}, &off);
+            voxigen::Motion m = voxigen::Motion::from(g_take, {static_cast<voxigen::Motion::Fit::Loop>(how), from, to, close / 10.0, exact != 0}, &off);
             if (!g_text.empty()) m.name = g_text;
             g_text = m.write();
             return static_cast<float>(off);
         }
         catch (const std::exception &error) { return static_cast<float>(failed(error)) - 1; }
     }
+    /// A part of the motion that was read last, as words, in percent of how long it is
+    EMSCRIPTEN_KEEPALIVE void vox_motion_part(int from, int to, int loop) { g_text = g_motion.part(from / 100.0, to / 100.0, loop != 0).write(); }
     /// Takes the pieces of a skeleton as the ones being worked on, and writes the bones in vox_text: the piece it hangs on and the
     /// place x y z of the joint, and its name
     static int taken(voxigen::Puppet puppet)
@@ -731,7 +733,7 @@ extern "C"
         try
         {
             g_motion = voxigen::Motion::read(g_text);
-            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"side\":" + std::to_string(g_motion.side) + ",\"turns\":" + std::to_string(g_motion.turns) + ",\"skills\":" + std::to_string(g_motion.skills.size()) + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
+            g_text = "{\"name\":" + quoted(g_motion.name) + ",\"seconds\":" + std::to_string(g_motion.seconds) + ",\"loops\":" + (g_motion.loops ? "1" : "0") + ",\"go\":" + std::to_string(g_motion.go) + ",\"side\":" + std::to_string(g_motion.side) + ",\"turns\":" + std::to_string(g_motion.turns) + ",\"skills\":" + std::to_string(g_motion.skills.size()) + ",\"recorded\":" + (g_motion.recorded() ? "1" : "0") + ",\"free\":" + (g_motion.free ? "1" : "0") + ",\"practice\":[" + std::to_string(g_motion.practice.ground) + "," + std::to_string(g_motion.practice.much) + "," + std::to_string(g_motion.practice.gravity) + "," + std::to_string(g_motion.practice.shoves) + "],\"learned\":" + (g_motion.learned.empty() ? "0" : "1") + ",\"bones\":[";
             std::string more;
             for (const auto &n : g_motion.bones()) g_text += std::exchange(more, ",") + quoted(n);
             g_text += "]}";
@@ -740,7 +742,16 @@ extern "C"
         catch (const voxigen::Motion::Wrong &wrong) { g_text = wrong.why; return 1 + wrong.line; }
     }
     /// Shows it as it is at that moment, in a box of so many levels
-    EMSCRIPTEN_KEEPALIVE void vox_motion_show(float seconds, int levels, int fine) { g_shown = g_puppet.drawn(g_motion, seconds, static_cast<uint32_t>(levels), 1 << fine); }
+    EMSCRIPTEN_KEEPALIVE void vox_motion_show(float seconds, int levels, int fine)
+    {
+        auto poses = g_puppet.pose(g_motion, seconds);
+        if (g_motion.recorded() && !poses.empty()) // Whoever goes somewhere in a recording stays in the middle here
+        {
+            const voxigen::Vec3 off = poses[0].at - g_puppet.pose(g_motion, 0)[0].at;
+            for (auto &p : poses) p.at.x -= off.x, p.at.z -= off.z;
+        }
+        g_shown = g_puppet.drawn(poses, static_cast<uint32_t>(levels), 1 << fine);
+    }
     /// The same numbers as vox_build_step, for the puppet standing at x, z and facing that way, with voxels that long
     EMSCRIPTEN_KEEPALIVE const float *vox_motion_step(float seconds, float scale, float x, float z, float way)
     {
@@ -886,6 +897,9 @@ extern "C"
         const auto &as = g_motion.practice;
         if (inWorld) g_follower->gravity(g_place->gravity() / 100.0);
         else g_follower->grip(as.grip / 100.0), g_follower->sways(as.sway / 100.0, as.dizzy / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->ground(as.ground, as.much / 100.0, static_cast<uint32_t>(moment * 1000)), g_follower->gravity(as.gravity / 100.0);
+        if (!inWorld && (as.carry || as.pack || as.wind)) // As much as it will ever be
+            g_follower->load(as.carry / 100.0, 0, as.pack / 100.0), g_follower->wind({as.wind / 400.0, 0, 0});
+        else if (inWorld && (as.carry || as.pack)) g_follower->load(as.carry / 100.0, 0, as.pack / 100.0);
         g_follower->place(x / k, z / k, way, moment);
         return g_follower->stands();
     }
@@ -894,15 +908,19 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_follow_show(int frames, int levels, int fine)
     {
         for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
+        if (g_follower->ended()) g_follower->again();
         const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
         g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine, g_follower->floor());
         return g_follower->fallen();
     }
     /// The same in a world. The numbers are those of vox_motion_step, after whether it has fallen and which way it faces.
+    static int g_ended = 0;
     EMSCRIPTEN_KEEPALIVE const float *vox_follow_step(int frames, float scale, float way)
     {
         static std::vector<float> out;
-        g_follower->steer(way);
+        if (g_follower->ended()) { if (++g_ended > 60) g_follower->again(), g_ended = 0; }
+        else g_ended = 0;
+        g_follower->steer(way + g_follower->base());
         for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
         out = {g_follower->fallen() ? 1.0f : 0.0f, static_cast<float>(g_follower->way())};
         const double k = scale / g_follower->scale();

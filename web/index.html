@@ -177,6 +177,11 @@ canvas[hidden]{display:none}
 #panel .counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px;padding:5px 0}
 #lcd #panel .counts button{padding:0}
 #panel p{margin:9px 0;font-size:14px;line-height:1.35}
+#lcd #panel .item{display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;margin:3px 0;white-space:normal;height:auto;min-height:38px;padding:6px 10px}
+#panel .item span{overflow-wrap:anywhere}
+#panel .item small{flex:none;opacity:.65;font-size:12px;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel .folder span::before{content:'▸ '}
+#panel .search{width:100%;box-sizing:border-box;margin:6px 0;padding:9px 10px;font:inherit;font-size:16px;border:2px solid var(--lcdink);border-radius:6px;background:#fff8;color:inherit}
 #lcd #panel .wide{display:block;width:100%;margin:7px 0}
 .adjusting #soft,.adjusting #tools,.adjusting #paints,.adjusting #expand{display:none!important}
 .adjusting #view{min-height:44%}
@@ -208,6 +213,7 @@ canvas[hidden]{display:none}
 #recipe footer [hidden]{display:none}
 </style>
 <section id="recipe" hidden aria-label="レシピ, recipe"><header><h2 id="recipename"></h2><button id="pinit" hidden></button><button id="recipeclose" aria-label="閉じる, close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.500 10 8.500l6-6L17.500 4l-6 6 6 6-1.500 1.500-6-6-6 6L2.500 16l6-6-6-6z"/></svg></button></header><div id="sliders"></div><textarea id="words" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Recipe"></textarea><button id="verdict" role="status"></button><footer><button id="growit"></button><button id="makeit" hidden></button><button id="copyit"></button><button id="askit"></button><button id="binit" hidden></button></footer></section>
+<input type="file" id="motionfiles" hidden multiple accept=".bvh,.glb,.gltf,.zip,.bin,application/zip,application/octet-stream,model/*">
 <input type="file" id="file" hidden multiple accept=".glb,.gltf,.bvh,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp,model/*,application/octet-stream,image/*">
 <p id="splash" lang="ja" aria-hidden="true">カオスケーキ</p>
 <div id="stage">
@@ -284,6 +290,7 @@ footer{display:flex;justify-content:space-between;font-size:13px;padding:0 6px}
 <script src="shelf.js"></script>
 <script src="shell.js"></script>
 <script src="import.js"></script>
+<script src="motions.js"></script>
 <script src="workshop.js"></script>
 <script src="develop.js"></script>
 <script src="editor.js"></script>

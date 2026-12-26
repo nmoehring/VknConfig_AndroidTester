@@ -1035,6 +1035,7 @@ void main() {
     const m = b.motion, moves = Math.hypot(m.go, m.side), aside = moves ? Math.atan2(m.side, m.go) : 0, middle = place.n / 2, wide = place.n * 0.26, put = (x, z, way) => { engine._vox_follow_place(x, z, way, 0, b.size, 1); m.way = way; m.fell = 0; };
     if (m.way === undefined) put(middle - (moves ? wide : 0), middle, (moves ? -Math.PI / 2 : Math.PI) - aside);
     const { x, z } = b.parts[0], far = Math.hypot(x - middle, z - middle), round = Math.atan2(z - middle, x - middle);
+    if (m.recorded && !moves && far > place.n * 0.42) put(middle, middle, m.way);
     if (m.fell > 130) put(far > wide * 1.8 ? middle : x, far > wide * 1.8 ? middle : z, m.way);
     if (m.turns && !m.fell) m.way += steps / 60 * m.turns * Math.PI / 180;
     if (moves && !m.fell && m.told) m.way = round - aside + Math.PI / 2 + Math.max(-0.9, Math.min(0.9, (far - wide) / wide * 1.2));
@@ -1042,7 +1043,7 @@ void main() {
     const at = engine._vox_follow_step(Math.min(steps, 4), b.size, m.way) >> 2, many = b.parts.length * 10, all = engine.HEAPF32.slice(at + 2, at + 2 + many);
     if (engine.HEAPF32[at]) m.fell += steps;
     b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
-    if (moves && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else
+    if ((moves || m.recorded) && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else
       const to = Math.atan2(b.parts[0].z - walker.z, b.parts[0].x - walker.x), off = to - walker.turn;
       walker.turn += (off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI) * Math.min(1, steps * 0.05);
     }
