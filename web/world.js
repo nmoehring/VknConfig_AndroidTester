@@ -915,7 +915,8 @@ void main() {
     const b = place.build;
     if (b && place.solid) {
       if (!b.parts) letGo();
-      if (b.motion && b.parts.length) perform(b, dt);
+      if (b.motion?.learned && b.parts.length) { if (steps) byItself(b, steps); }
+      else if (b.motion && b.parts.length) perform(b, dt);
       else if (steps && b.parts.length) {
         const many = b.parts.length, at = engine._vox_build_step(steps, walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0) >> 2, all = engine.HEAPF32.slice(at, at + many * 10 + b.links.length);
         b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
@@ -962,7 +963,23 @@ void main() {
     b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
     stirred = true;
   }
-  function nudge(p, x, z) { if (place.build.motion) return; engine._vox_build_push(p.i, x * 45, 12, z * 45); }
+  function byItself(b, steps) { // It has weight, and does what it learned. If it falls, it gets another try.
+    const m = b.motion, middle = place.n / 2, wide = place.n * 0.26, put = (x, z, way) => { engine._vox_follow_place(x, z, way, 0, b.size, 1); m.way = way; m.fell = 0; };
+    if (m.way === undefined) put(middle - (m.go ? wide : 0), middle, m.go ? -Math.PI / 2 : Math.PI);
+    const { x, z } = b.parts[0], far = Math.hypot(x - middle, z - middle), round = Math.atan2(z - middle, x - middle);
+    if (m.fell > 130) put(far > wide * 1.8 ? middle : x, far > wide * 1.8 ? middle : z, m.way);
+    if (m.go && !m.fell && m.told) m.way = round + Math.PI / 2 + Math.max(-0.9, Math.min(0.9, (far - wide) / wide * 1.2));
+    m.told = true;
+    const at = engine._vox_follow_step(Math.min(steps, 4), b.size, m.way) >> 2, many = b.parts.length * 10, all = engine.HEAPF32.slice(at + 2, at + 2 + many);
+    if (engine.HEAPF32[at]) m.fell += steps;
+    b.parts.forEach((p, i) => { p.v = all.subarray(i * 10, i * 10 + 10); [p.x, p.y, p.z] = p.v; });
+    if (m.go && performance.now() - (world.looked ?? -1e9) > 4000 && !push.x && !push.y && !held.size) { // The eyes follow whoever walks, unless they are looking at something else
+      const to = Math.atan2(b.parts[0].z - walker.z, b.parts[0].x - walker.x), off = to - walker.turn;
+      walker.turn += (off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI) * Math.min(1, steps * 0.05);
+    }
+    stirred = true;
+  }
+  function nudge(p, x, z) { if (place.build.motion?.learned) return engine._vox_follow_push(x * 26, z * 26); if (place.build.motion) return; engine._vox_build_push(p.i, x * 45, 12, z * 45); }
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {

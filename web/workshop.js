@@ -20,6 +20,13 @@ function makePanel(host) {
     const label = make('span', { textContent: say(r.name), className: 'name' });
     if (r.type === 'note') return make('p', { textContent: say(r.name) });
     if (r.type === 'button') return make('button', { textContent: say(r.name), className: 'wide', onclick: r.act });
+    if (r.type === 'meter') { // now() gives its name, how full it is, and what stands beside it. It can change while a finger is on something else.
+      const bar = make('i', {}), name = make('span', {}), show = make('output', {});
+      const set = () => { const [w, much, said] = r.now(); name.textContent = say(w); bar.style.width = `${Math.max(0, Math.min(1, much)) * 100}%`; show.textContent = said; };
+      set(); living.push(set);
+      return make('div', { className: 'row meter' }, name, show, make('div', {}, bar));
+    }
+    if (r.type === 'said') { const p = make('p', {}), set = () => { p.textContent = say(r.now()); }; set(); living.push(set); return p; }
     if (r.type === 'choice') {
       const box = make('div', { className: 'choices' });
       const draw = () => box.replaceChildren(...r.options.map(([v, w, color]) => {
@@ -54,19 +61,22 @@ function makePanel(host) {
     $('panelrows').scrollTop = 0;
     later();
   }
+  let living = []; // What shows how something goes on
+  const live = () => { for (const set of living) set(); };
   function draw() { // Again, after the rows have changed
     const top = $('panelrows').scrollTop;
     $('panelname').textContent = say(now.title);
     $('panelok').hidden = !now.done;
     $('panelok').textContent = say(now.ok ?? ['決める', 'Keep']);
     $('panelno').textContent = say(now.done ? ['やめる', 'Cancel'] : ['閉じる', 'Close']);
+    living = [];
     $('panelrows').replaceChildren(...(typeof now.rows === 'function' ? now.rows(now.values) : now.rows).map(r => row(r, now.values)));
     $('panelrows').scrollTop = top;
   }
   function close() { cancelAnimationFrame(due); due = 0; now = null; $('panel').hidden = true; document.body.classList.remove('adjusting'); }
   $('panelok').addEventListener('click', () => { const p = now; if (due) { cancelAnimationFrame(due); due = 0; p.change?.(p.values); } close(); p.done(p.values); });
   $('panelno').addEventListener('click', () => { const p = now; close(); p.cancel?.(); });
-  return { open, close, draw, later, get isOpen() { return !!now; }, back() { $('panelno').click(); } };
+  return { open, close, draw, live, later, get isOpen() { return !!now; }, back() { $('panelno').click(); } };
 }
 
 function makeWorkshop(host) {
@@ -381,6 +391,7 @@ function makeWorkshop(host) {
           { k: 'from', name: ['始め', 'Starts at'], from: 0, to: 99, show: a => `${a}%` }, { k: 'to', name: ['終わり', 'Ends at'], from: 1, to: 100, show: a => `${a}%` },
           { k: 'close', name: ['許すずれ', 'May be off by'], from: 10, to: 150, show: a => `${(a / 10).toFixed(1)}°` }] : []),
         { k: 'speed', name: ['速さ', 'Speed'], from: 20, to: 300, show: a => `${a}%` },
+        { type: 'button', name: /^learned /m.test(all[v.which].text ?? '') ? ['もっと練習する', 'Practise it more'] : ['重さのある体で練習する', 'Teach it to do this by itself'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; train(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } },
         { type: 'button', name: ['手で姿を直す', 'Pose it by hand'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; pose(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } },
         { type: 'button', name: ['新しい動きを作る', 'Make a new one by hand'], act: () => { stop(); panel.close(); pose(); } },
         { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text); } },
@@ -494,6 +505,152 @@ function makeWorkshop(host) {
       leave() { hold = null; if (moved) { ++did; write(); } else E()._vox_posing_undo(); stale = true; panel.draw(); }
     });
     running = requestAnimationFrame(tick);
+  }
+
+  // --- learning to do a motion with weight (see VoxFollow.hpp). Every try is made by someone else at the same time,
+  // if this device can do several things at once. What is on the screen is the best so far, trying it for real.
+  const HELPER = `
+let engine;
+onmessage = async ({ data }) => {
+  try {
+    if (data.pieces) {
+      engine = await Voxigen();
+      const say = text => { const b = new TextEncoder().encode(text); engine.HEAPU8.set(b, engine._vox_text(b.length)); };
+      engine._vox_pieces_clear();
+      for (const w of data.pieces) { engine.HEAPU32.set(w, engine._vox_incoming(w.length) >> 2); engine._vox_piece_add(data.levels); }
+      engine._vox_links_clear();
+      for (const l of data.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100);
+      say(data.names); engine._vox_puppet();
+      say(data.motion); if (engine._vox_motion()) throw new Error('motion');
+      engine._vox_teach_begin(0);
+      return postMessage({ ready: true });
+    }
+    engine.HEAPF32.set(data.numbers, engine._vox_teach_room(data.numbers.length) >> 2);
+    engine._vox_teach_become(data.round, data.level);
+    const out = data.tries.map(i => { const at = (data.exam ? engine._vox_teach_exam(i, 1) : engine._vox_teach_try(i)) >> 2; return [i, engine.HEAPF32[at], engine.HEAPF32[at + 1]]; });
+    postMessage({ out });
+  } catch (error) { postMessage({ failed: String(error) }); }
+};`;
+  async function helpers(about) { // As many as there is room for, or none
+    const all = [];
+    try {
+      const code = await (await fetch('voxigen.js')).text(), url = URL.createObjectURL(new Blob([code, HELPER], { type: 'text/javascript' }));
+      const many = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2));
+      await Promise.all(Array.from({ length: many }, () => new Promise(done => {
+        const w = new Worker(url), late = setTimeout(() => { w.terminate(); done(); }, 20000);
+        w.onmessage = ({ data }) => { clearTimeout(late); if (data.ready) all.push(w); else w.terminate(); done(); };
+        w.onerror = () => { clearTimeout(late); w.terminate(); done(); };
+        w.postMessage(about);
+      })));
+      URL.revokeObjectURL(url);
+    } catch (error) { console.warn('It learns alone:', error); }
+    return all;
+  }
+  function train(base, mine = false) {
+    noDots();
+    const before = host.snapshot(), own = bench.motions ?? [], big = Math.min(7, bench.levels - bench.fine + 1);
+    lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+    putText(base); if (E()._vox_motion()) return host.tell([getText(), getText()]);
+    const about = JSON.parse(getText()), title = titleOf(base).split(' / ');
+    const name = mine || about.learned ? titleOf(base) : title.length > 1 ? title.map((w, i) => i === title.length - 1 ? `${w}, learned` : i ? w : `${w}・習得`).join(' / ') : `${title[0]}, learned`;
+    if (!E()._vox_teach_begin(0)) return (moves({ text: base }), host.tell(['立つ足がありません。', 'Nothing in it stands on the ground, so there is no falling to learn about.']));
+    const [TRIES, , , ] = E().HEAPF32.subarray(E()._vox_teach_state() >> 2);
+    let team = null, on = true, over = false, running = 0, wasIn = 0, due_ = 0, fell = 0, tries = 0, spent = 0, stays = null, well = 0, lock = null, best = null;
+    const state = () => { const at = E()._vox_teach_state() >> 2; return { round: E().HEAPF32[at + 2], level: E().HEAPF32[at + 3] }; };
+    const numbers = () => { const n = E().HEAPF32[(E()._vox_teach_state() >> 2) + 1], at = E()._vox_teach_numbers() >> 2; return E().HEAPF32.slice(at, at + n); };
+    const pause = ms => new Promise(done => setTimeout(done, ms));
+    async function all(which, exam) { // Shares them out, and waits for all of the answers
+      const answers = [];
+      if (!team.length) {
+        for (const i of which) {
+          if (over) break;
+          const at = (exam ? E()._vox_teach_exam(i, 1) : E()._vox_teach_try(i)) >> 2;
+          answers.push([i, E().HEAPF32[at], E().HEAPF32[at + 1]]);
+          await pause(0);
+        }
+        return answers;
+      }
+      const { round, level } = state(), mind = numbers(), left = [...which], share = Math.max(1, Math.round(which.length / team.length / 3));
+      await Promise.all(team.map(w => new Promise(done => {
+        const next = () => { if (!left.length || over) return done(); w.postMessage({ numbers: mind, round, level, exam, tries: left.splice(0, share) }); };
+        w.onmessage = ({ data }) => { if (data.out) answers.push(...data.out); next(); };
+        w.onerror = done;
+        next();
+      })));
+      return answers;
+    }
+    const exam = async () => {
+      const answers = await all([0, 1, 2, 3, 4, 5], true);
+      if (over || !answers.length) return;
+      stays = answers.reduce((n, a) => n + a[1], 0) / answers.length;
+      well = answers.reduce((n, a) => n + a[2], 0) / answers.length;
+      if (!best || well >= best.well) best = { well, stays, numbers: numbers() };
+    };
+    async function learn() {
+      team = await helpers({ pieces: (bench.pieces ?? [bench.words]).map(w => w.slice()), levels: bench.levels, links: bench.links, names: bench.names.join('\n'), motion: base });
+      if (over) return team.forEach(w => w.terminate());
+      await exam();
+      if (!over) panel.live();
+      while (!over) {
+        if (!on || document.hidden) { await pause(200); continue; }
+        const began = performance.now(), answers = await all(Array.from({ length: TRIES }, (_, i) => i), false);
+        if (over) break;
+        if (answers.length < TRIES) { team.forEach(w => w.terminate()); team = []; continue; } // Something went wrong with them, so alone then
+        const at = E()._vox_teach_room(TRIES) >> 2;
+        for (const [i, score] of answers) E().HEAPF32[at + i] = score;
+        E()._vox_teach_learn(answers.reduce((n, a) => n + a[2], 0) / TRIES);
+        tries += TRIES;
+        if (state().round % 6 === 0) await exam();
+        spent += performance.now() - began;
+        if (!over) panel.live();
+      }
+    }
+    const place = () => { E()._vox_follow_place(0, 0, 0, Math.random(), 1, 0); fell = 0; };
+    const tick = t => {
+      running = requestAnimationFrame(tick);
+      if (document.hidden || t - wasIn < 60) return;
+      due_ = Math.min(12, due_ + (wasIn ? (t - wasIn) * 0.06 : 0)); wasIn = t;
+      const down = E()._vox_follow_show(Math.floor(due_), big, bench.fine);
+      due_ %= 1;
+      host.look(words(1), big, 0);
+      if (down && !fell) fell = t;
+      if (fell && t - fell > 1100) place();
+    };
+    const end = () => { over = true; cancelAnimationFrame(running); team?.forEach(w => w.terminate()); lock?.then?.(l => l?.release?.()).catch(() => {}); };
+    const pc = v => v === null ? '…' : `${Math.round(v * 100)}%`;
+    place();
+    E()._vox_follow_show(0, big, bench.fine);
+    host.look(words(1), big, 0);
+    host.frame(words(1), big);
+    try { lock = navigator.wakeLock?.request('screen').catch(() => null); } catch { /* It may go dark */ }
+    panel.open({
+      title: ['練習', 'Practice'], values: {}, ok: ['覚える', 'Keep'],
+      rows: () => {
+        return [
+          { type: 'note', name: ['重さのある体で練習します。少しずつ変えて試し、うまくいったものを残します。', 'It has weight now, and can fall. It tries small changes and keeps what works. What you see is what it can do so far.'] },
+          { type: 'meter', now: () => [['一人で立っていられる', 'Stays up by itself'], stays ?? 0, stays === null ? '…' : host.english ? `${(stays * 9).toFixed(1)} of 9 s` : `${(stays * 9).toFixed(1)} / 9 秒`] },
+          { type: 'meter', now: () => [['動きに合っている', 'Does the motion'], well, pc(stays === null ? null : well)] },
+          { type: 'meter', now: () => { const { level } = state(), much = level < 1 ? level : level - 1; return [level < 1 ? ['手を離していく', 'Learns without being held'] : ['押されても平気', 'Learns to take shoves'], much, pc(much)]; } },
+          { type: 'said', now: () => team ? [`${tries.toLocaleString('en')} 回試しました。${Math.round(spent / 1000)} 秒。`, `${tries.toLocaleString('en')} tries in ${Math.round(spent / 1000)} s${team.length > 1 ? `, ${team.length} at a time` : ''}.`] : ['準備中です。', 'Getting ready.'] },
+          { type: 'button', name: on ? ['休む', 'Pause'] : ['続ける', 'Go on'], act: () => { on = !on; panel.draw(); } },
+          { type: 'button', name: ['押してみる', 'Shove it'], act: () => { const a = Math.random() * 6.28; E()._vox_follow_push(Math.cos(a) * 14, Math.sin(a) * 14); } },
+          { type: 'button', name: ['最初からやり直す', 'Start over'], act: () => { end(); panel.close(); train(base.replace(/^learned .*\n?/m, ''), mine); } }
+        ];
+      },
+      done() {
+        end();
+        if (best && best.well > well + 0.02) { E().HEAPF32.set(best.numbers, E()._vox_teach_room(best.numbers.length) >> 2); E()._vox_teach_become(state().round, state().level); E()._vox_teach_know(); }
+        E()._vox_teach_write();
+        const text = getText().replace(/^motion .*$/m, `motion ${name}`);
+        bench.motions = [text, ...own.filter(t => titleOf(t) !== name)].slice(0, 24);
+        host.edited(before, true);
+        moves({ text });
+        host.tell(['覚えました。「世界で見る」で一人で動きます。', 'It knows how now. Watch it in a world, and shove it.']);
+      },
+      cancel() { end(); back(); host.frame(shown(), bench.levels); }
+    });
+    running = requestAnimationFrame(tick);
+    learn();
   }
   const shown = () => { lend(); E()._vox_pieces_show(); return words(1); };
   function lendLinks() { E()._vox_links_clear(); for (const l of bench.links) E()._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); }

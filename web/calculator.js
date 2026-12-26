@@ -507,9 +507,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; enter('build', ROOM); },
-    watch(text) { big = false; watching = text; enter('build', ROOM); }
+    watch(text) { big = false; watching = text; enter('build', /^learned /m.test(text) && /^go /m.test(text) ? HALL : ROOM); }
   });
   let watching = null; // The motion a model follows in a world
+  const HALL = 'name Try it\nworld 256\nbox 0:256 0:4 0:256 pick((x/8+z/8)%2, paper, plate)\nwalk 40 128\n'; // For those who walk by themselves, and can't turn on the spot
   const ROOM = 'name Try it\nworld 128\nbox 0:128 0:4 0:128 pick((x/8+z/8)%2, paper, plate)\nwalk 22 64\n';
   async function pickModel(id) { // From the shelf, for a tool
     const then = chosenFor, item = shelf.items.find(t => t.id === id);
@@ -1051,14 +1052,15 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
   const ownKeys = () => world.place?.about.keys.length ? ['f1', 'f2', 'f3'].map(f => world.place.about.keys.find(k => k[0] === f)) : null;
-  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const placeKeys = () => ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], world.place.build.motion.learned ? ['押す', 'おす', 'push'] : [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
   function placeKey(i) {
     const p = world.people[0];
     if (ownKeys() && i < 3) return world.pressed(`f${i + 1}`);
     const m = world.place.build?.motion;
     if (m && i < 3) {
       if (i === 0) { const all = known(), text = all[(all.indexOf(watching) + 1) % all.length], next = perform(text); if (next) { world.follow({ ...next, speed: m.speed, time: 0 }); quiet = performance.now() + 2500; tell(two(titled(text))); } }
-      if (i === 1) m.speed = { 1: 2, 2: 0.25, 0.25: 0.5, 0.5: 1 }[m.speed] ?? 1;
+      if (i === 1 && m.learned) world.nudge();
+      else if (i === 1) m.speed = { 1: 2, 2: 0.25, 0.25: 0.5, 0.5: 1 }[m.speed] ?? 1;
       if (i === 2) world.follow(null);
       return;
     }
@@ -1113,9 +1115,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();
     talk.put(text);
     if (engine._vox_motion()) return null;
-    const { seconds, loops, go } = JSON.parse(talk.get());
+    const { seconds, loops, go, learned } = JSON.parse(talk.get());
     watching = text;
-    return { seconds, loops, go, speed: 1, time: 0 };
+    return { seconds, loops, go, learned, speed: 1, time: 0, way: undefined, told: false };
   }
   const known = () => [...new Set([watching, ...(bench.motions ?? []), ...Object.keys(MOTIONS).map(textOf)])].filter(Boolean);
   async function leave() {
@@ -1710,6 +1712,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       return;
     }
     // Dragging pulls the view round, as if it were a photograph
+    world.looked = performance.now();
     world.walker.turn -= dx * 0.005 / world.zoom;
     world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + dy * 0.005 / world.zoom));
     f.x = e.offsetX; f.y = e.offsetY;

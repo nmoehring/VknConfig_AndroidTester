@@ -5,8 +5,8 @@ ENGINE=$(realpath "${1:-../app/src/main/cpp/VknConfig_SubModule}")
 cd "$(dirname "$0")"
 em++ -std=c++20 -O3 -fwasm-exceptions -I"$ENGINE" voxigen_web.cpp "$ENGINE"/Voxigen/VoxDag.cpp "$ENGINE"/Voxigen/VoxGrowth.cpp \
     "$ENGINE"/Voxigen/VoxMesh.cpp "$ENGINE"/Voxigen/VoxLand.cpp "$ENGINE"/Voxigen/VoxSculpt.cpp "$ENGINE"/Voxigen/VoxAlgebra.cpp "$ENGINE"/Voxigen/VoxWalker.cpp \
-  "$ENGINE"/Voxigen/VoxRig.cpp "$ENGINE"/Voxigen/VoxPerson.cpp "$ENGINE"/Voxigen/VoxMind.cpp "$ENGINE"/Voxigen/VoxRecipe.cpp "$ENGINE"/Voxigen/VoxGrove.cpp "$ENGINE"/Voxigen/VoxWorkshop.cpp "$ENGINE"/Voxigen/VoxBuild.cpp "$ENGINE"/Voxigen/VoxMotion.cpp "$ENGINE"/Voxigen/VoxPosing.cpp \
-    -sMODULARIZE=1 -sEXPORT_NAME=Voxigen -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web \
+  "$ENGINE"/Voxigen/VoxRig.cpp "$ENGINE"/Voxigen/VoxPerson.cpp "$ENGINE"/Voxigen/VoxMind.cpp "$ENGINE"/Voxigen/VoxRecipe.cpp "$ENGINE"/Voxigen/VoxGrove.cpp "$ENGINE"/Voxigen/VoxWorkshop.cpp "$ENGINE"/Voxigen/VoxBuild.cpp "$ENGINE"/Voxigen/VoxMotion.cpp "$ENGINE"/Voxigen/VoxPosing.cpp "$ENGINE"/Voxigen/VoxFollow.cpp \
+    -sMODULARIZE=1 -sEXPORT_NAME=Voxigen -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker \
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,HEAP32,HEAPF32 -o voxigen.js
 # The places that come with it, and the guide to writing one
 python3 - "$ENGINE/Voxigen/recipes" > recipes.js <<'PY'
