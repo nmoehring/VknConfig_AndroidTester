@@ -562,11 +562,12 @@ onmessage = async ({ data }) => {
     async function all(which, exam) { // Shares them out, and waits for all of the answers
       const answers = [];
       if (!team.length) {
+        let since = performance.now();
         for (const i of which) {
           if (over) break;
           const at = (exam ? E()._vox_teach_exam(i, 1) : E()._vox_teach_try(i)) >> 2;
           answers.push([i, E().HEAPF32[at], E().HEAPF32[at + 1]]);
-          await pause(0);
+          if (performance.now() - since > 150) { await pause(0); since = performance.now(); } // The screen wants a turn, too
         }
         return answers;
       }
