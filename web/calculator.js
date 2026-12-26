@@ -755,11 +755,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // The calculator only stands one way up. If the phone is turned, it lies on its side, as a real
   // one would. What is through the screen can use the whole width.
   // The sky behind the calculator: clouds of large pixels, like those over the worlds. Always the same ones.
-  let skyIs = '';
+  let skyIs = null;
   function drawSky() {
     const S = 4, w = Math.ceil(innerWidth / S), h = Math.ceil(innerHeight / S);
-    if (skyIs === `${w},${h}`) return;
-    skyIs = `${w},${h}`;
+    if (skyIs?.key === `${w},${h}`) return;
     const sky = $('sky'), g = sky.getContext('2d'), full = new Uint8Array(w * h);
     Object.assign(sky, { width: w, height: h });
     let seed = 7;
@@ -772,12 +771,47 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     };
     cloud(w * 0.1, 11, 15); cloud(w * 0.9, 15, 17); // Where they are seen beside the camera
     for (let y = 40; y < h + 14; y += 21) { cloud(any(w * 0.45) - w * 0.05, y + any(9), 11 + any(13)); cloud(w * 0.6 + any(w * 0.45), y + 10 + any(9), 11 + any(13)); }
-    const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && full[y * w + x];
-    for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) if (at(x, y)) {
-      const low = !at(x, y + 1) || !at(x, y + 2) || (!at(x, y + 4) && (x + y) % 2);
-      g.fillStyle = low ? '#ec9fbb' : '#fff3f7';
-      g.fillRect(x, y, 1, 1);
+    // The sun is behind the Graphilator, and shows when that turns. The lower half of it is behind a cloud.
+    const sun = { x: Math.round(w * 0.79), y: Math.round(h * 0.27), r: Math.round(Math.min(w, h) * 0.13) };
+    for (let y = Math.max(0, sun.y - sun.r * 3); y < sun.y + sun.r * 0.4; ++y) for (let x = 0; x < w; ++x) if (Math.abs(x - sun.x) < sun.r * 2.4) full[y * w + x] = 0;
+    cloud(sun.x - 4, sun.y + Math.round(sun.r * 0.95), Math.round(sun.r * 1.7));
+    const at = (x, y) => x >= 0 && y >= 0 && x < w && y < h && full[y * w + x], still = new Uint32Array(w * h), way = new Float32Array(w * h), far = new Float32Array(w * h);
+    const ink = c => (0xff000000 | (c & 255) << 16 | c & 0xff00 | c >> 16) >>> 0;
+    for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+      const k = y * w + x, d = Math.hypot(x - sun.x, y - sun.y);
+      way[k] = Math.atan2(y - sun.y, x - sun.x), far[k] = d;
+      if (at(x, y)) {
+        const low = !at(x, y + 1) || !at(x, y + 2) || (!at(x, y + 4) && (x + y) % 2);
+        still[k] = ink(low ? 0xec9fbb : d < sun.r * 2.2 && (d < sun.r * 1.7 || (x + y) % 2) ? 0xfff6dd : 0xfff3f7);
+      } else if (d < sun.r) still[k] = ink(d < sun.r * 0.78 ? 0xfffbe9 : 0xffedbe);
     }
+    skyIs = { key: `${w},${h}`, g, w, h, still, way, far, sun, ink };
+    drawRays();
+  }
+  // Faint rays from the sun out to the edges, in the few shades of an old game. They only move while something else does.
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  let rayTime = 0, rayTimer = 0;
+  function drawRays() {
+    const { g, w, h, still, way, far, sun, ink } = skyIs, picture = g.createImageData(w, h), out = new Uint32Array(picture.data.buffer), t = rayTime;
+    const plain = ink(0xf5c3d3), light = ink(0xf9d2dc), bright = ink(0xfde3e2);
+    for (let k = 0; k < out.length; ++k) {
+      if (still[k]) { out[k] = still[k]; continue; }
+      const a = way[k], ray = 0.5 + 0.26 * Math.sin(a * 9 + t) + 0.17 * Math.sin(a * 14 - t * 1.4) + 0.12 * Math.sin(a * 5 + t * 0.6);
+      const much = ray * ray * (1.25 + 1.9 * Math.exp(-far[k] / (sun.r * 2.6))), step = (BAYER[(Math.floor(k / w) & 3) * 4 + (k % w & 3)] + 0.5) / 16;
+      out[k] = much > 1.05 + step * 0.7 ? bright : much > 0.42 + step * 0.5 ? light : plain;
+    }
+    g.putImageData(picture, 0, 0);
+  }
+  function shine() { // For as long as the Graphilator is on its way, or in someone's hand
+    if (rayTimer || still.matches) return;
+    let rest = 6;
+    rayTimer = setInterval(() => {
+      if (!skyIs || document.hidden || walking || big) rest = 0;
+      else if (!tiltAt?.[3] && !document.body.classList.contains('arriving')) --rest;
+      if (rest <= 0) { clearInterval(rayTimer); rayTimer = 0; return; }
+      rayTime += 0.07;
+      drawRays();
+    }, 110);
   }
   function arrange() {
     drawSky();
@@ -848,6 +882,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   async function arrive() {
     const body = document.body.classList;
     if (!shell || !plan || inFlight || walking || big) return body.remove('arriving');
+    shine();
     inFlight = true;
     const long = 1150;
     let last = 0, spent = 0, skip = false;
@@ -957,6 +992,8 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   let tiltAt = null;
   main.addEventListener('pointerdown', e => { // Take hold of the body, not of a key, to turn it a little
     if (!shell || walking || big || inFlight || e.target.closest('#lcd, button')) return;
+    // A finger that comes up from the edge of the screen is on its way home, and doesn't mean the Graphilator
+    if (e.pointerType === 'touch' && e.clientY > innerHeight - Math.min(80, Math.max(window.gestureStrip ? window.gestureStrip + 6 : 0, 24))) return;
     main.setPointerCapture(e.pointerId);
     tiltAt = [e.pointerId, ...unturn(e.clientX, e.clientY)];
   });
@@ -964,7 +1001,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (tiltAt?.[0] !== e.pointerId) return;
     const [x, y] = unturn(e.clientX, e.clientY);
     if (!tiltAt[3] && Math.hypot(x - tiltAt[1], y - tiltAt[2]) < 8) return;
-    tiltAt[3] = true;
+    if (!tiltAt[3]) { tiltAt[3] = true; shine(); }
     shell.tilt((y - tiltAt[2]) * -0.0045, (x - tiltAt[1]) * 0.0105);
   });
   for (const x of ['pointerup', 'pointercancel']) main.addEventListener(x, e => {
@@ -1696,6 +1733,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     document.documentElement.classList.toggle('lively', state.move === 1);
     const plays = () => state.move !== 2 && (state.intro || !still.matches);
     document.body.classList.toggle('arriving', plays());
+    shine();
     switchOnShell();
     if (typeof kept?.typed === 'string') typed = kept.typed.replace(/[^\dxzSlog()[\]|+*^-]/g, '').slice(0, 400);
     caret = typed.length;

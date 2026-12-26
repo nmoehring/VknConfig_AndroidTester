@@ -235,6 +235,7 @@ function makeWorkshop(host) {
   // --- the joints, drawn over the model, where a finger can take hold of them. what() gives the places, and
   // take(i) and so on are there only where they can be moved.
   let shownBones = null, bonesTimer = 0;
+  function noDots() { cancelAnimationFrame(bonesTimer); shownBones = null; const svg = document.getElementById('bones'); svg.setAttribute('hidden', ''); svg.replaceChildren(); }
   function look3(what, hands = null) {
     cancelAnimationFrame(bonesTimer);
     shownBones = { what, hands, dots: [], held: -1 };
@@ -328,6 +329,7 @@ function makeWorkshop(host) {
   }
   // Chooses a motion, fits it, and shows it moving. from: a file with motions in it, or the words of one
   function moves(from = null) {
+    noDots();
     if (!bench.names) return bench.pieces || !host.big ? bones() : (host.tell(['まず骨が要ります。', 'It needs bones first.']), bones());
     const clips = from?.bvh ? [{ name: from.name, bvh: true }] : from?.take?.clips ?? [], own = bench.motions ?? [], library = host.motions();
     const all = [...clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })), ...(from?.text ? [{ text: from.text, name: titleOf(from.text) }] : []), ...own.filter(t => t !== from?.text).map(text => ({ text, name: titleOf(text), mine: true })), ...library.filter(t => !own.includes(t) && t !== from?.text).map(text => ({ text, name: titleOf(text) }))];
@@ -379,6 +381,8 @@ function makeWorkshop(host) {
           { k: 'from', name: ['始め', 'Starts at'], from: 0, to: 99, show: a => `${a}%` }, { k: 'to', name: ['終わり', 'Ends at'], from: 1, to: 100, show: a => `${a}%` },
           { k: 'close', name: ['許すずれ', 'May be off by'], from: 10, to: 150, show: a => `${(a / 10).toFixed(1)}°` }] : []),
         { k: 'speed', name: ['速さ', 'Speed'], from: 20, to: 300, show: a => `${a}%` },
+        { type: 'button', name: ['手で姿を直す', 'Pose it by hand'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; pose(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } },
+        { type: 'button', name: ['新しい動きを作る', 'Make a new one by hand'], act: () => { stop(); panel.close(); pose(); } },
         { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text); } },
         { type: 'button', name: ['言葉を見る', 'See its words'], act: () => { stop(); panel.close(); keepIt(); host.writeRecipe(text); } },
         ...(all[v.which].mine ? [{ type: 'button', name: ['この動きを捨てる', 'Throw this motion away'], act: () => { stop(); panel.close(); bench.motions = own.filter(t => t !== all[v.which].text); host.edited(before, true); moves(); } }] : [])
@@ -388,6 +392,107 @@ function makeWorkshop(host) {
       cancel() { stop(); back(); host.frame(shown(), bench.levels); }
     });
     let framed = false;
+    running = requestAnimationFrame(tick);
+  }
+
+  // --- posing by hand (see VoxPosing.hpp): choose a moment, take hold of a dot, and pull. base: the words of a
+  // motion to change, or null to start from standing still.
+  function pose(base = null, mine = false) {
+    const before = host.snapshot(), own = bench.motions ?? [], big = Math.min(7, bench.levels - bench.fine + 1);
+    lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+    let about = { seconds: 1.5, loops: 1 };
+    if (base) { putText(base); if (E()._vox_motion()) return host.tell([getText(), getText()]); about = JSON.parse(getText()); }
+    E()._vox_posing_begin(base ? 0 : 1);
+    const free = n => own.some(t => titleOf(t) === n(1)) ? free(k => n(k + 1)) : n(1);
+    const name = !base ? free(k => `動き ${k} / うごき / My motion ${k}`) : mine ? titleOf(base) : free(k => titleOf(base).split(' / ').map(w => `${w} ${k + 1}`).join(' / '));
+    const values = { at: 0, both: 0, seconds: Math.round(about.seconds * 10), loops: about.loops ? 1 : 0 };
+    let wasAt = 0, held = -1, hold = null, moved = false, stale = true, playing = 0, running = 0, wasIn = 0, text = '', did = 0, handles = [], list = [];
+    const now = () => playing ? ((performance.now() - playing) / 100 / values.seconds) % (values.loops ? 1 : 1.25) : values.at / 100;
+    const floats = at => { const k = at >> 2, n = E().HEAPF32[k]; return [n, k + 1]; };
+    const moments = () => { const [n, k] = floats(E()._vox_posing_moments()); return Array.from(E().HEAPF32.subarray(k, k + n), v => Math.round(v * 100)); };
+    // From voxels of the model to those of the box that it is shown in, which has room around it
+    const small = 1 << bench.fine, shift = ((1 << big) - (1 << bench.levels) / small) / 2;
+    const into = ([x, y, z]) => [x / small + shift, y / small, z / small + shift], outOf = ([x, y, z]) => [(x - shift) * small, y * small, (z - shift) * small];
+    const look = u => {
+      u = Math.min(1, u);
+      E()._vox_posing_show(u, big, bench.fine);
+      host.look(words(1), big, 0);
+      const [n, k] = floats(E()._vox_posing_handles(u)), H = E().HEAPF32;
+      handles = Array.from({ length: n }, (_, i) => { const o = k + i * 7; return { piece: H[o], at: into(H.subarray(o + 1, o + 4)), from: into(H.subarray(o + 4, o + 7)) }; });
+    };
+    const write = () => {
+      putText(name);
+      const off = E()._vox_posing_write(3), n = moments().length;
+      text = getText();
+      const some = /^bone|^move/m.test(text);
+      host.tell(!some ? ['まだ動きません。点を引いてください。', 'Nothing moves yet. Pull a dot.'] : [`姿 ${n}・${text.length} 文字・ずれ ${Math.round(off)}° まで`, `${n} pose${n > 1 ? 's' : ''}, ${text.length.toLocaleString('en')} characters, at most ${Math.round(off)}° off.`]);
+      return some;
+    };
+    const change = act => { E()._vox_posing_change(); act(); ++did; stop(); stale = true; write(); panel.draw(); };
+    const stop = () => { if (playing) { values.at = Math.round(Math.min(1, now()) * 100) % (values.loops ? 100 : 101); playing = 0; stale = true; } };
+    const nameOf = i => bench.names[i] || `${i + 1}`, twinOf = i => /\.[lr]$/.test(bench.names[i] ?? '') ? bench.names.indexOf(bench.names[i].replace(/[lr]$/, c => c === 'l' ? 'r' : 'l')) : -1;
+    const tick = t => {
+      running = requestAnimationFrame(tick);
+      if (document.hidden || t - wasIn < (playing ? 80 : 40) || !(stale || playing)) return;
+      wasIn = t; stale = false;
+      look(now());
+    };
+    const end = () => cancelAnimationFrame(running);
+    look(0);
+    host.frame(words(1), big);
+    host.view.zoom *= 1.25;
+    panel.open({
+      title: ['姿勢', 'Pose'], values,
+      rows: v => {
+        const poses = moments();
+        return [
+          { k: 'at', name: ['いつ', 'Moment'], from: 0, to: 100, show: a => `${a}%` },
+          { type: 'choice', k: 'at', name: ['決めた姿', 'Poses so far'], options: poses.map(p => [p, `${p}%`]), then: () => { playing = 0; panel.draw(); } },
+          { type: 'button', name: playing ? ['止める', 'Stop'] : ['動かす', 'Play it'], act: () => { if (playing) stop(); else playing = performance.now() - values.at * values.seconds; panel.draw(); } },
+          { type: 'note', name: ['点を引くと体が動きます。腰の点は、足を残して体を動かします。上げすぎると跳びます。', 'Pull a dot. The one at the hips moves the body while the feet stay, and jumps if you pull it high enough. Drag anywhere else to turn the view.'] },
+          { type: 'choice', k: 'both', name: ['左右', 'Left and right'], options: [[0, ['別々に', 'each by itself']], [1, ['同じに', 'both alike']]] },
+          ...(held >= 0 ? [[15, ['左へひねる', 'to the left']], [-15, ['右へひねる', 'to the right']]].map(([by, w]) => ({ type: 'button', name: [`${nameOf(held)} を${w[0]}`, `Turn ${nameOf(held)} ${w[1]}`], act: () => change(() => E()._vox_posing_twist(held, by, v.at / 100, v.both)) })) : []),
+{ type: 'button', name: ['今の姿で決める', 'Keep it as it is at this moment'], act: () => change(() => E()._vox_posing_pin(v.at / 100)) },
+          { type: 'button', name: ['この姿を消す', 'Take away the pose of this moment'], act: () => { if (playing || !moments().includes(v.at % (v.loops ? 100 : 101))) return host.tell(['ここに決めた姿はありません。', 'No pose was made at this moment.']); change(() => E()._vox_posing_unpin(v.at / 100)); } },
+          ...(v.loops ? [{ type: 'button', name: ['半周あとに左右逆の姿', 'The same half way on, with the sides swapped'], act: () => change(() => { const to = (v.at + 50) % 100; E()._vox_posing_swapped(v.at / 100, to / 100); v.at = to; }) }] : []),
+          ...(did ? [{ type: 'button', name: ['一つ戻す', 'Take back the last change'], act: () => { E()._vox_posing_undo(); --did; stop(); stale = true; write(); panel.draw(); } }] : []),
+          { k: 'seconds', name: ['長さ', 'How long'], from: 2, to: 100, show: a => host.english ? `${(a / 10).toFixed(1)} s` : `${(a / 10).toFixed(1)} 秒` },
+          ...(base ? [] : [{ type: 'choice', k: 'loops', name: ['くり返し', 'Again and again'], options: [[1, ['くり返す', 'yes']], [0, ['一度', 'once']]] }])
+        ];
+      },
+      change(v) {
+        if (playing && v.at !== wasAt) { playing = 0; panel.draw(); }
+        wasAt = v.at;
+        E()._vox_posing_about(v.seconds / 10, v.loops); stale = true; if (!hold) write();
+      },
+      done() {
+        end();
+        noDots();
+        if (!write()) { back(); return host.frame(shown(), bench.levels); }
+        bench.motions = [text, ...own.filter(t => titleOf(t) !== name)].slice(0, 24);
+        host.edited(before, true);
+        moves({ text });
+      },
+      cancel() { end(); back(); host.frame(shown(), bench.levels); }
+    });
+    look3(() => {
+      if (!hold) { // Not two on top of each other. Those closer to the hips come first.
+        const near = [];
+        list = playing ? [] : handles.filter(h => { const [x, y] = host.view.project(h.at); if (near.some(q => Math.hypot(q[0] - x, q[1] - y) < (/\d/.test(nameOf(h.piece)) ? 17 : 9))) return false; near.push([x, y]); return true; });
+      } else list = list.map(l => handles.find(h => h.piece === l.piece) ?? l);
+      const at = i => list.findIndex(h => h.piece === i);
+      return { on: at(held), twin: values.both && held >= 0 ? at(twinOf(held)) : -1, name: held >= 0 ? nameOf(held) : '', joints: list.map(h => ({ at: h.at, from: h.from })) };
+    }, {
+      take(i) { stop(); held = list[i].piece; hold = list[i].at; moved = false; E()._vox_posing_change(); },
+      move(_, x, y) { // As far away as it was when it was taken hold of
+        const [ex, ey, ez, ...way] = host.view.ray(x, y), far = (hold[0] - ex) * way[0] + (hold[1] - ey) * way[1] + (hold[2] - ez) * way[2], to = [ex + way[0] * far, ey + way[1] * far, ez + way[2] * far];
+        if (!moved && Math.hypot(...to.map((v, a) => v - hold[a])) < 0.5) return;
+        moved = true;
+        E()._vox_posing_pull(held, ...outOf(to), values.at / 100, values.both);
+        stale = true;
+      },
+      leave() { hold = null; if (moved) { ++did; write(); } else E()._vox_posing_undo(); stale = true; panel.draw(); }
+    });
     running = requestAnimationFrame(tick);
   }
   const shown = () => { lend(); E()._vox_pieces_show(); return words(1); };

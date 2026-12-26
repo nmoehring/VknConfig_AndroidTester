@@ -63,6 +63,8 @@ class MainActivity : AppCompatActivity() {
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
             view.setPadding(0, 0, 0, keyboard.bottom)
             val k = resources.displayMetrics.density
+            // Where Android listens for the way home, even while its bars are hidden
+            strip = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom / k
             clear = "[${camera.top / k},${camera.right / k},${camera.bottom / k},${camera.left / k}]"
             tellPage()
             WindowInsetsCompat.CONSUMED
@@ -81,7 +83,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Top, right, bottom and left, in the page's own pixels. The page may read it before or after it is ready. */
     private var clear = "[0,0,0,0]"
-    private fun tellPage() { page?.evaluateJavascript("window.clearOf=$clear;window.dispatchEvent(new Event('clearof'))", null) }
+    private var strip = 0f
+    private fun tellPage() { page?.evaluateJavascript("window.clearOf=$clear;window.gestureStrip=$strip;window.dispatchEvent(new Event('clearof'))", null) }
 
     @SuppressLint("SetJavaScriptEnabled") // It is our own page
     private fun open() {

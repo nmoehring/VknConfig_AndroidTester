@@ -17,6 +17,7 @@
 #include "Voxigen/include/VoxPerson.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
 #include "Voxigen/include/VoxMotion.hpp"
+#include "Voxigen/include/VoxPosing.hpp"
 #include "Voxigen/include/VoxWalker.hpp"
 #include "Voxigen/include/VoxWorkshop.hpp"
 
@@ -756,6 +757,46 @@ extern "C"
             for (double v : {at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.x, c.y, c.z}) out.push_back(static_cast<float>(v));
         }
         return out.data();
+    }
+    // --- Posing by hand (see VoxPosing.hpp). Moments go from 0 to 1.
+    static std::unique_ptr<voxigen::Posing> g_posing;
+    /// With the puppet, and the motion that was read last, or none at all if still
+    EMSCRIPTEN_KEEPALIVE void vox_posing_begin(int still) { g_posing = std::make_unique<voxigen::Posing>(g_puppet, still ? voxigen::Motion{} : g_motion); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_about(float seconds, int loops) { g_posing->motion().seconds = seconds, g_posing->motion().loops = loops != 0; }
+    /// What can be taken hold of: how many, and then the piece, its far end and its joint for each
+    EMSCRIPTEN_KEEPALIVE const float *vox_posing_handles(float moment)
+    {
+        static std::vector<float> out;
+        const auto all = g_posing->handles(moment);
+        out = {static_cast<float>(all.size())};
+        for (const auto &h : all)
+            for (double v : {static_cast<double>(h.piece), h.at.x, h.at.y, h.at.z, h.from.x, h.from.y, h.from.z}) out.push_back(static_cast<float>(v));
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_change() { g_posing->begin(); }
+    EMSCRIPTEN_KEEPALIVE int vox_posing_undo() { return g_posing->undo(); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_pull(int piece, float x, float y, float z, float moment, int both) { g_posing->pull(piece, {x, y, z}, moment, both != 0); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_twist(int piece, float degrees, float moment, int both) { g_posing->twist(piece, degrees, moment, both != 0); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_pin(float moment) { g_posing->pin(moment); }
+    EMSCRIPTEN_KEEPALIVE int vox_posing_unpin(float moment) { return g_posing->unpin(moment); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_swapped(float from, float to) { g_posing->swapped(from, to); }
+    EMSCRIPTEN_KEEPALIVE const float *vox_posing_moments() // How many, and which
+    {
+        static std::vector<float> out;
+        const auto all = g_posing->moments();
+        out = {static_cast<float>(all.size())};
+        for (double m : all) out.push_back(static_cast<float>(m));
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_show(float moment, int levels, int fine) { g_shown = g_puppet.drawn(g_posing->pose(moment), static_cast<uint32_t>(levels), 1 << fine); }
+    /// Puts it into words, under the name in vox_text. Returns how many degrees they are off.
+    EMSCRIPTEN_KEEPALIVE float vox_posing_write(float close)
+    {
+        double off = 0;
+        voxigen::Motion made = g_posing->written(close, &off);
+        made.name = g_text;
+        g_text = made.write();
+        return static_cast<float>(off);
     }
     EMSCRIPTEN_KEEPALIVE float vox_puppet_hips() { return static_cast<float>(g_puppet.hips()); }
 
