@@ -974,6 +974,7 @@ extern "C"
     /// The motion's words, with what was learned in them
     EMSCRIPTEN_KEEPALIVE void vox_teach_write() { voxigen::Motion m = g_motion; g_knows.write(m); g_text = m.write(); }
 
+    static double g_placedWay = 0;
     /// Puts the one that is shown somewhere, on its feet. In a world its voxels are that long.
     EMSCRIPTEN_KEEPALIVE int vox_follow_place(float x, float z, float way, float moment, float scale, int inWorld)
     {
@@ -1007,7 +1008,7 @@ extern "C"
         }
         if (inWorld && g_place)
             g_follower->amid([k](voxigen::Vec3 p) { const auto at = g_follower->at() * k; return wallAt(p * k, g_field ? g_field->height(at.x / k, at.z / k) * k + g_lift : floorAt(at.x, at.z, at.y)); }, 1.0 / (g_fine * k));
-        g_follower->place(x / k, z / k, way, moment);
+        g_follower->place(x / k, z / k, way, moment), g_placedWay = way;
         return g_follower->stands();
     }
     /// In a world whose field was made: a start near there, x and z, and a way with room ahead. again: another one than the nearest.
@@ -1050,14 +1051,14 @@ extern "C"
         return g_follower->fallen() ? 1 : g_follower->givesUp() ? 2 : 0;
     }
     /// How the one that is shown feels: what is left of its energy, how much it hurts, and what hurts most: 0 nothing, 1 a joint, 2 rubbing, 3 how it landed.
-    /// Then what it spends next to what the motion takes.
+    /// Then what it spends next to what the motion takes, and how fast it goes next to how fast that goes.
     EMSCRIPTEN_KEEPALIVE const float *vox_follow_feel()
     {
-        static std::array<float, 4> out;
+        static std::array<float, 5> out;
         const auto a = g_follower->aches();
         const std::array<double, 3> each{0.9 * a[0], 4 * a[1], 1.5 * a[2]};
         const auto most = std::max_element(each.begin(), each.end());
-        out = {static_cast<float>(g_follower->energy()), static_cast<float>(g_follower->pain()), *most > 0.1 ? 1.0f + static_cast<float>(most - each.begin()) : 0.0f, static_cast<float>(g_follower->spends() / std::max(1e-6, g_follower->needs()))};
+        out = {static_cast<float>(g_follower->energy()), static_cast<float>(g_follower->pain()), *most > 0.1 ? 1.0f + static_cast<float>(most - each.begin()) : 0.0f, static_cast<float>(g_follower->spends() / std::max(1e-6, g_follower->needs())), static_cast<float>(g_follower->pace())};
         return out.data();
     }
     /// The same in a world. The numbers are those of vox_motion_step, after whether it has fallen and which way it faces.
@@ -1067,7 +1068,7 @@ extern "C"
         static std::vector<float> out;
         if (g_follower->ended()) { if (++g_ended > 60) g_follower->again(), g_ended = 0; }
         else g_ended = 0;
-        g_follower->steer(way + g_follower->base());
+        g_follower->steer(way - g_placedWay + g_follower->base()); // way is where it should face in the world, and base() what to steer to for the way it was placed
         const double k = scale / g_follower->scale(), own = 1 / k;
         g_ghosts.clear();
         std::vector<const voxigen::Rig *> people;

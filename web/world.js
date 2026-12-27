@@ -1069,7 +1069,7 @@ void main() {
       else if (!m.fell) m.way += steps * (0.02 * engine._vox_follow_avoid() + (m.turns ?? 0) / 60 * Math.PI / 180);
     } else {
     if (m.way === undefined) engine._vox_field_use(0);
-    if (m.way === undefined) put(middle - (moves ? wide : 0), middle, (moves ? -Math.PI / 2 : Math.PI) - aside);
+    if (m.way === undefined) { const a = Math.atan2(walker.z - middle, walker.x - middle) + 0.9; moves ? put(middle + Math.cos(a) * wide, middle + Math.sin(a) * wide, a + Math.PI / 2 - aside) : put(middle, middle, Math.PI - aside); } // Past whoever watches, and not into them
     const { x, z } = b.parts[0], far = Math.hypot(x - middle, z - middle), round = Math.atan2(z - middle, x - middle);
     if (m.recorded && !moves && far > place.n * 0.42) put(middle, middle, m.way);
     if (m.fell > 130) put(far > wide * 1.8 ? middle : x, far > wide * 1.8 ? middle : z, m.way);
