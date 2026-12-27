@@ -674,7 +674,7 @@ onmessage = async ({ data }) => {
   }
   // Where it practises, and whether anybody shows it how. text is a motion, or nothing at all: then it finds its own way.
   const GROUNDS = [['flat', ['平ら', 'flat']], ['hills', ['丘', 'hills']], ['steps', ['段々', 'steps']], ['rubble', ['がれき', 'rubble']], ['slope', ['坂', 'a slope']]];
-  const USUAL = { grounds: ['flat'], much: 50, gravity: 100, most: 0, shoves: 100, yield: 0, urge: 0, match: 50, grip: 100, sway: 0, wind: 0, carry: 0, pack: 0, dizzy: 0 };
+  const USUAL = { grounds: ['flat'], much: 50, gravity: 100, most: 0, shoves: 100, yield: 0, urge: 0, match: 50, grip: 100, sway: 0, wind: 0, carry: 0, pack: 0, dizzy: 0, energy: 140, pain: 50 };
   function practiceOf(text) { // The words after practice: kinds of ground, how rough they are, and pairs of a name and a number
     const w = /^practice (.+)$/m.exec(text ?? '')?.[1].trim().split(/\s+/), p = { ...USUAL };
     if (!w) return p;
@@ -683,7 +683,7 @@ onmessage = async ({ data }) => {
     if (!p.grounds.length) p.grounds = ['flat'];
     return p;
   }
-  const practiceLine = p => `practice ${p.grounds.join(' ')} ${p.much} gravity ${p.gravity}${p.most > p.gravity ? ` to ${p.most}` : ''} shoves ${p.shoves}${['yield', 'urge', 'match', 'grip', 'sway', 'wind', 'carry', 'pack', 'dizzy'].map(k => p[k] === USUAL[k] ? '' : ` ${k} ${p[k]}`).join('')}`;
+  const practiceLine = p => `practice ${p.grounds.join(' ')} ${p.much} gravity ${p.gravity}${p.most > p.gravity ? ` to ${p.most}` : ''} shoves ${p.shoves}${['yield', 'urge', 'match', 'grip', 'sway', 'wind', 'carry', 'pack', 'energy', 'pain', 'dizzy'].map(k => p[k] === USUAL[k] ? '' : ` ${k} ${p[k]}`).join('')}`;
   const placeOf = text => /^in (\S+)/m.exec(text ?? '')?.[1] ?? '';
   const whereOf = (p, i) => {
     const rough = p.grounds.filter(g => g !== 'flat').map(g => GROUNDS.find(o => o[0] === g)[1][i]);
@@ -765,6 +765,9 @@ onmessage = async ({ data }) => {
         { type: 'choice', k: 'top', name: ['どのネットワークで', 'What learns it'], options: [[1, ['上に新しい網', 'a new network on top']], [0, ['同じ網のまま', 'the same network goes on']]], then: again },
         ...(v.top ? [{ type: 'choice', k: 'size', name: ['新しい網の大きさ', 'How large the new one is'], options: [[0, ['育つ（6〜16）', 'it grows, 6 to 16']], [4, '4'], [6, '6'], [10, '10'], [16, '16']] }] : []),
         { type: 'choice', k: 'loose', name: ['下の網', 'Those below it'], options: [[0, ['変えない', 'stay as they are']], [1, ['少し変わる', 'change a little']], [2, ['自由に変わる', 'change freely']]] },
+        { k: 'energy', name: ['使える力', 'Energy it gets'], from: 100, to: 400, show: a => a >= 400 ? host.english ? 'as much as it likes' : 'いくらでも' : host.english ? `${a}% of what it takes` : `必要な分の${a}%` },
+        { k: 'pain', name: ['痛みに耐える', 'Pain it bears'], from: 5, to: 100, show: a => a >= 100 ? host.english ? 'anything' : '何でも' : between(a, [['すぐやめる', 'hardly any'], ['少し', 'a little'], ['普通', 'as people do'], ['かなり', 'a lot'], ['とても', 'very much']]) },
+        { type: 'note', name: ['動く、持ち上げる、手足を伸ばしたままにする、こする。どれも力を使います。力は少しずつ戻ります。関節の無理、肌のこすれ、強い着地は痛みます。力が尽きるか痛すぎると、その回は終わりです。', 'Moving, lifting, holding a limb out and rubbing all cost energy, which comes back little by little. Bent joints, chafing and hard landings hurt. A try ends when the energy is gone or it hurts too much.'] },
         { type: 'choice', k: 'more', name: ['体と世界', 'Body and world'], options: [[0, ['普通', 'usual']], [1, ['決める', 'choose']]], then: again },
         ...(v.more || ['gravity', 'grip', 'sway', 'wind', 'carry', 'pack', 'dizzy', 'urge'].some(k => was[k] !== USUAL[k]) ? [
           ...(v.world ? [] : [{ k: 'gravity', name: ['重力・最低', 'Gravity, at least'], from: 10, to: 250, show: planet }, { k: 'most', name: ['重力・最高', 'Gravity, at most'], from: 10, to: 250, show: a => a <= v.gravity ? host.english ? 'the same' : '同じ' : planet(a) }]),
@@ -821,6 +824,8 @@ onmessage = async ({ data }) => {
     E()._vox_teach_set(how.top ? 1 : 0, how.size, how.most, how.loose, how.level);
     const state = () => { const at = E()._vox_teach_state() >> 2, h = E().HEAPF32; return { tries: h[at], many: h[at + 1], round: h[at + 2], level: h[at + 3], grown: h[at + 4], nets: h[at + 5], neurons: h[at + 6], links: h[at + 7], all: h[at + 8] }; };
     const TRIES = state().tries, shape = () => { E()._vox_teach_shape(); return getText(); };
+    let felt = [1, 0, 0, 0], shownIn = 0;
+    const feels = () => felt;
     let team = null, on = true, over = false, running = 0, wasIn = 0, due_ = 0, fell = 0, tries = 0, spent = 0, stays = null, well = 0, lock = null, best = null, lastGrown = -1, form = '';
     const numbers = () => { const n = state().many, at = E()._vox_teach_numbers() >> 2; return E().HEAPF32.slice(at, at + n); };
     const pause = ms => new Promise(done => setTimeout(done, ms));
@@ -887,7 +892,12 @@ onmessage = async ({ data }) => {
       const down = E()._vox_follow_show(Math.floor(due_), big, bench.fine);
       due_ %= 1;
       host.look(words(1), big, 0);
-      if (down && !fell) fell = t;
+      { // What it spends goes up and down all the time, so that is shown as it is on the whole
+        const at = E()._vox_follow_feel() >> 2, h = E().HEAPF32;
+        felt = [h[at], h[at + 1], h[at + 2] || (h[at + 1] > 0.05 ? felt[2] : 0), felt[3] + (h[at + 3] - felt[3]) * 0.1];
+        if (t - shownIn > 250) { shownIn = t; panel.live(); }
+      }
+      if (down && !fell) { fell = t; if (down === 2) host.tell(felt[0] <= 0 ? ['力が尽きました。', 'Out of energy.'] : ['痛すぎてやめました。', 'It hurt too much, so it stopped.']); }
       if (fell && t - fell > 1100) place();
     };
     const end = () => { over = true; cancelAnimationFrame(running); team?.forEach(w => w.terminate()); lock?.then?.(l => l?.release?.()).catch(() => {}); };
@@ -911,6 +921,8 @@ onmessage = async ({ data }) => {
         { type: 'meter', now: () => [['一人で立っていられる', 'Stays up by itself'], stays ?? 0, stays === null ? '…' : host.english ? `${(stays * 9).toFixed(1)} of 9 s` : `${(stays * 9).toFixed(1)} / 9 秒`] },
         { type: 'meter', now: () => [about.free ? ['うまく進む', 'Gets on well'] : ['うまくできている', 'Does it well'], well, pc(stays === null ? null : well)] },
         { type: 'meter', now: () => { const { level } = state(), much = level < 1 ? level : level - 1; return [level < 1 ? ['手を離していく', 'Learns without being held'] : ['押されても平気', 'Learns to take pushes'], much, pc(much)]; } },
+        ...(place_.energy < 400 ? [{ type: 'meter', now: () => { const [left, , , spends] = feels(); return [['力の残り', 'Energy left'], left, host.english ? `spends ${Math.round(spends * 100)}%` : `消費 ${Math.round(spends * 100)}%`]; } }] : []),
+        ...(place_.pain < 100 ? [{ type: 'meter', now: () => { const [, hurts, what] = feels(); return [['痛み', 'Pain'], hurts, what ? [['関節', 'a joint'], ['こすれ', 'chafing'], ['着地', 'landing']][what - 1][host.english ? 1 : 0] : '']; } }] : []),
         { type: 'said', now: () => team ? [`${tries.toLocaleString('en')} 回試しました。${Math.round(spent / 1000)} 秒。`, `${tries.toLocaleString('en')} tries in ${Math.round(spent / 1000)} s${team.length > 1 ? `, ${team.length} at a time` : ''}.`] : ['準備中です。', 'Getting ready.'] },
         { type: 'said', now: () => { const s = state(); return s.nets < 2 ? ['網は一つ。', 'One network.'] : [`網は ${s.nets}。一番上は神経 ${s.neurons}、下の ${s.links} 本とつながる。`, `${s.nets} networks. The top one has ${s.neurons} neurons${s.grown ? `, grown ${s.grown}×` : ''}, and listens to the ${s.links} below that do the most.`]; } },
         { type: 'button', name: on ? ['休む', 'Pause'] : ['続ける', 'Go on'], act: () => { on = !on; panel.draw(); } },

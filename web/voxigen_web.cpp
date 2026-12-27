@@ -1047,7 +1047,18 @@ extern "C"
         if (g_follower->ended()) g_follower->again();
         const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
         g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine, g_follower->floor());
-        return g_follower->fallen();
+        return g_follower->fallen() ? 1 : g_follower->givesUp() ? 2 : 0;
+    }
+    /// How the one that is shown feels: what is left of its energy, how much it hurts, and what hurts most: 0 nothing, 1 a joint, 2 rubbing, 3 how it landed.
+    /// Then what it spends next to what the motion takes.
+    EMSCRIPTEN_KEEPALIVE const float *vox_follow_feel()
+    {
+        static std::array<float, 4> out;
+        const auto a = g_follower->aches();
+        const std::array<double, 3> each{0.9 * a[0], 4 * a[1], 1.5 * a[2]};
+        const auto most = std::max_element(each.begin(), each.end());
+        out = {static_cast<float>(g_follower->energy()), static_cast<float>(g_follower->pain()), *most > 0.1 ? 1.0f + static_cast<float>(most - each.begin()) : 0.0f, static_cast<float>(g_follower->spends() / std::max(1e-6, g_follower->needs()))};
+        return out.data();
     }
     /// The same in a world. The numbers are those of vox_motion_step, after whether it has fallen and which way it faces.
     static int g_ended = 0;
