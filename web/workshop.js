@@ -347,6 +347,22 @@ function makeWorkshop(host) {
       leave(really) { const { i, p } = at; at = null; if (really && moved) { goes(i, p); panel.draw(); } }
     });
   }
+  function gait(text) { // For those who live in the worlds
+    const fell = PEOPLE.map((_, look) => { putText(text); return E()._vox_person_trial(look); }), values = { who: -1 }, next = () => { panel.close(); moves({ text }); };
+    if (fell.every(n => n < 0)) { host.tell(['この動きでは歩けません。前へ進み、くり返し、練習したものだけです。', "They can't walk like that. It has to go ahead, go round and round, and be learned."]); return next(); }
+    const looks = v => v.who < 0 ? [0, 1, 2, 3] : [v.who];
+    panel.open({
+      title: ['世界の人の歩き方', 'How people walk'], values, ok: ['こう歩かせる', 'Walk like this'],
+      rows: v => [
+        { type: 'choice', k: 'who', name: ['誰が', 'Who'], options: [[-1, ['みんな', 'everybody']], ...PEOPLE.map((w, i) => [i, w])], then: () => panel.draw() },
+        { type: 'note', name: ['店や町や、ほかの世界の人のことです。倒れたら自分で起きます。立つことと起きあがることは、前から知っています。', 'This is for those in the shop, the town and other worlds. They stand and get up as they always did, and only walk like this.'] },
+        ...looks(v).map(i => ({ type: 'said', now: () => fell[i] < 0 ? [`${PEOPLE[i][0]}：歩けません。`, `The ${PEOPLE[i][1]} can't.`] : [`${PEOPLE[i][0]}：1 分で ${fell[i]} 回倒れました。`, `The ${PEOPLE[i][1]} fell ${fell[i] === 1 ? 'once' : `${fell[i]} times`} in a minute of trying it.`] })),
+        ...(looks(v).some(host.gaitIsOwn) ? [{ type: 'button', name: ['元の歩き方に戻す', 'Walk as they did before'], act: () => { host.setGait(looks(v), null); host.tell(['元に戻しました。', 'As they did before.']); next(); } }] : [])
+      ],
+      done(v) { if (host.setGait(looks(v).filter(i => fell[i] >= 0), text)) host.tell(['次に世界へ行くと、こう歩きます。', 'They walk like that the next time you go there.']); next(); },
+      cancel: next
+    });
+  }
   function character(text) { // The body, its motions and its nerves, all in one, with a name
     const was = bench.id ? bench.name : null, values = { name: was ?? '' }, next = () => { panel.close(); moves({ text }); };
     panel.open({
@@ -374,9 +390,10 @@ function makeWorkshop(host) {
     bench.motions = own;
     const first = from?.text ?? own[0] ?? host.motions().find(t => /Relaxed walk$/m.test(t)) ?? host.motions()[0];
     const all = clips.length ? clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })) : [{ text: first, name: titleOf(first), mine: own.includes(first) }];
-    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100, exact: 1, place: '' };
+    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100, exact: 1, place: '', loopNow: -1 };
     let about = null, text = '', off = 0, fallen = 0, given = null, began = performance.now(), running = 0, wasIn = 0, frames = 1;
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+    let holding = false;
     const read = t => { putText(t); if (E()._vox_motion()) { host.tell([getText(), getText()]); return null; } return JSON.parse(getText()); };
     const choose = v => {
       const one = all[v.which];
@@ -395,6 +412,7 @@ function makeWorkshop(host) {
       if (about?.free) { useField(null); E()._vox_teach_begin(0); E()._vox_follow_place(0, 0, 0, 0, 1, 0); host.tell([`${text.length} 文字・自分で見つけた動き`, `${text.length} characters. It found this out by itself.`]); }
       else if (about) {
         const missing = about.bones.filter(b => bench.names.includes(b)).length;
+        if (about) { const was = loop && [loop.from, loop.to]; loop = null; bar.set(text, about.seconds); if (was && !bar.whole()) setLoop(...was); }
         host.tell(one.clip ? [`${text.length} 文字・ずれ ${Math.round(off)}° まで・骨 ${missing}`, `${text.length.toLocaleString('en')} characters, at most ${Math.round(off)}° off. ${missing} bones move.`] : missing ? [`${text.length} 文字・骨 ${missing} 本が動きます。`, `${text.length} characters. ${missing} of ${bench.names.length} bones move.`] : ['合う骨がありません。', 'None of its bones are in this model. Name them under Pieces.']);
       }
     };
@@ -411,9 +429,27 @@ function makeWorkshop(host) {
       }
       if (!framed) E()._vox_motion_show(0, big, bench.fine);
       if (!framed) { framed = true; host.frame(words(1), big); }
-      E()._vox_motion_show((now - began) / 1000 * values.speed / 100, big, bench.fine);
+      const it = loop?.about ?? about, t = bar.held !== null ? 0 : ((now - began) / 1000 * values.speed / 100) % (it.seconds + (it.loops ? 0 : 0.6));
+      if (bar.held !== null) { if (!holding) { holding = true; read(text); } E()._vox_motion_show(Math.min(about.seconds - 0.001, bar.held / 100 * about.seconds), big, bench.fine); bar.head = bar.held; } // A finger holds it there
+      else { if (holding) { holding = false; if (loop) read(loop.text); began = now; } E()._vox_motion_show(t, big, bench.fine); bar.head = loop ? loop.from + (loop.to - loop.from) * Math.min(1, t / it.seconds) : 100 * Math.min(1, t / it.seconds); }
+      bar.draw();
       host.look(words(1), big, 0);
     };
+    // The bar, and what goes round between its marks, if they were moved
+    let loop = null, bar = null;
+    const setLoop = (from, to) => {
+      loop = null;
+      about = read(text);
+      values.loopNow = -1;
+      if (!about || bar.whole()) return void (began = performance.now());
+      E()._vox_motion_part(from, to, 1);
+      const words_ = getText().replace(/^motion .*$/m, `motion ${plainName(text).map((t, i, w) => `${t}${i || w.length < 2 ? ' loop' : 'の輪'}`).join(' / ')}`), it = read(words_);
+      if (!it) return void read(text);
+      values.loopNow = loopsOf(text).findIndex(l => Math.abs(l.from - from) + Math.abs(l.to - to) < 0.5); if (values.loopNow < 0) values.loopNow = null;
+      loop = { from, to, text: words_, about: it }; began = performance.now();
+      host.tell(bar.off() <= FAIR ? [`${it.seconds.toFixed(2)} 秒の輪。`, `A loop of ${it.seconds.toFixed(2)} s. What was left between its ends is spread over it.`] : ['端がまだ離れています。緑の所が合います。', "Its ends are still far apart. They meet where the bar is green."]);
+    };
+    bar = playBar(setLoop, () => panel.draw());
     const stop = () => { cancelAnimationFrame(running); };
     const keepIt = () => {
       const name = titleOf(text), at = own.findIndex(t => titleOf(t) === name);
@@ -425,6 +461,13 @@ function makeWorkshop(host) {
       title: ['動き', 'Motions'], values,
       rows: v => [
         ...(all.length > 1 ? [{ type: 'choice', k: 'which', name: ['動き', 'Motion'], options: all.map((m, i) => [i, m.name]), then: () => { began = performance.now(); panel.draw(); } }] : [{ type: 'said', now: () => [host.said(all[0].name), host.said(all[0].name)] }]),
+        ...(about?.free || /^free\b/m.test(all[v.which].text ?? '') ? [] : [{ type: 'stage', stage: bar.el },
+          ...(loop ? [
+            { type: 'button', name: ['この輪を練習する', 'Practise this loop'], act: () => { const { from, to } = loop; stop(); panel.close(); practise(text, false, false, [from, to]); } },
+            ...(loopsOf(text).some(l => Math.abs(l.from - loop.from) + Math.abs(l.to - loop.to) < 0.5) ? [{ type: 'button', name: ['この輪を忘れる', 'Forget this loop'], act: () => { keepLoop(text, { from: loop.from, to: loop.to, gone: true }); values.loopNow = null; panel.draw(); } }] : [{ type: 'button', name: ['この輪を覚えておく', 'Remember this loop'], act: () => { keepLoop(text, { from: loop.from, to: loop.to }); values.loopNow = loopsOf(text).length - 1; host.tell(['動きはそのままで、輪を覚えました。', 'Remembered beside the motion, which stays as it is.']); panel.draw(); } }]),
+            { type: 'button', name: ['別の動きとして写す', 'Copy it as a motion of its own'], act: () => { const t = loop.text; stop(); panel.close(); bench.motions = [t, ...own.filter(o => titleOf(o) !== titleOf(t))].slice(0, 24); host.edited(before, true); moves({ text: t }); } }]
+            : [{ type: 'button', name: ['輪になる所を探す', 'Find where it goes round best'], act: () => { const r = roundOf(text); if (r) { bar.go(r.from, r.to); panel.draw(); } } }]),
+          ...(loopsOf(text).length ? [{ type: 'choice', k: 'loopNow', name: ['覚えた輪', 'Loops you marked'], options: [[-1, ['全部', 'the whole motion']], ...loopsOf(text).map((l, i) => [i, `${((l.to - l.from) / 100 * (about?.seconds ?? 1)).toFixed(2)} s`])], then: i => { const l = loopsOf(text)[i]; if (l) bar.go(l.from, l.to); else bar.go(0, 100); panel.draw(); } }] : [])]),
         { type: 'button', name: ['ほかの動きを選ぶ', 'Choose another motion'], act: () => { stop(); panel.close(); find(from); } },
         ...(all[v.which].clip ? [
           { type: 'choice', k: 'loop', name: ['くり返し', 'Again and again'], options: [[3, ['自動', 'guess']], [1, ['くり返す', 'yes']], [0, ['一度', 'once']], [2, ['輪を探す', 'find a loop in it']]] },
@@ -439,6 +482,7 @@ function makeWorkshop(host) {
         { type: 'heading', name: ['神経', 'Nerves'] },
         { type: 'button', name: [`神経（${nets.length + ours().length}）`, `Nerves (${nets.length + ours().length})`], act: () => { stop(); if (!about) return; const t = all[v.which].clip ? text : all[v.which].text; panel.close(); networks(t, !!all[v.which].mine); } },
         ...([all[v.which].text ?? '', ...own].some(mindOf) ? [{ type: 'button', name: ['登場人物として残す', 'Save it as a character'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); character(text); } }] : []),
+        ...(mindOf(all[v.which].text ?? '') && about?.loops && about.go >= 25 ? [{ type: 'button', name: ['世界の人をこう歩かせる', 'Let people in the worlds walk like this'], act: () => { stop(); panel.close(); keepIt(); gait(text); } }] : []),
         { type: 'heading', name: ['動きを変える', 'Change the motion'] },
         ...(/^free\b/m.test(all[v.which].text ?? '') ? [] : [{ type: 'button', name: ['手で姿を直す', 'Pose it by hand'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; pose(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } }]),
         ...(all[v.which].text && !/^free\b/m.test(all[v.which].text) ? [{ type: 'button', name: ['一部だけの写しを作る', 'Make a copy of a part of it'], act: () => { stop(); if (!about) return; panel.close(); part_(text); } }] : []),
@@ -649,6 +693,88 @@ onmessage = async ({ data }) => {
   const goBack = () => { back(); if (!host.left()) host.frame(bench.pieces ? shown() : bench.words, bench.levels); };
   const motions = () => host.library.choose(text => moves({ text }), goBack, player()); // From the menu, straight into them
   const nerves = () => networks(null, false);
+  // --- the playing bar: where in a motion it is, and two marks. Between them it goes round and round, and the bar shows where that would meet.
+  // The motion stays as it is. A loop is only from where to where, and can be remembered beside it.
+  const LOOPS = 'graphilator-loops', GOOD = 7, FAIR = 13; // Degrees off
+  let loops = {};
+  try { const l = JSON.parse(localStorage.getItem(LOOPS)); if (l && typeof l === 'object') loops = l; } catch { /* none yet */ }
+  const loopKey = text => `${plainName(text).at(-1)} ${/^seconds ([\d.]+)/m.exec(text)?.[1] ?? ''}`;
+  const loopsOf = text => text && Array.isArray(loops[loopKey(text)]) ? loops[loopKey(text)].filter(l => l.from >= 0 && l.to <= 100 && l.from < l.to) : [];
+  function keepLoop(text, l) {
+    const own = loopsOf(text).filter(o => Math.abs(o.from - l.from) + Math.abs(o.to - l.to) > 0.5);
+    loops[loopKey(text)] = l.gone ? own : [...own, l].slice(-12);
+    if (!loops[loopKey(text)].length) delete loops[loopKey(text)];
+    try { localStorage.setItem(LOOPS, JSON.stringify(loops)); } catch { host.tell(['保存できません。', "There is no room to keep it."]); }
+  }
+  function playBar(changed, released) { // changed(from, to) while a mark moves, released() after that
+    const el = document.createElement('div'), canvas = document.createElement('canvas'), MANY = 241, bar = { el, from: 0, to: 100, head: 0, held: null };
+    el.className = 'playbar';
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', host.english ? 'The motion from start to end, with two marks to make it go round' : '動きの始めから終わり。二つの印で輪にします');
+    let text = '', seconds = 1, meets = null, meetsFor = null, moving = null, lit = 99;
+    const load = () => { putText(text); return !E()._vox_motion(); };
+    function look(at) { if (meetsFor === at || !load()) return; const p = E()._vox_motion_meets(at, MANY) >> 2; meets = E().HEAPF32.slice(p, p + MANY); meetsFor = at; }
+    const offAt = v => meets?.[Math.round(v / 100 * (MANY - 1))] ?? 99, least = () => Math.min(50, 25 / seconds); // Percent. A quarter of a second is the shortest loop
+    bar.off = () => lit;
+    bar.whole = () => bar.from <= 0 && bar.to >= 100;
+    function draw() {
+      const w = canvas.clientWidth, h = canvas.clientHeight, more = Math.min(3, devicePixelRatio || 1), g = canvas.getContext('2d'), x = v => 14 + v / 100 * (w - 28);
+      if (!w) return;
+      if (canvas.width !== Math.round(w * more) || canvas.height !== Math.round(h * more)) { canvas.width = Math.round(w * more); canvas.height = Math.round(h * more); }
+      g.setTransform(more, 0, 0, more, 0, 0); g.clearRect(0, 0, w, h);
+      g.fillStyle = '#26331f22'; g.fillRect(x(0), 16, x(100) - x(0), 22);
+      if (meets) for (let i = 0; i < MANY - 1; ++i) { // Where the mark that moves could go: the greener, the better the ends meet
+        const v = i / (MANY - 1) * 100, o = meets[i], other = moving === 'from' ? bar.to : bar.from;
+        if (Math.abs(v - other) < least() || (moving === 'from' ? v > other : v < other) || o > FAIR * 1.3) continue;
+        g.fillStyle = `rgba(23,140,96,${Math.max(0.12, Math.min(1, 1.15 - o / (FAIR * 1.3)))})`; g.fillRect(x(v), 16, (x(100) - x(0)) / (MANY - 1) + 0.6, 22);
+      }
+      const good = !bar.whole() && lit <= FAIR;
+      g.strokeStyle = good ? '#178c60' : '#26331f'; g.lineWidth = good ? 4 : 2; g.strokeRect(x(bar.from), 16, x(bar.to) - x(bar.from), 22);
+      if (good) { g.shadowColor = '#35d99a'; g.shadowBlur = lit <= GOOD ? 14 : 6; g.strokeRect(x(bar.from), 16, x(bar.to) - x(bar.from), 22); g.shadowBlur = 0; }
+      g.fillStyle = '#b8365a'; g.fillRect(x(bar.head) - 1.5, 10, 3, 34);
+      for (const [v, s] of [[bar.from, 1], [bar.to, -1]]) { g.fillStyle = good ? '#178c60' : '#26331f'; g.beginPath(); g.moveTo(x(v), 14); g.lineTo(x(v) - s * 11, 14); g.lineTo(x(v) - s * 11, 40); g.lineTo(x(v), 40); g.closePath(); g.fill(); g.fillRect(x(v) - 1.5, 8, 3, 38); }
+      g.fillStyle = '#26331f'; g.font = '13px DotGothic16, monospace'; g.textAlign = 'left'; g.fillText(`${(bar.from / 100 * seconds).toFixed(2)} s`, 2, 62); g.textAlign = 'right'; g.fillText(`${(bar.to / 100 * seconds).toFixed(2)} s`, w - 2, 62);
+      g.textAlign = 'center'; g.fillText(bar.whole() ? '' : host.english ? `${((bar.to - bar.from) / 100 * seconds).toFixed(2)} s, ${lit <= FAIR ? `ends meet within ${Math.round(lit)}°` : `ends ${Math.round(lit)}° apart`}` : `${((bar.to - bar.from) / 100 * seconds).toFixed(2)} 秒・ずれ ${Math.round(lit)}°`, w / 2, 62);
+    }
+    function put(which, v) {
+      look(which === 'from' ? bar.to : bar.from);
+      moving = which;
+      bar[which] = which === 'from' ? Math.max(0, Math.min(bar.to - least(), v)) : Math.min(100, Math.max(bar.from + least(), v));
+      lit = bar.whole() ? 99 : offAt(bar[which]);
+    }
+    function settle() { // To the best place close by, if it nearly meets there
+      if (!moving || bar.whole()) return;
+      const wide = Math.max(1.5, Math.min(8, 30 / seconds)), at = bar[moving];
+      let best = at;
+      for (let i = 0; i < MANY; ++i) { const v = i / (MANY - 1) * 100; if (Math.abs(v - at) <= wide && (moving === 'from' ? v <= bar.to - least() : v >= bar.from + least()) && offAt(v) < offAt(best) - 0.2) best = v; }
+      if (offAt(best) <= FAIR && !(at <= 0 || at >= 100)) { put(moving, best); host.buzz?.(); }
+    }
+    const at = e => { const r = canvas.getBoundingClientRect(); return Math.max(0, Math.min(100, (e.clientX - r.left - 14) / (r.width - 28) * 100)); };
+    let grabbed = null;
+    canvas.addEventListener('pointerdown', e => {
+      const v = at(e), r = canvas.getBoundingClientRect(), near = m => Math.abs(m - v) / 100 * (r.width - 28);
+      grabbed = Math.min(near(bar.from), near(bar.to)) < 26 ? near(bar.from) < near(bar.to) || (near(bar.from) === near(bar.to) && v < bar.from) ? 'from' : 'to' : 'head';
+      canvas.setPointerCapture(e.pointerId); move(e);
+    });
+    function move(e) {
+      if (!grabbed) return;
+      if (grabbed === 'head') bar.held = Math.max(bar.from, Math.min(bar.to, at(e))); else { put(grabbed, at(e)); bar.held = bar[grabbed]; load(); }
+      draw();
+    }
+    canvas.addEventListener('pointermove', move);
+    for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { if (!grabbed) return; const g = grabbed; grabbed = null; bar.held = null; if (g !== 'head') { settle(); changed(bar.from, bar.to); released(); } draw(); });
+    const nudges = document.createElement('div');
+    for (const [k, by, w] of [['from', -1, ['始めを少し前へ', 'Start a little earlier']], ['from', 1, ['始めを少し後へ', 'Start a little later']], ['to', -1, ['終わりを少し前へ', 'End a little earlier']], ['to', 1, ['終わりを少し後へ', 'End a little later']]]) {
+      const b = document.createElement('button'); b.textContent = by < 0 ? '◂' : '▸'; b.setAttribute('aria-label', w[+host.english]);
+      b.addEventListener('click', () => { put(k, bar[k] + by * 100 / 30 / seconds); changed(bar.from, bar.to); released(); draw(); });
+      nudges.append(b); if (k === 'from' && by > 0) nudges.append(document.createElement('span'));
+    }
+    el.append(canvas, nudges);
+    Object.assign(bar, {
+      draw, set(t, s) { if (t !== text) { text = t; seconds = s; meets = meetsFor = moving = null; bar.from = 0; bar.to = 100; lit = 99; } },
+      go(from, to) { bar.from = from; bar.to = to; meetsFor = null; put('to', to); changed(bar.from, bar.to); draw(); }
+    });
+    return bar;
+  }
   function part_(base) { // Cuts a piece out of a motion, or makes it go round. The one it is from stays as it is.
     const own = bench.motions ?? [], before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), v0 = { from: 0, to: 100, loop: 0 };
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
@@ -804,13 +930,13 @@ onmessage = async ({ data }) => {
       return sum;
     }
   }
-  function practise(text = null, mine = false, onTop = false) {
+  function practise(text = null, mine = false, onTop = false, part = null) { // part: from where to where, to go round there
     noDots();
     if (!bench.names) return moves();
     const isFree = !text || /^free\b/m.test(text), was = practiceOf(text), number = k => +(new RegExp(`^${k} (-?[\\d.]+)`, 'm').exec(text ?? '')?.[1] ?? 0);
     const known = [...new Set([...(text && mindOf(text) ? [text] : []), ...nets.map(n => `motion ${n.name}\n${n.text}\n`), ...(bench.motions ?? []).map(host.library.long), ...host.motions()])].filter(t => mindOf(t)); // What it could start from
     const self = text && mindOf(text) ? 0 : -1, goal = number('turn') ? 2 : number('side') ? 1 : !text || number('go') ? 0 : 3;
-    const values = { ...was, places: was.grounds.reduce((n, g) => n | 1 << GROUNDS.findIndex(o => o[0] === g), 0), most: Math.max(was.most, was.gravity), alone: isFree ? 1 : 0, goal, fast: (goal === 2 ? Math.abs(number('turn')) : Math.abs(number('go') || number('side'))) || 100, from: self, top: self < 0 || onTop ? 1 : 0, size: 0, loose: 1, more: 0, world: placeOf(text), clip: 0, start: 0, stop: 100 };
+    const values = { ...was, places: was.grounds.reduce((n, g) => n | 1 << GROUNDS.findIndex(o => o[0] === g), 0), most: Math.max(was.most, was.gravity), alone: isFree ? 1 : 0, goal, fast: (goal === 2 ? Math.abs(number('turn')) : Math.abs(number('go') || number('side'))) || 100, from: self, top: self < 0 || onTop ? 1 : 0, size: 0, loose: 1, more: 0, world: placeOf(text), clip: part ? 2 : 0, start: part?.[0] ?? 0, stop: part?.[1] ?? 100 };
     const worlds = host.grounds();
     if (!worlds.some(g => g.id === values.world)) values.world = '';
     let field = null, fieldIs = '', loading = false;
@@ -858,7 +984,8 @@ onmessage = async ({ data }) => {
         ...(v.alone ? [{ type: 'choice', k: 'goal', name: ['目標', 'What it should do'], options: FREE, then: again }, ...(v.goal < 3 ? [{ k: 'fast', name: ['速さ', 'How fast'], from: 20, to: 220, show: a => v.goal === 2 ? `${a}°/s` : pc(a) }] : [])]
           : [{ k: 'match', name: ['大事なこと', 'What counts more'], from: 0, to: 100, show: a => between(a, [['倒れないことだけ', 'only staying up'], ['主に倒れないこと', 'mostly staying up'], ['両方', 'both'], ['主に動きの形', 'mostly the motion'], ['動きの形', 'the motion']]) }]),
         ...(v.alone ? [] : [{ type: 'choice', k: 'clip', name: ['どこを練習するか', 'Which part of it'], options: [[0, ['全部', 'all of it']], [1, ['一部だけ', 'only a part']], [2, ['一部を輪にして', 'a part, round and round']]], then: k => { if (k === 2 && v.start === 0 && v.stop === 100) { const r = roundOf(mindless(text)); if (r) [v.start, v.stop] = [r.from, r.to]; } panel.draw(); } }]),
-        ...(v.clip && !v.alone ? [{ k: 'start', name: ['始め', 'Starts at'], from: 0, to: 98, show: a => `${a}%` }, { k: 'stop', name: ['終わり', 'Ends at'], from: 2, to: 100, show: a => `${a}%` },
+        ...(v.clip && !v.alone ? [{ k: 'start', name: ['始め', 'Starts at'], from: 0, to: 98, show: a => `${Math.round(a)}%` }, { k: 'stop', name: ['終わり', 'Ends at'], from: 2, to: 100, show: a => `${Math.round(a)}%` },
+          ...(v.clip === 2 && loopsOf(text).length ? [{ type: 'choice', k: 'marked', name: ['覚えた輪', 'Loops you marked'], options: loopsOf(text).map((l, i) => [i, `${Math.round(l.from)}–${Math.round(l.to)}%`]), then: i => { const l = loopsOf(text)[i]; v.start = l.from; v.stop = l.to; panel.draw(); panel.later(); } }] : []),
           ...(v.clip === 2 ? [{ type: 'button', name: ['輪になる所を探す', 'Find where it goes round best'], act: () => { const r = roundOf(mindless(text)); if (r) { [v.start, v.stop] = [r.from, r.to]; panel.draw(); panel.later(); } } }] : []),
           { type: 'note', name: ['この練習だけのことです。元の動きは変わりません。後で全部に進めます。', 'Only for this practice. The motion itself stays whole, and what learns this part can go on to all of it afterwards.'] }] : []),
         { type: 'choice', k: 'world', name: ['どの世界で', 'Which world it practises in'], options: [['', ['ただの地面', 'none, only ground']], ...worlds.map(g => [g.id, g.name])], then: again },

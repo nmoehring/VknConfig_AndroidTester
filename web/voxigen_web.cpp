@@ -16,6 +16,7 @@
 #include "Voxigen/include/VoxSculpt.hpp"
 #include "Voxigen/include/VoxMind.hpp"
 #include "Voxigen/include/VoxPerson.hpp"
+#include "Voxigen/include/VoxFolk.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
 #include "Voxigen/include/VoxRuin.hpp"
 #include "Voxigen/include/VoxShell.hpp"
@@ -478,7 +479,7 @@ extern "C"
     static std::unique_ptr<voxigen::Recipe> g_place;
     static std::vector<double> g_stands; // The height each stands at
     static constexpr double STEP = 4;
-    static std::vector<std::unique_ptr<voxigen::Person>> g_people;
+    static std::vector<std::unique_ptr<voxigen::Folk>> g_people;
     static std::vector<voxigen::Mind> g_minds; // Only where there are spots to want
     static std::vector<double> g_pain;
     static int g_lift = 0;
@@ -634,6 +635,8 @@ extern "C"
     }
     /// Where in the motion that was read last something goes round best: from and to, in percent
     EMSCRIPTEN_KEEPALIVE const float *vox_motion_round() { static std::array<float, 2> out; const auto r = g_motion.round(); out = {static_cast<float>(r.first * 100), static_cast<float>(r.second * 100)}; return out.data(); }
+    /// How well so many moments, all along the motion that was read last, go on from the one at that percent: in degrees off
+    EMSCRIPTEN_KEEPALIVE const float *vox_motion_meets(float at, int many) { static std::vector<float> out; const auto all = g_motion.meets(at / 100, many); out.assign(all.begin(), all.end()); return out.data(); }
     /// The bones of the recording that was read last at one frame, as lines: x y z of both ends, over the middle of the hips. How many come first.
     EMSCRIPTEN_KEEPALIVE int vox_take_frames() { return static_cast<int>(g_take.frames.size()); }
     EMSCRIPTEN_KEEPALIVE const float *vox_take_lines(int frame)
@@ -1105,7 +1108,7 @@ extern "C"
             // Whatever is more than a step higher or lower than where they stand is a wall, which
             // keeps them out. It is not ground, or a foot in a wall would be thrown up onto it.
             const size_t i = g_people.size();
-            g_people.push_back(std::make_unique<voxigen::Person>([i](double x, double z)
+            g_people.push_back(std::make_unique<voxigen::Folk>([i](double x, double z)
             {
                 const double y = floorAt(x, z, g_stands[i]);
                 return std::abs(y - g_stands[i]) > STEP ? g_stands[i] : y;
@@ -1120,6 +1123,52 @@ extern "C"
     }
     EMSCRIPTEN_KEEPALIVE void vox_person_place(int i, float x, float z, float way) { g_stands[i] = floorAt(x, z, -1), g_people[i]->place(x, z, way); }
     EMSCRIPTEN_KEEPALIVE void vox_person_order(int i, float forward, float turn, float look) { g_people[i]->order(forward, turn), g_people[i]->look(look); }
+    static std::shared_ptr<const voxigen::Folk::Gait> gaitOf(int look) // That in vox_text, for one who looks like that
+    {
+        using voxigen::Folk;
+        static std::map<std::pair<int, std::string>, std::shared_ptr<const Folk::Gait>> known;
+        if (g_text.empty()) return nullptr;
+        if (known.size() > 12) known.clear();
+        const auto [at, fresh] = known.try_emplace({look, g_text});
+        if (fresh)
+        {
+            try { at->second = Folk::Gait::of(voxigen::Motion::read(g_text), static_cast<voxigen::Person::Look>(look)); }
+            catch (...) {}
+        }
+        return at->second;
+    }
+    /// How often someone falls who walks here and there like that for a minute, or -1 if nobody can walk with it
+    EMSCRIPTEN_KEEPALIVE int vox_person_trial(int look)
+    {
+        const auto gait = gaitOf(look);
+        if (!gait) return -1;
+        voxigen::Folk p{[](double, double) { return 0.0; }, static_cast<voxigen::Person::Look>(look)};
+        p.place(0, 0, 0), p.walks(gait);
+        int falls = 0;
+        double forward = 0, turn = 0;
+        std::mt19937 random{5};
+        bool was = false;
+        for (int f = 0; f < 3600; ++f)
+        {
+            static double turns = 0;
+            if (f % 80 == 0) turns = random() % 2 ? 0 : static_cast<double>(random() % 800) / 1000 - 0.4;
+            const bool goes = f % 480 > 60;
+            forward += std::clamp((goes ? 0.6 * (1 - std::abs(turns)) : 0.0) - forward, -0.02, 0.02), turn += std::clamp((goes ? turns : 0.0) - turn, -0.02, 0.02);
+            if (p.down()) forward = turn = 0;
+            p.order(forward, turn), p.step();
+            falls += p.down() && !was, was = p.down();
+        }
+        return falls;
+    }
+    /// How that one walks from now on: a motion somebody learned, in vox_text, or, with nothing in it, as people did at first. The answer is whether they can.
+    EMSCRIPTEN_KEEPALIVE int vox_person_walks(int i, int look)
+    {
+        const auto gait = gaitOf(look);
+        if (i >= 0 && i < static_cast<int>(g_people.size())) g_people[static_cast<size_t>(i)]->walks(gait);
+        return gait != nullptr;
+    }
+    /// Whether that one walks like that at the moment
+    EMSCRIPTEN_KEEPALIVE int vox_person_walking(int i) { return g_people[static_cast<size_t>(i)]->walking(); }
     /// By you, if it hurts
     EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above, int hurts)
     {
@@ -1164,7 +1213,7 @@ extern "C"
     /// Moves everybody on together, by some sixtieths of a second. You stand among them, unless tall is 0.
     EMSCRIPTEN_KEEPALIVE void vox_people_step(int frames, float x, float feet, float z, float vx, float vz, float tall)
     {
-        std::vector<voxigen::Person *> all;
+        std::vector<voxigen::Folk *> all;
         for (const auto &p : g_people)
             all.push_back(p.get());
         std::vector<voxigen::Rig::Post> posts;
@@ -1174,7 +1223,7 @@ extern "C"
         {
             for (size_t i = 0; i < all.size(); ++i)
             {
-                voxigen::Person &p = *all[i];
+                voxigen::Folk &p = *all[i];
                 const auto at = p.pose(voxigen::Person::Pelvis).at;
                 const double under = floorAt(at.x, at.z, g_stands[i]);
                 if (std::abs(under - g_stands[i]) <= STEP)
@@ -1194,8 +1243,8 @@ extern "C"
             }
             auto others = g_others;
             if (g_ruin) for (const auto &piece : g_ruin->pieces()) others.push_back(piece->rig.get());
-            for (voxigen::Person *p : all) p->rig().others = others;
-            voxigen::Person::step(all, posts);
+            for (voxigen::Folk *p : all) p->rig().others = others;
+            voxigen::Folk::step(all, posts);
             for (size_t i = 0; i < all.size(); ++i)
                 if (all[i]->rig().bumped > 0.8 && !all[i]->down())
                     g_pain[i] = std::min(0.3, g_pain[i] + 0.02);
@@ -1206,7 +1255,7 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE const float *vox_person(int i)
     {
         static std::array<float, voxigen::Person::PARTS * 10 + 5> out;
-        voxigen::Person &p = *g_people[i];
+        voxigen::Folk &p = *g_people[i];
         float *o = out.data();
         for (int part = 0; part < voxigen::Person::PARTS; ++part)
         {

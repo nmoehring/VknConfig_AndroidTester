@@ -514,7 +514,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
-    library, save, throwAway,
+    library, save, throwAway, buzz: () => buzz('key'), setGait, gaitIsOwn: look => gaits[look] !== undefined,
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; placed = false; enter('build', ROOM); },
     // Worlds that someone can practise in, those made for it first
@@ -1150,6 +1150,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     game = which;
     try { world ??= makeWorld($('land'), engine, report); } catch (error) { console.error(error); return tell(['世界を開けません。', `Couldn't open the world: ${error.message}`]); }
     if (!world) return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']);
+    world.gaits = gaitOf;
     stop();
     setting = false; typed = ''; turned = false;
     openMenu(false);
@@ -1183,6 +1184,14 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     };
     labels();
     await fly(true);
+  }
+  // How the people in the worlds walk: each kind of them as they come, or like something you taught
+  let gaits = {};
+  try { const g = JSON.parse(localStorage.getItem('graphilator-gaits')); if (g && typeof g === 'object') for (const k of '0123') if (typeof g[k] === 'string') gaits[k] = g[k]; } catch { /* as they come */ }
+  const gaitOf = look => gaits[look] ?? '';
+  function setGait(looks, text) {
+    for (const k of looks) if (text === null) delete gaits[k]; else gaits[k] = text;
+    try { localStorage.setItem('graphilator-gaits', JSON.stringify(gaits)); return true; } catch { tell(['保存できませんでした。', "It couldn't be kept."]); return false; }
   }
   function perform(text) { // Gives the engine the skeleton and the motion
     talk.put((bench.names ?? []).join('\n')); engine._vox_puppet();

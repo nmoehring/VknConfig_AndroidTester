@@ -822,6 +822,7 @@ void main() {
         if (place.quick && place.moved) { const [wide, fine, ...rest] = Int32Array.from(place.all), long = v => v / fine; people.length = 0; settlers(place.all, rest[9], long, ...[rest[0], rest[2]].map(long)); }
         if (!place.quick || place.moved) engine._vox_people();
         if (!place.quick || place.moved) for (const p of people) engine._vox_person_place(p.i, p.x, p.z, p.way);
+        if (!place.quick || place.moved) for (const p of people) { put(world.gaits?.(p.look) ?? ''); engine._vox_person_walks(p.i, p.look); }
         place.solid = true;
       }
       place.fresh = [];
