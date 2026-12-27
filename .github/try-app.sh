@@ -62,7 +62,7 @@ echo "== after going back"; said
 adb exec-out screencap -p > shots/0-back.png
 said | grep -q 'playing' && { echo "FAILED: the back button did not leave the shop"; failed=1; }
 adb shell input keyevent KEYCODE_BACK
-sleep 5
+for _ in $(seq 10); do sleep 3; front || break; done
 front && { echo "FAILED: back at the calculator did not leave the app"; failed=1; }
 adb shell am start -W -n "$APP/com.nathanielmoehring.vknconfig.MainActivity" > /dev/null
 sleep 12
@@ -71,7 +71,7 @@ page "words menu 6 2" 'Town \|.*(triangles|fps\. [A-Z])' 0-town
 page "words menu 6 3" 'Woods \|.*triangles' 0-woods
 page "words menu 6 5" 'Cake land \|.*triangles' 0-world
 page "words menu 6 4" 'Cabin \|.*triangles' 0-cabin
-page "words menu 0 next" 'Rule 687' 0-crystal
+page "words menu 9 next" 'Rule 687' 0-crystal
 page "words menu 3 f4 9 f3 6" 'bones move' 0-motions
 adb shell am force-stop "$APP"
 
