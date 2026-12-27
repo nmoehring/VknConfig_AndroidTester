@@ -358,7 +358,7 @@ function makeWorkshop(host) {
     if (!bench.names) return bench.pieces || !host.big ? bones() : (host.tell(['まず骨が要ります。', 'It needs bones first.']), bones());
     const clips = from?.bvh ? [{ name: from.name, bvh: true }] : from?.take?.clips ?? [], own = (bench.motions ?? []).map(host.library.long);
     bench.motions = own;
-    const first = from?.text ?? own[0] ?? host.motions().find(t => /Original walk$/m.test(t)) ?? host.motions()[0];
+    const first = from?.text ?? own[0] ?? host.motions().find(t => /Relaxed walk$/m.test(t)) ?? host.motions()[0];
     const all = clips.length ? clips.map(clip => ({ clip, name: /^\d+$/.test(clip.name) ? `${from.name}${clips.length > 1 ? ` ${clip.name}` : ''}` : clip.name })) : [{ text: first, name: titleOf(first), mine: own.includes(first) }];
     const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), values = { which: 0, speed: 100, loop: 3, close: 30, from: 0, to: 100, exact: 1, place: '' };
     let about = null, text = '', off = 0, fallen = 0, given = null, began = performance.now(), running = 0, wasIn = 0, frames = 1;
@@ -423,6 +423,7 @@ function makeWorkshop(host) {
         { type: 'button', name: ['お手本なしで動き方を見つけさせる', 'Let it find its own way to move'], act: () => { stop(); panel.close(); practise(); } },
         ...(/^free\b/m.test(all[v.which].text ?? '') ? [] : [{ type: 'button', name: ['手で姿を直す', 'Pose it by hand'], act: () => { stop(); if (!about) return; panel.close(); const one = all[v.which]; pose(text, !!one.mine || one.text === from?.text && own.includes(from?.text)); } }]),
         ...(all[v.which].text && !/^free\b/m.test(all[v.which].text) ? [{ type: 'button', name: ['一部だけの写しを作る', 'Make a copy of a part of it'], act: () => { stop(); if (!about) return; panel.close(); part_(text); } }] : []),
+        { type: 'button', name: [`網（${nets.length}）`, `Networks (${nets.length})`], act: () => { stop(); if (!about) return; const t = all[v.which].clip ? text : all[v.which].text; panel.close(); networks(t, !!all[v.which].mine); } },
         { type: 'button', name: ['新しい動きを作る', 'Make a new one by hand'], act: () => { stop(); panel.close(); pose(); } },
         { type: 'button', name: ['世界で見る', 'Watch it in a world'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); host.watch(text, v.place || null); } },
         { type: 'choice', k: 'place', name: ['どの世界で見るか', 'Which world to watch it in'], options: [['', ['練習した所', 'where it practised']], ...host.grounds().map(g => [g.id, g.name])] },
@@ -674,16 +675,16 @@ onmessage = async ({ data }) => {
   }
   // Where it practises, and whether anybody shows it how. text is a motion, or nothing at all: then it finds its own way.
   const GROUNDS = [['flat', ['平ら', 'flat']], ['hills', ['丘', 'hills']], ['steps', ['段々', 'steps']], ['rubble', ['がれき', 'rubble']], ['slope', ['坂', 'a slope']]];
-  const USUAL = { grounds: ['flat'], much: 50, gravity: 100, most: 0, shoves: 100, yield: 0, urge: 0, match: 50, grip: 100, sway: 0, wind: 0, carry: 0, pack: 0, dizzy: 0, energy: 140, pain: 50, pace: 12, fidget: 40 };
+  const USUAL = { grounds: ['flat'], much: 50, gravity: 100, most: 0, shoves: 100, yield: 0, urge: 0, match: 50, grip: 100, sway: 0, wind: 0, carry: 0, pack: 0, dizzy: 0, energy: 140, pain: 50, pace: 12, fidget: 40, hold: -1, limp: 0 };
   function practiceOf(text) { // The words after practice: kinds of ground, how rough they are, and pairs of a name and a number
     const w = /^practice (.+)$/m.exec(text ?? '')?.[1].trim().split(/\s+/), p = { ...USUAL };
     if (!w) return p;
     p.grounds = [];
-    for (let i = 0; i < w.length; ++i) { if (GROUNDS.some(g => g[0] === w[i])) p.grounds.push(w[i]); else if (/^\d/.test(w[i])) p.much = +w[i]; else p[w[i] === 'to' ? 'most' : w[i]] = +w[++i]; }
+    for (let i = 0; i < w.length; ++i) { if (GROUNDS.some(g => g[0] === w[i])) p.grounds.push(w[i]); else if (/^-?\d/.test(w[i])) p.much = +w[i]; else p[w[i] === 'to' ? 'most' : w[i]] = +w[++i]; }
     if (!p.grounds.length) p.grounds = ['flat'];
     return p;
   }
-  const practiceLine = p => `practice ${p.grounds.join(' ')} ${p.much} gravity ${p.gravity}${p.most > p.gravity ? ` to ${p.most}` : ''} shoves ${p.shoves}${['yield', 'urge', 'match', 'grip', 'sway', 'wind', 'carry', 'pack', 'energy', 'pain', 'pace', 'fidget', 'dizzy'].map(k => p[k] === USUAL[k] ? '' : ` ${k} ${p[k]}`).join('')}`;
+  const practiceLine = p => `practice ${p.grounds.join(' ')} ${p.much} gravity ${p.gravity}${p.most > p.gravity ? ` to ${p.most}` : ''} shoves ${p.shoves}${['yield', 'urge', 'match', 'grip', 'sway', 'wind', 'carry', 'pack', 'energy', 'pain', 'pace', 'fidget', 'hold', 'limp', 'dizzy'].map(k => p[k] === USUAL[k] ? '' : ` ${k} ${p[k]}`).join('')}`;
   const placeOf = text => /^in (\S+)/m.exec(text ?? '')?.[1] ?? '';
   const whereOf = (p, i) => {
     const rough = p.grounds.filter(g => g !== 'flat').map(g => GROUNDS.find(o => o[0] === g)[1][i]);
@@ -698,11 +699,82 @@ onmessage = async ({ data }) => {
   }
   const whereIs = (q, i) => whereOf(q, i);
   const FREE = [[0, ['前へ', 'go ahead']], [1, ['横へ', 'go sideways']], [2, ['その場で回る', 'turn around']], [3, ['立つ', 'stand']]];
+  // --- networks: what was learned, by itself, with a name. It belongs to the bones it learned with, and not to one motion.
+  const NETS = 'graphilator-networks';
+  let nets = []; // { id, name, text, bones, motion, place, stays, well, made }
+  try { nets = (JSON.parse(localStorage.getItem(NETS)) ?? []).filter(n => typeof n?.text === 'string' && typeof n.name === 'string' && Array.isArray(n.bones)); } catch { /* none yet */ }
+  const keepNets = () => { try { localStorage.setItem(NETS, JSON.stringify(nets)); return true; } catch { host.tell(['保存できません。', "There is no room to keep it."]); return false; } };
+  const bonesNow = () => (bench.names ?? []).filter(Boolean);
+  function fits(net) { // How its bones differ from those here
+    const here = new Set(bonesNow()), had = new Set(net.bones), less = [...had].filter(b => !here.has(b)).length, more = [...here].filter(b => !had.has(b)).length;
+    return less + more === 0 ? ['同じ骨', 'the same bones'] : [`骨が${less ? ` ${less} 本少ない` : ''}${more ? ` ${more} 本多い` : ''}`, `this body has ${[less ? `${less} fewer` : '', more ? `${more} more` : ''].filter(Boolean).join(' and ')} bones`];
+  }
+  function nameIt(text, about, then) { // Asks for a name, and keeps what was learned under it
+    const was = nets.find(n => n.text === about.from), values = { name: was?.name ?? about.name };
+    panel.open({
+      title: ['網に名前を付ける', 'Name what it learned'], values, ok: ['残す', 'Save'],
+      rows: v => [
+        { type: 'search', k: 'name', name: ['名前', 'Name'], then: () => panel.draw() },
+        { type: 'note', name: ['動きとは別に残ります。同じ骨の体なら、どの動きにも使えます。', 'It is kept by itself, apart from the motion, and can go on with any motion of a body with these bones.'] },
+        ...(nets.some(n => n.name === v.name.trim()) ? [{ type: 'note', name: ['同じ名前の網があります。それを新しくします。', 'There is one with this name. It will be brought up to date.'] }] : [])
+      ],
+      done(v) {
+        const name = (v.name.trim() || about.name).replace(/[\n#]/g, ' ').slice(0, 60), at = nets.findIndex(n => n.name === name);
+        const net = { id: at < 0 ? `n${Date.now().toString(36)}` : nets[at].id, name, text: mindOf(text), bones: bonesNow(), motion: plainName(text).at(-1), place: practiceLine(practiceOf(text)), stays: about.stays, well: about.well, made: Date.now() };
+        nets = [net, ...nets.filter((_, i) => i !== at)].slice(0, 60);
+        if (keepNets()) host.tell([`「${name}」を残しました。`, `Saved “${name}”.`]);
+        then();
+      },
+      cancel: then
+    });
+  }
+  function networks(motion = null, mine = false) { // All of them, those for these bones first
+    const same = n => fits(n)[1] === 'the same bones' ? 0 : 1, list = [...nets].sort((a, b) => same(a) - same(b) || b.made - a.made), values = { looked: '' };
+    const pc = v => v === null || v === undefined ? '' : `${Math.round(v * 100)}%`;
+    panel.open({
+      title: ['網', 'Networks'], values,
+      rows: v => [
+        { type: 'note', name: ['体が覚えたことです。網は骨のものです。動きは一つでなくていいので、選んで練習を続けたり、ほかの動きに使ったりできます。', 'What bodies have learned. Each belongs to a set of bones and not to one motion, so you can go on with it, or use it for something else.'] },
+        ...(list.length > 6 ? [{ type: 'search', k: 'looked', name: ['探す', 'Search'], then: () => panel.draw() }] : []),
+        ...list.filter(n => n.name.toLowerCase().includes(v.looked.trim().toLowerCase())).map(n => ({ type: 'item', name: n.name, about: `${n.bones.length} ${host.english ? 'bones' : '骨'} · ${pc(n.stays)}`, act: () => { panel.close(); one(n); } })),
+        ...(list.length ? [] : [{ type: 'note', name: ['まだありません。何かを練習して「覚える」を押すと、名前を付けて残せます。', 'None yet. Let something practise and press Keep, and you can save what it learned under a name.'] }])
+      ],
+      cancel() { moves(motion ? { text: motion } : null); }
+    });
+    function one(n) {
+      let fit = null;
+      const title = motion ? host.said(titleOf(motion)) : '', text = () => mindless(motion).replace(/\n*$/, '\n') + n.text + '\n';
+      panel.open({
+        title: [n.name, n.name], values: { name: n.name },
+        rows: () => [
+          { type: 'search', k: 'name', name: ['名前', 'Name'], then: v => { if (v.trim()) { n.name = v.trim().replace(/[\n#]/g, ' ').slice(0, 60); keepNets(); } } },
+          { type: 'note', name: [`「${n.motion}」で習いました。骨 ${n.bones.length} 本、網 ${n.text.split('\n').length}。最後の試験は ${pc(n.stays)} 立っていました。${fits(n)[0]}。`, `It learned with “${n.motion}”, on ${n.bones.length} bones. ${n.text.split('\n').length} network${n.text.includes('\n') ? 's' : ''}. It stayed up ${pc(n.stays)} of its last exam. For the one here: ${fits(n)[1]}.`] },
+          ...(motion ? [
+            ...(fit === null ? [] : [{ type: 'meter', now: () => [[`「${title}」で立っていられる`, `Stays up doing “${title}”`], fit, pc(fit)] }]),
+            { type: 'button', name: [`「${title}」で試す`, `See how well it does “${title}”`], act: () => { fit = tryOn(text()); panel.draw(); } },
+            { type: 'button', name: [`「${title}」の練習を続ける`, `Go on practising with “${title}”`], act: () => { panel.close(); practise(text(), false); } },
+            { type: 'button', name: [`「${title}」に使う`, `Use it for “${title}”`], act: () => { const before = host.snapshot(), t = text().replace(/^motion .*$/m, `motion ${titleOf(motion).split(' / ').at(-1)}, ${n.name}, learned`), own = (bench.motions ?? []).map(host.library.long); bench.motions = [t, ...own.filter(o => titleOf(o) !== titleOf(t))].slice(0, 24); host.edited(before, true); panel.close(); moves({ text: t }); } }] : []),
+          { type: 'button', name: ['写しを作る', 'Make a copy'], act: () => { nets = [{ ...n, id: `n${Date.now().toString(36)}`, name: `${n.name} 2`, made: Date.now() }, ...nets]; keepNets(); panel.close(); networks(motion, mine); } },
+          { type: 'button', name: ['捨てる', 'Throw it away'], act: () => { nets = nets.filter(o => o !== n); keepNets(); panel.close(); networks(motion, mine); } }
+        ],
+        cancel() { networks(motion, mine); }
+      });
+    }
+    function tryOn(text) { // Eight goes, as in the exam
+      lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+      putText(text); if (E()._vox_motion()) { host.tell([getText(), getText()]); return 0; }
+      useField(null);
+      if (!E()._vox_teach_begin(0)) return 0;
+      let sum = 0;
+      for (let i = 0; i < 8; ++i) sum += E().HEAPF32[E()._vox_teach_exam(i, 1.2) >> 2] / 8;
+      return sum;
+    }
+  }
   function practise(text = null, mine = false, onTop = false) {
     noDots();
     if (!bench.names) return moves();
     const isFree = !text || /^free\b/m.test(text), was = practiceOf(text), number = k => +(new RegExp(`^${k} (-?[\\d.]+)`, 'm').exec(text ?? '')?.[1] ?? 0);
-    const known = [...new Set([...(text && mindOf(text) ? [text] : []), ...(bench.motions ?? []).map(host.library.long), ...host.motions()])].filter(t => mindOf(t)); // What it could start from
+    const known = [...new Set([...(text && mindOf(text) ? [text] : []), ...nets.map(n => `motion ${n.name}\n${n.text}\n`), ...(bench.motions ?? []).map(host.library.long), ...host.motions()])].filter(t => mindOf(t)); // What it could start from
     const self = text && mindOf(text) ? 0 : -1, goal = number('turn') ? 2 : number('side') ? 1 : !text || number('go') ? 0 : 3;
     const values = { ...was, places: was.grounds.reduce((n, g) => n | 1 << GROUNDS.findIndex(o => o[0] === g), 0), most: Math.max(was.most, was.gravity), alone: isFree ? 1 : 0, goal, fast: (goal === 2 ? Math.abs(number('turn')) : Math.abs(number('go') || number('side'))) || 100, from: self, top: self < 0 || onTop ? 1 : 0, size: 0, loose: 1, more: 0, world: placeOf(text), clip: 0, start: 0, stop: 100 };
     const worlds = host.grounds();
@@ -769,6 +841,9 @@ onmessage = async ({ data }) => {
         { k: 'pain', name: ['痛みに耐える', 'Pain it bears'], from: 5, to: 100, show: a => a >= 100 ? host.english ? 'anything' : '何でも' : between(a, [['すぐやめる', 'hardly any'], ['少し', 'a little'], ['普通', 'as people do'], ['かなり', 'a lot'], ['とても', 'very much']]) },
         { k: 'pace', name: ['速さの幅', 'Speed it must keep'], from: 3, to: 100, show: a => a >= 100 ? host.english ? 'any' : '何でも' : host.english ? `within ${a}%` : `±${a}%` },
         { k: 'fidget', name: ['立つ時のそわそわ', 'Fidgets while it stands'], from: 0, to: 100, show: a => a ? between(a, [['少し', 'a little'], ['普通', 'as people do'], ['かなり', 'a lot']]) : host.english ? 'not at all' : 'なし' },
+        { type: 'choice', k: 'hold', name: ['つかまる壁', 'A wall to lean on'], options: [[-1, ['なし', 'none']], [0, ['始めだけ', 'only at first']], [40, ['だんだん減る', 'less and less']], [100, ['いつも', 'always']]], then: again },
+        ...(v.hold < 0 ? [] : [{ type: 'note', name: ['立つ練習のためです。始めは必ず壁があり、できるようになるほど減ります。ふらつくと手をつきます。', 'For learning to stand. There is always one at first, and then less often the better it stands. It puts a hand there whenever it feels unsteady.'] }]),
+        { k: 'limp', name: ['弱い足', 'A weak leg'], from: 0, to: 100, show: a => a ? between(a, [['少し', 'a little'], ['かなり', 'quite'], ['とても', 'very']]) : host.english ? 'neither' : 'なし' },
         { type: 'note', name: ['動く、持ち上げる、手足を伸ばしたままにする、こする。どれも力を使います。力は少しずつ戻ります。関節の無理、肌のこすれ、強い着地は痛みます。力が尽きるか、痛すぎるか、速さがしばらく大きくずれると、その回は終わりです。それまでは、近いほど点が高くなります。', 'Moving, lifting, holding a limb out and rubbing all cost energy, which comes back little by little. Bent joints, chafing and hard landings hurt. A try ends when the energy is gone, it hurts too much, or it is far off its speed for a while. Short of that, closer just scores better.'] },
         { type: 'choice', k: 'more', name: ['体と世界', 'Body and world'], options: [[0, ['普通', 'usual']], [1, ['決める', 'choose']]], then: again },
         ...(v.more || ['gravity', 'grip', 'sway', 'wind', 'carry', 'pack', 'dizzy', 'urge'].some(k => was[k] !== USUAL[k]) ? [
@@ -940,8 +1015,9 @@ onmessage = async ({ data }) => {
         end();
         const text = written();
         keep(text);
-        moves({ text });
-        host.tell(['覚えました。「世界で見る」で一人で動きます。', 'It knows how now. Watch it in a world, and shove it.']);
+        panel.close();
+        const p = practiceOf(base), extra = [p.dizzy ? ['ふらふら', 'dizzy'] : null, p.limp ? ['弱い足', 'weak leg'] : null].filter(Boolean).map(w => host.said(w.join(' / ')));
+        nameIt(text, { name: [host.said(plainName(text).join(' / ')), ...whereOf(p, host.english ? 1 : 0), ...extra].join(', '), from: mindOf(base), stays: best?.stays ?? stays, well: best?.well ?? well }, () => moves({ text }));
       },
       cancel() { end(); back(); host.frame(shown(), bench.levels); }
     });

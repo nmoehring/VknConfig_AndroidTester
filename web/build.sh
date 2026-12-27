@@ -26,7 +26,7 @@ print(',\n'.join(f'  {k}: {read("programs/" + k + ".txt")}' for k in ('cake', 'c
 print('};')
 print('// How skeletons move')
 print('const MOTIONS = {')
-print(',\n'.join(f'  {k}: {read("motions/" + k + ".txt")}' for k in ('breathe', 'walk', 'sidestep', 'turn', 'run', 'jump', 'dance', 'wave', 'trot', 'slither')))
+print(',\n'.join(f'  {k}: {read("motions/" + k + ".txt")}' for k in ('breathe', 'walk', 'relaxed', 'sidestep', 'turn', 'run', 'jump', 'dance', 'wave', 'trot', 'slither')))
 print('};')
 print('// Models that grow, with sliders')
 print('const PARTS = {')

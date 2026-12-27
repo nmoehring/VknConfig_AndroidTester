@@ -909,7 +909,7 @@ extern "C"
         g_tried = std::make_unique<voxigen::Follower>(g_puppet, g_motion);
         if (g_field) for (auto *b : {g_follower.get(), g_tried.get()}) b->in(g_field, 1, g_field->starts[0][0], g_field->starts[0][1]);
         const auto known = fresh == 1 ? std::nullopt : knownBy(g_motion);
-        g_knows = known ? *known : voxigen::Knowledge{voxigen::FollowNetwork::learned()};
+        g_knows = known ? *known : voxigen::Knowledge{voxigen::FollowNetwork::learned(g_follower ? g_follower->legs() : 2)};
         g_teacher = std::make_unique<voxigen::Teacher>(g_knows, 1, 0, known ? 0.9 : 0.5);
         return g_follower->stands();
     }
@@ -979,7 +979,7 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int vox_follow_place(float x, float z, float way, float moment, float scale, int inWorld)
     {
         g_follower = std::make_unique<voxigen::Follower>(g_puppet, g_motion, inWorld ? std::function<double(double, double)>([k = scale / (voxigen::Follower::TALL / g_puppet.hips()), f = g_field](double a, double b) { return f ? f->height(a, b) + g_lift / k : floorAt(a * k, b * k, 1e9) / k; }) : std::function<double(double, double)>{});
-        if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::Knowledge{voxigen::FollowNetwork::learned()});
+        if (inWorld) g_knows = knownBy(g_motion).value_or(voxigen::Knowledge{voxigen::FollowNetwork::learned(g_follower ? g_follower->legs() : 2)});
         const double k = scale / g_follower->scale();
         const auto &as = g_motion.practice;
         if (inWorld) g_follower->gravity(g_field ? 1 : g_place->gravity() / 100.0);
