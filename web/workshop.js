@@ -481,6 +481,7 @@ function makeWorkshop(host) {
         { type: 'button', name: ['お手本なしで動き方を見つけさせる', 'Let it find its own way to move'], act: () => { stop(); panel.close(); practise(); } },
         { type: 'heading', name: ['神経', 'Nerves'] },
         { type: 'button', name: [`神経（${nets.length + ours().length}）`, `Nerves (${nets.length + ours().length})`], act: () => { stop(); if (!about) return; const t = all[v.which].clip ? text : all[v.which].text; panel.close(); networks(t, !!all[v.which].mine); } },
+        ...(mindOf(all[v.which].text ?? '') ? [{ type: 'button', name: ['練習の歩み', 'What it practised'], act: () => { stop(); if (!about) return; panel.close(); const mind = mindOf(text), self = text; history(mind, host.said(plainName(text).join(' / ')), () => moves({ text: self }), m => m === plainName(self).at(-1) ? self : null); } }] : []),
         ...([all[v.which].text ?? '', ...own].some(mindOf) ? [{ type: 'button', name: ['登場人物として残す', 'Save it as a character'], act: () => { stop(); if (!about) return; panel.close(); keepIt(); character(text); } }] : []),
         ...(mindOf(all[v.which].text ?? '') && about?.loops && about.go >= 25 ? [{ type: 'button', name: ['世界の人をこう歩かせる', 'Let people in the worlds walk like this'], act: () => { stop(); panel.close(); keepIt(); gait(text); } }] : []),
         { type: 'heading', name: ['動きを変える', 'Change the motion'] },
@@ -854,6 +855,61 @@ onmessage = async ({ data }) => {
   let nets = []; // { id, name, text, bones, motion, place, stays, well, made }
   try { nets = (JSON.parse(localStorage.getItem(NETS)) ?? []).filter(n => typeof n?.text === 'string' && typeof n.name === 'string' && Array.isArray(n.bones)); } catch { /* none yet */ }
   const keepNets = () => { try { localStorage.setItem(NETS, JSON.stringify(nets)); return true; } catch { host.tell(['保存できません。', "There is no room to keep it."]); return false; } };
+  // What nerves have practised. It is kept by what they are, so a character that has them has their history too, and once it
+  // practises, they are others, with a history that goes on from there. { motion, words, place, stays, well, spends, tries, seconds, made }
+  const HISTORY = 'graphilator-histories';
+  let histories = {};
+  try { const h = JSON.parse(localStorage.getItem(HISTORY)); if (h && typeof h === 'object') histories = h; } catch { /* none yet */ }
+  const markOf = mind => { let a = 5381, b = 52711; for (let i = 0; i < mind.length; ++i) { const c = mind.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+  function historyOf(mind) {
+    const own = histories[markOf(mind)];
+    if (Array.isArray(own?.all)) return own.all;
+    const from = host.motions().find(t => mindOf(t) === mind); // Those that came with the app say where they learned
+    return from ? [{ motion: plainName(from).at(-1), words: practiceLine(practiceOf(from)), place: placeOf(from), stays: null, well: null, made: 0 }] : [];
+  }
+  function practised(text, before, entry) {
+    const mind = mindOf(text);
+    if (!mind) return;
+    const all = [...(before ? historyOf(before) : [])], last = all.at(-1), same = last && last.motion === entry.motion && last.words === entry.words && last.place === entry.place;
+    if (same) all[all.length - 1] = { ...entry, tries: (last.tries ?? 0) + entry.tries, seconds: (last.seconds ?? 0) + entry.seconds }; else all.push(entry);
+    histories[markOf(mind)] = { made: Date.now(), all: all.slice(-60) };
+    const keys = Object.keys(histories).sort((a, b) => histories[b].made - histories[a].made);
+    for (const k of keys.slice(120)) delete histories[k];
+    try { localStorage.setItem(HISTORY, JSON.stringify(histories)); } catch { /* It is only for looking at */ }
+  }
+  // Other places to practise something in, so that it holds anywhere
+  const EXERCISES = [
+    [['丘', 'On hills'], { grounds: ['flat', 'hills'], much: 40 }], [['段々', 'Over steps'], { grounds: ['flat', 'steps'], much: 40 }], [['がれき', 'Over rubble'], { grounds: ['flat', 'rubble'], much: 40 }], [['坂', 'Up and down a slope'], { grounds: ['flat', 'slope'], much: 40 }],
+    [['強く押される', 'Shoved harder'], { shoves: 160 }], [['すべる地面', 'Where it is slippery'], { grip: 45 }], [['軽い所と重い所', 'Lighter and heavier'], { gravity: 60, most: 150 }], [['風', 'In the wind'], { wind: 40 }], [['船の上', 'On a ship'], { sway: 50 }],
+    [['目が回る、壁のそばで', 'Dizzy, beside a wall'], { dizzy: 50, hold: 60 }], [['片足が弱い、壁のそばで', 'With a weak leg, beside a wall'], { limp: 50, hold: 60 }], [['物を持って', 'Carrying something'], { carry: 20 }], [['荷物を背負って', 'With a pack'], { pack: 30 }], [['少ない力で', 'With little energy'], { energy: 115 }]];
+  const hadExercise = (p, want) => Object.entries(want).every(([k, v]) => k === 'grounds' ? v.every(g => g === 'flat' || p.grounds.includes(g)) : k === 'much' || k === 'most' || (USUAL[k] <= v ? p[k] >= v * 0.75 && p[k] !== USUAL[k] : p[k] <= v * 1.25 && p[k] !== USUAL[k]));
+  function history(mind, title, back_, textFor = null) { // Every motion these nerves have practised. textFor(motion): that motion, with them, if it can still be had
+    const all = historyOf(mind), motions_ = [...new Set(all.map(e => e.motion))], pc = v => v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`, best = (l, k) => l.reduce((m, e) => Math.max(m, e[k] ?? -1), -1);
+    panel.open({
+      title: [`${title}の歩み`, `What ${title} practised`], values: {},
+      rows: () => [
+        ...(all.length ? [{ type: 'note', name: ['動きを選ぶと、どんな練習をして、どれだけできるようになったかが見えます。', 'Choose a motion to see what it took, where they practised it, and how well it went.'] }] : [{ type: 'note', name: ['まだ記録がありません。これからの練習はここに残ります。', 'Nothing is written down yet. Whatever they practise from now on will be here.'] }]),
+        ...motions_.map(m => { const l = all.filter(e => e.motion === m), s = best(l, 'stays'); return { type: 'item', folder: true, name: m, about: host.english ? `${l.length} exercise${l.length > 1 ? 's' : ''}${s < 0 ? '' : ` · ${pc(s)}`}` : `練習 ${l.length}${s < 0 ? '' : `・${pc(s)}`}`, act: () => { panel.close(); one(m); } }; })
+      ],
+      cancel: back_
+    });
+    function one(m) {
+      const l = all.filter(e => e.motion === m), text = textFor?.(m), said = e => { const p = practiceOf(e.words), w = host.grounds().find(g => g.id === e.place); return [0, 1].map(i => [...(w ? [w.name[i]] : []), ...whereOf(p, i), ...(p.shoves > 110 ? [['強く押されて', 'shoved hard'][i]] : [])].filter(Boolean).join(i ? ', ' : '・') || ['平らな所', 'On flat ground'][i]); };
+      const last = l.at(-1), p = practiceOf(last.words), done = want => l.some(e => hadExercise(practiceOf(e.words), want));
+      panel.open({
+        title: [m, m], values: {},
+        rows: () => [
+          { type: 'heading', name: ['力', 'Energy'] },
+          { type: 'note', name: [`動きが要る力の ${p.energy >= 400 ? '何倍でも' : `${p.energy}%`} まで使えます。${last.spends ? `最後は ${pc(last.spends)} 使いました。` : ''}`, `${p.energy >= 400 ? 'It could spend as much as it liked.' : `It could spend up to ${p.energy}% of what the motion takes.`}${last.spends ? ` Lately it spent ${pc(last.spends)}.` : ''}`] },
+          { type: 'heading', name: ['した練習', 'Practised'] },
+          ...l.map(e => ({ type: 'item', name: host.english ? said(e)[1] : said(e)[0], about: e.stays === null ? (host.english ? 'came with it' : '元から') : host.english ? `up ${pc(e.stays)} · well ${pc(e.well)}` : `立つ ${pc(e.stays)}・形 ${pc(e.well)}`, act: () => host.tell([`${(e.tries ?? 0).toLocaleString('en')} 回、${Math.round(e.seconds ?? 0)} 秒。`, e.tries ? `${e.tries.toLocaleString('en')} tries, in ${Math.round(e.seconds)} s.` : 'They learned this before the app came to you.']) })),
+          ...(text ? [{ type: 'heading', name: ['まだの練習', 'To make it hold anywhere'] },
+            ...EXERCISES.filter(([, want]) => !done(want)).map(([name, want]) => ({ type: 'button', name, act: () => { panel.close(); practise(text.replace(/^(practice|in) .*\n?/gm, '').replace(/\n*$/, '\n') + practiceLine({ ...USUAL, ...want }) + '\n', false); } }))] : [])
+        ],
+        cancel() { history(mind, title, back_, textFor); }
+      });
+    }
+  }
   const bonesNow = () => (bench.names ?? []).filter(Boolean);
   function fits(net) { // How its bones differ from those here
     const here = new Set(bonesNow()), had = new Set(net.bones), less = [...had].filter(b => !here.has(b)).length, more = [...here].filter(b => !had.has(b)).length;
@@ -909,6 +965,7 @@ onmessage = async ({ data }) => {
           ...(!motion && learnedOf(n) ? [
             { type: 'button', name: [`「${n.motion}」をさせてみる`, `Put them in this body, and see “${n.motion}”`], act: () => { panel.close(); moves({ text: learnedOf(n) }); } },
             { type: 'button', name: ['練習を続ける', 'Go on practising'], act: () => { panel.close(); practise(learnedOf(n), false); } }] : []),
+          { type: 'button', name: [`練習の歩み（${historyOf(n.text).length}）`, `What they practised (${historyOf(n.text).length})`], act: () => { panel.close(); history(n.text, n.name, () => one(n), m => m === n.motion ? learnedOf(n) : (t => t && `${mindless(t).replace(/\n*$/, '\n')}${n.text}\n`)(host.motions().find(t => plainName(t).at(-1) === m))); } },
           ...(motion ? [] : [{ type: 'button', name: ['ほかの動きに使う', 'Use them for another motion'], act: () => { panel.close(); host.library.choose(text => { motion = text; one(n); }, () => networks(), player()); } }]),
           ...(n.bones ? [{ type: 'button', name: ['写しを作る', 'Make a copy'], act: () => { nets = [{ ...n, id: `n${Date.now().toString(36)}`, name: `${n.name} 2`, made: Date.now() }, ...nets]; keepNets(); panel.close(); networks(motion, mine); } },
           { type: 'button', name: ['捨てる', 'Throw it away'], act: () => { nets = nets.filter(o => o !== n); keepNets(); panel.close(); networks(motion, mine); } }] : [])
@@ -1140,11 +1197,12 @@ onmessage = async ({ data }) => {
       if (fell && t - fell > 1100) place();
     };
     const end = () => { over = true; cancelAnimationFrame(running); team?.forEach(w => w.terminate()); lock?.then?.(l => l?.release?.()).catch(() => {}); };
-    const written = () => { // Its words, with the best that it learned
+    const worded = () => { // Its words, with the best that it learned
       if (best) return best.text.replace(/^motion .*$/m, `motion ${name}`);
       E()._vox_teach_know(); E()._vox_teach_write();
       return getText().replace(/^motion .*$/m, `motion ${name}`);
     };
+    const written = () => { const text = worded(); practised(text, mindOf(base), { motion: plainName(text).at(-1), words: practiceLine(practiceOf(text)), place: placeOf(text), stays: best?.stays ?? stays, well: best?.well ?? well, spends: Math.round((felt?.[3] ?? 0) * 100) / 100 || null, tries, seconds: Math.round(spent / 1000), made: Date.now() }); return text; };
     const keep = text => { const mine = bench.motions ?? []; bench.motions = [text, ...mine.filter(t => titleOf(t) !== name)].slice(0, 24); host.edited(before, true); };
     const pc = v => v === null ? '…' : `${Math.max(0, Math.min(100, Math.round(v * 100)))}%`;
     place();
