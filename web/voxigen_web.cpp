@@ -17,6 +17,7 @@
 #include "Voxigen/include/VoxMind.hpp"
 #include "Voxigen/include/VoxPerson.hpp"
 #include "Voxigen/include/VoxRecipe.hpp"
+#include "Voxigen/include/VoxRuin.hpp"
 #include "Voxigen/include/VoxShell.hpp"
 #include "Voxigen/include/VoxMotion.hpp"
 #include "Voxigen/include/VoxPosing.hpp"
@@ -492,6 +493,7 @@ extern "C"
     }
     static std::vector<const voxigen::Rig *> g_others; // Whoever people may run into besides each other, as they were when they moved last
     static std::vector<std::unique_ptr<voxigen::Rig>> g_ghosts;
+    static std::unique_ptr<voxigen::Ruin> g_ruin; // Once something has been hit in a place
     /// Bodies in units of another length, for those who touch them there
     static const voxigen::Rig *ghost(const voxigen::Rig &from, double k)
     {
@@ -534,6 +536,7 @@ extern "C"
             posts.push_back({{x, feet, z}, {vx, 0, vz}, tall, 2.6});
         std::vector<const voxigen::Rig *> people;
         for (const auto &p : g_people) people.push_back(&p->rig());
+        if (g_ruin) for (const auto &piece : g_ruin->pieces()) people.push_back(piece->rig.get());
         g_build->among(people);
         for (; frames > 0; --frames)
             g_build->step(posts);
@@ -1061,6 +1064,9 @@ extern "C"
         const auto at_ = g_follower->at() * k;
         for (const auto &p : g_people)
             if (const auto q = p->pose(voxigen::Person::Pelvis).at; std::hypot(q.x - at_.x, q.z - at_.z) < 40) people.push_back(ghost(p->rig(), own));
+        if (g_ruin)
+            for (const auto &piece : g_ruin->pieces())
+                if (const auto q = piece->rig->parts[0].at; std::hypot(q.x - at_.x, q.z - at_.z) < 60) people.push_back(ghost(*piece->rig, own));
         if (tall > 0) posts.push_back({voxigen::Vec3{x, feet, z} * own, voxigen::Vec3{vx, 0, vz} * own, tall * own, 2.6 * own});
         g_follower->among(people, posts);
         for (int i = 0; i < frames; ++i) g_follower->step(g_knows);
@@ -1080,7 +1086,7 @@ extern "C"
     /// The people of the place that was read last
     EMSCRIPTEN_KEEPALIVE void vox_people()
     {
-        g_people.clear(), g_others.clear();
+        g_people.clear(), g_others.clear(), g_ruin.reset();
         g_stands.assign(g_place->people().size(), 0);
         for (const auto &p : g_place->people())
         {
@@ -1174,7 +1180,9 @@ extern "C"
                 if ((dx != 0 || dz != 0) && !p.down())
                     p.push({dx * 0.03, 0, dz * 0.03}, 0);
             }
-            for (voxigen::Person *p : all) p->rig().others = g_others;
+            auto others = g_others;
+            if (g_ruin) for (const auto &piece : g_ruin->pieces()) others.push_back(piece->rig.get());
+            for (voxigen::Person *p : all) p->rig().others = others;
             voxigen::Person::step(all, posts);
             for (size_t i = 0; i < all.size(); ++i)
                 if (all[i]->rig().bumped > 0.8 && !all[i]->down())
@@ -1276,6 +1284,7 @@ extern "C"
         voxigen::Recipe &p = running(which);
         if (!which && h.painted)
             keep(p.tree());
+        if (which && h.painted && g_ruin) g_ruin->renew();
         if (!h.any)
             return 0;
         g_text = "{" + about(p) + ",\"again\":" + (h.again ? "1" : "0") + ",\"painted\":" + (h.painted ? "1" : "0") + ",\"buzz\":" + std::to_string(h.buzz) + ",\"said\":" + quoted(h.said) + ",\"open\":" + quoted(h.open)
@@ -1332,12 +1341,14 @@ extern "C"
             return -1 - next->line();
         }
         if (!next->goOn(*g_place)) return -1000000;
+        g_ruin.reset(); // It speaks of the one before
         g_place = std::move(next);
         g_text = g_place->name();
         return static_cast<int>(g_place->steps());
     }
     EMSCRIPTEN_KEEPALIVE int vox_place(int seed)
     {
+        g_ruin.reset();
         const auto before = std::move(g_place);
         g_place = std::make_unique<voxigen::Recipe>(g_text, static_cast<uint32_t>(seed), std::exchange(g_given, {}));
         if (std::exchange(g_follows, false) && before)
@@ -1410,6 +1421,66 @@ extern "C"
         g_floors.reserve(all.size());
         for (size_t i = 0; i < all.size(); ++i)
             g_floors.push_back(all[i] < 0 ? (i % FLOORS ? -1.0f : static_cast<float>(lift) - 1.0f) : static_cast<float>(lift) + static_cast<float>(all[i]) / static_cast<float>(g_fine));
+    }
+    /// Throws an iron ball from one place to another
+    EMSCRIPTEN_KEEPALIVE void vox_ruin_ball(float x, float y, float z, float tx, float ty, float tz)
+    {
+        if (!g_place) return;
+        if (!g_ruin) g_ruin = std::make_unique<voxigen::Ruin>(*g_place, g_lift);
+        const voxigen::Vec3 from{x, y, z}, d = voxigen::Vec3{tx, ty, tz} - from;
+        const double much = g_place->gravity() / 100.0, takes = std::max(0.05, voxigen::length(d) / 170);
+        g_ruin->ball(from, d * (1 / takes) + voxigen::Vec3{0, 70 * much * takes, 0});
+    }
+    /// Moves everything on that is breaking or falling. The answer: whether the place looks different now, how many pieces there are, and for each
+    /// its number, where it balances (3), its turn (x, y, z, w), that place in its tree (3), and how many levels it has
+    EMSCRIPTEN_KEEPALIVE const float *vox_ruin_step(int frames, float x, float feet, float z, float vx, float vz, float tall)
+    {
+        static std::vector<float> out;
+        out = {0, 0};
+        if (!g_ruin || !g_ruin->busy()) return out.data();
+        std::vector<const voxigen::Rig *> others = g_others;
+        for (const auto &p : g_people) others.push_back(&p->rig());
+        std::vector<voxigen::Rig::Post> posts;
+        if (tall > 0) posts.push_back({{x, feet, z}, {vx, 0, vz}, tall, 2.6});
+        for (; frames > 0; --frames) g_ruin->step(others, posts);
+        if (std::array<int, 4> w; g_ruin->changed(w))
+        {
+            out[0] = 1;
+            const int x0 = std::max(0, w[0]), z0 = std::max(0, w[1]), x1 = std::min(g_wide, w[2] + 1), z1 = std::min(g_wide, w[3] + 1);
+            const auto all = g_place->floors(FLOORS, x0, z0, x1, z1);
+            for (int k = z0, i = 0; k < z1; ++k)
+                for (int j = x0; j < x1; ++j)
+                    for (int f = 0; f < FLOORS; ++f, ++i)
+                        g_floors[static_cast<size_t>((k * g_wide + j) * FLOORS + f)] = all[static_cast<size_t>(i)] < 0 ? (f ? -1.0f : static_cast<float>(g_lift) - 1.0f) : static_cast<float>(g_lift) + static_cast<float>(all[static_cast<size_t>(i)]) / static_cast<float>(g_fine);
+            for (size_t i = 0; i < g_people.size(); ++i) // Where the floor is gone, they fall with it
+            {
+                const auto at = g_people[i]->pose(voxigen::Person::Pelvis).at;
+                if (const double under = floorAt(at.x, at.z, g_stands[i]); under < g_stands[i] - STEP && !wallAt({at.x, g_stands[i] - 0.6, at.z}, -1e9)) g_stands[i] = under;
+            }
+        }
+        out[1] = static_cast<float>(g_ruin->pieces().size());
+        for (const auto &p : g_ruin->pieces())
+        {
+            const auto &b = p->rig->parts[0];
+            for (double v : {static_cast<double>(p->id), b.at.x, b.at.y, b.at.z, b.turn.x, b.turn.y, b.turn.z, b.turn.w, b.center.x, b.center.y, b.center.z, static_cast<double>(p->tree.levels())}) out.push_back(static_cast<float>(v));
+        }
+        return out.data();
+    }
+    static const voxigen::VoxDag *ruinTree(int id)
+    {
+        if (g_ruin) for (const auto &p : g_ruin->pieces()) if (p->id == id) return &p->tree;
+        return nullptr;
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_ruin_mesh(int id, int x, int y, int z, int step)
+    {
+        const auto *tree = ruinTree(id);
+        if (!tree) { g_mesh.clear(); return; }
+        const int n = static_cast<int>(tree->size());
+        g_mesh = voxigen::meshTree(tree->part(static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z), std::min(7u, tree->levels())), static_cast<uint32_t>(step), [&](int i, int j, int k)
+        {
+            i += x, j += y, k += z;
+            return i >= 0 && j >= 0 && k >= 0 && i < n && j < n && k < n && tree->get(static_cast<uint32_t>(i), static_cast<uint32_t>(j), static_cast<uint32_t>(k)) != 0;
+        });
     }
     /// Whether there is something over this place
     EMSCRIPTEN_KEEPALIVE int vox_place_roof(float x, float y, float z)

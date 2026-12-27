@@ -731,6 +731,15 @@ void main() {
     if (steps === place.done) place.done = Math.max(0, steps - 1); // Even if nothing is new to paint, it has to be gone through
     return null;
   }
+  // Throws an iron ball at whatever is there
+  function hurl(px, py) {
+    if (!place?.solid || !built()) return false;
+    const f = place.fine, way = ray(px, py), at = engine._vox_place_look(eye[0] * f, (eye[1] - LIFT) * f, eye[2] * f, ...way, 700 * f) >> 2, v = engine.HEAP32.slice(at, at + 7);
+    const to = v[0] ? [(v[1] + 0.5) / f, (v[2] + 0.5) / f + LIFT, (v[3] + 0.5) / f] : eye.map((e, i) => e + way[i] * 160), from = eye.map((e, i) => e + way[i] * 5 - (i === 1 ? 3 : 0));
+    engine._vox_ruin_ball(...from, ...to);
+    place.ruin ??= new Float32Array(0);
+    return true;
+  }
   // Where a finger points: what is there in the place's own voxels, and the empty one in front of it
   const ray = (px, py) => {
     const w = canvas.clientWidth, h = canvas.clientHeight, sx = (px / w * 2 - 1) * tall / world.zoom * w / h, sy = (1 - py / h * 2) * tall / world.zoom;
@@ -824,7 +833,7 @@ void main() {
       engine._vox_place_chunk(which, want);
       place.fresh.push([which, take(), want]);
     }
-    if (place.fresh?.length && !place.waits.length) {
+    if (place.fresh?.length && (!place.waits.length || place.ruin)) {
       for (const [which, mesh, want] of place.fresh) {
         for (const step of [1, 2, 4, 8]) { const name = `place ${which},${step}`; drop(shapes.get(name)); shapes.delete(name); }
         shapes.set(`place ${which},${want}`, mesh);
@@ -976,6 +985,23 @@ void main() {
       for (let k = 0; k < PARTS; ++k) {
         const o = k * 10;
         out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
+      }
+    }
+    // What was hit: pieces fly and fall, and lie down as voxels of the place again
+    if (place.ruin && place.solid) {
+      if (steps) {
+        const at = engine._vox_ruin_step(Math.min(steps, 4), walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0) >> 2, many = engine.HEAPF32[at + 1], different = engine.HEAPF32[at];
+        place.ruin = engine.HEAPF32.slice(at + 2, at + 2 + many * 12);
+        if (different) { const c = engine._vox_place_grow(0) >> 2, n = engine.HEAPU32[c]; place.waits = [...new Set([...engine.HEAPU32.subarray(c + 3, c + 3 + n), ...place.waits])]; changed = true; }
+        const here = new Set(Array.from({ length: many }, (_, i) => place.ruin[i * 12]));
+        for (const [name, mesh] of shapes) if (name.startsWith('ruin') && !here.has(+name.slice(4, name.indexOf(',')))) { drop(mesh); shapes.delete(name); }
+        if (many) stirred = true;
+      }
+      const long = 1 / place.fine;
+      for (let i = 0; i < place.ruin.length; i += 12) {
+        const v = place.ruin.subarray(i, i + 12), size = 1 << v[11], step = detailFor(Math.hypot(v[1] - eye[0], v[3] - eye[2]) * place.fine, 8);
+        for (let z = 0; z < size; z += 128) for (let y = 0; y < size; y += 128) for (let x = 0; x < size; x += 128)
+          out.push({ mesh: shape(`ruin${v[0]},${x},${y},${z},${step}`, () => engine._vox_ruin_mesh(v[0], x, y, z, step)), x: v[1], y: v[2], z: v[3], turn: v.subarray(4, 8), size: long, pivot: [v[8] / long - x, v[9] / long - y, v[10] / long - z], r: size * long });
       }
     }
     // A model that was let go: its pieces fall, and its joints hold or don't
@@ -1387,7 +1413,7 @@ void main() {
   }
 
   const world = {
-    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, pressed, pointed, change, happened: null,
+    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, hurl, pressed, pointed, change, happened: null,
     patty() { const p = patties.reduce((a, b) => a.down + a.up > b.down + b.up ? a : b); p.down = p.up = p.flip = 0; }, // The oldest makes way for a fresh one
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },
