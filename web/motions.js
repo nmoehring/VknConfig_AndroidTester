@@ -109,9 +109,12 @@ function makeLibrary(host) {
     const own = text => ({ name: host.said(titleOf(text)), about: `${secondsOf(text).toFixed(1)} s`, text: async () => text });
     if (!top) return { folders: [
       ...(host.model().length ? [{ name: say(['この体の動き', "This body's own"]), about: String(host.model().length), to: ['model'] }] : []),
-      { name: say(['元からある動き', 'Original']), about: String(host.original().length), to: ['original'] },
+      { name: say(['元からある動き', 'Came with the app']), about: String(host.original().length), to: ['original'] },
       { name: say(['モーションキャプチャ（CMU）', 'Motion capture, from CMU']), about: cmu ? String(cmu.motions.length) : '', to: ['cmu'] },
       ...(host.written().length ? [{ name: say(['言葉で書いた動き', 'Written']), about: String(host.written().length), to: ['written'] }] : []),
+      { name: say(['読み込んだ動き', 'Imported']), about: String(items.length + packs.reduce((n, p) => n + p.good.length, 0)), to: ['imported'] }
+    ], motions: [] };
+    if (top === 'imported') return { folders: [
       ...[...new Set(items.map(t => t.folder.split('/')[0]))].sort(natural).map(f => ({ name: f, about: String(items.filter(t => t.folder.split('/')[0] === f).length), to: ['mine', f] })),
       ...packs.map((p, i) => ({ name: `${p.name}.zip`, about: p.good.length.toLocaleString('en'), to: [`pack${i}`] }))
     ], motions: [] };
@@ -143,7 +146,7 @@ function makeLibrary(host) {
     return all;
   }
 
-  const NAMES = { model: ['この体の動き', "This body's own"], original: ['元からある動き', 'Original'], cmu: ['モーションキャプチャ（CMU）', 'Motion capture, from CMU'], written: ['言葉で書いた動き', 'Written'], mine: null };
+  const NAMES = { model: ['この体の動き', "This body's own"], imported: ['読み込んだ動き', 'Imported'], original: ['元からある動き', 'Came with the app'], cmu: ['モーションキャプチャ（CMU）', 'Motion capture, from CMU'], written: ['言葉で書いた動き', 'Written'], mine: null };
   async function choose(then, never, player) { // Opens it. then(text) gets what was chosen. player shows a motion on the body, until then.
     await ready; await starter();
     const { panel } = host, values = { looked };
@@ -210,14 +213,14 @@ function makeLibrary(host) {
             { type: 'note', name: seen.clips[values.which].bones ? [`${seen.name}。上は記録の骨、後ろは今の体です。「これを使う」までは何も残りません。`, `${seen.name}. These are its bones as recorded, and behind is your model doing it. Nothing is kept until you press Use this.`] : [`${seen.name}。気に入ったら「これを使う」。`, `${seen.name}. If it is the one, press Use this.`] },
             ...(seen.clips.length > 1 ? [{ type: 'choice', k: 'which', name: ['中の動き', 'Which one in it'], options: seen.clips.map((c, i) => [i, c.clip || `${i + 1}`]), then: () => { show(); panel.draw(); } }] : [])] : []),
           { type: 'search', k: 'looked', name: ['探す（歩く、crawl、limp…）', 'Search, like walk, crawl or limp'], then: v => { looked = v.trim(); shown = 60; seen = null; panel.draw(); } },
-          ...(looked ? [{ type: 'note', name: [`${many} 件`, `${many.toLocaleString('en')} found`] }] : path.length ? [{ type: 'button', name: [`← ${NAMES[path[0]] ? NAMES[path[0]][0] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`, `← ${NAMES[path[0]] ? NAMES[path[0]][1] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`], act: () => go(path[0] === 'mine' && path.length === 2 ? [] : path.slice(0, -1)) }] : []),
+          ...(looked ? [{ type: 'note', name: [`${many} 件`, `${many.toLocaleString('en')} found`] }] : path.length ? [{ type: 'button', name: [`← ${NAMES[path[0]] ? NAMES[path[0]][0] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`, `← ${NAMES[path[0]] ? NAMES[path[0]][1] : path.slice(1).join(' / ') || packs[+path[0].slice(4)]?.name}`], act: () => go(path[0] === 'mine' && path.length === 2 || path[0].startsWith('pack') && path.length === 1 ? ['imported'] : path.slice(0, -1)) }] : []),
           ...here.folders.map(f => ({ type: 'item', folder: true, name: f.name, about: f.about, act: () => go(f.to) })),
           ...here.motions.slice(0, shown).map(m => ({ type: 'item', on: seen?.name === m.name, name: m.name, about: m.about, act: () => get(m) })),
           ...(many > shown ? [{ type: 'button', name: [`もっと（あと ${many - shown}）`, `More, ${(many - shown).toLocaleString('en')} are left`], act: () => { shown += 120; panel.draw(); } }] : []),
           ...(here.note ? [{ type: 'note', name: here.note }] : []),
           ...(here.pack && !looked ? [{ type: 'button', name: ['ここの全部を取り込む', 'Bring all of these here'], act: () => all(here.pack) }] : []),
-          ...(path[0] === 'mine' && !looked ? [{ type: 'button', name: ['このフォルダーを捨てる', 'Throw this folder away'], act: async () => { const under = path.slice(1).join('/'); if (asked !== under) { asked = under; return host.tell(['もう一度押すと捨てます。', 'Tap again to throw it away.']); } asked = ''; for (const t of items.filter(t => t.folder === under || t.folder.startsWith(under + '/'))) await drop('motions', t.id); items = items.filter(t => t.folder !== under && !t.folder.startsWith(under + '/')); go([]); } }] : []),
-          ...(!path.length && !looked ? [
+          ...(path[0] === 'mine' && !looked ? [{ type: 'button', name: ['このフォルダーを捨てる', 'Throw this folder away'], act: async () => { const under = path.slice(1).join('/'); if (asked !== under) { asked = under; return host.tell(['もう一度押すと捨てます。', 'Tap again to throw it away.']); } asked = ''; for (const t of items.filter(t => t.folder === under || t.folder.startsWith(under + '/'))) await drop('motions', t.id); items = items.filter(t => t.folder !== under && !t.folder.startsWith(under + '/')); go(['imported']); } }] : []),
+          ...(path[0] === 'imported' && !looked ? [
             { type: 'button', name: ['ファイルを足す（.bvh .glb .zip）', 'Add files: .bvh, .glb or a .zip of them'], act: () => host.pick(async files => {
               try {
                 const zips = files.filter(f => /\.zip$/i.test(f.name)), others = files.filter(f => !/\.zip$/i.test(f.name));

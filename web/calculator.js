@@ -433,8 +433,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function mirror() { maker.mirror ^= 1; tell(maker.mirror ? ['左右同じにします。', 'Both sides alike.'] : ['片方だけにします。', 'One side only.']); labels(); }
   function choose(i) { maker.material = (i - 2 + NAMES.length) % (NAMES.length - 1) + 1; tell([NAMES[maker.material][0], NAMES[maker.material][1]]); labels(); }
 
-  // --- the shelf
-  const shelf = makeShelf(() => { if (menuOpen() && ['shelf', 'chosen', 'animate'].includes(menuPage)) drawMenu(); }, (...a) => workshop.grow(...a));
+  // --- what was made and saved. A character is a model with bones whose motions have nerves, so that it moves by itself.
+  const MADE = ['characters', 'models', 'chosen', 'animate', 'bodies'], WRITTEN = ['main', 'worlds', 'programs', 'worldwords', 'develop', 'grounds', 'landgrounds'];
+  const isCharacter = t => !!t.names && (t.motions ?? []).some(m => /^(learned|skill) /m.test(m));
+  const shelf = makeShelf(() => { if (menuOpen() && [...MADE, 'library', 'main'].includes(menuPage)) drawMenu(); }, (...a) => workshop.grow(...a));
   let saving = false;
   async function save() {
     if (saving) return;
@@ -445,7 +447,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     const id = making && bench.id ? bench.id : Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     const name = making ? bench.name ?? `作品 ${count}` : state.program === 'graph' ? `y = ${inLine(state.f)}`.slice(0, 40) : `${p.short[0]} ${p.numbers(state).join(' ')}`.trim();
     if (making) { shaving.hide(true); await frames(2); } // Not in its picture
-    const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height);
+    const small = Object.assign(document.createElement('canvas'), { width: 88, height: 88 }), from = $('gl'), side = Math.min(from.width, from.height) * (making && bench.names ? 0.62 : 1); // Somebody with bones fills less of it
     small.getContext('2d').drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, 88, 88);
     if (making) shaving.hide(false);
     try {
@@ -454,9 +456,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       const words = several ? together() : readOut(), levels = engine._vox_levels();
       const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
       const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions.map(library.short) } : {}) });
+      const who = several && isCharacter({ names: bench.names, motions: bench.motions });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
-      if (kept && short) tell([`棚に置きました。${bytes} 文字の言葉です。`, `On the shelf, as ${bytes.toLocaleString('en')} characters of words.`]);
-      else tell(kept ? [`「${name}」を棚に置きました。`, `“${name}” is on the shelf.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
+      if (kept && short) tell([`図書館の「模型」に置きました。${bytes} 文字の言葉です。`, `In the library, under models, as ${bytes.toLocaleString('en')} characters of words.`]);
+      else tell(kept ? [`「${name}」を図書館の「${who ? '登場人物' : '模型'}」に置きました。`, `“${name}” is in the library, under ${who ? 'characters' : 'models'}.`] : [`「${name}」をこの端末に保存しました。`, `“${name}” is saved on this device.`]);
     } catch (error) {
       console.error(error);
       tell(['大きすぎて保存できません。', 'Too big to save.']);
@@ -511,7 +514,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     choose(title, then) { chosenFor = then; chooseTitle = title; pages.chosen.name = title; openMenu(true, 'chosen'); },
     writeRecipe(text) { writeRecipe(text); },
     load, goTo, finer, get view() { return view; }, get big() { return big; }, said: t => two(t)[+state.english],
-    library,
+    library, save, throwAway,
     motions: () => [...written_.filter(w => isMotion(w.text) && !Object.hasOwn(MOTIONS, w.id)).map(w => w.text), ...Object.keys(MOTIONS).map(textOf)],
     letGo() { big = false; watching = null; placed = false; enter('build', ROOM); },
     // Worlds that someone can practise in, those made for it first
@@ -541,7 +544,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (bench.id && !bench.saved) await save(); // What it learned stays with it
       await grown(false);
       if (to.program !== 'make' && state.program === 'make') run(to.program);
-      openMenu(true, 'animate');
+      openMenu(true, to.page);
     })();
     return true;
   }
@@ -570,13 +573,25 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   async function animate(name) { // A body first, then what it does
     openMenu(false);
     trying = null;
-    const from = { program: state.program }, had = name === 'person' && bench.person && !bench.id ? bench.motions : [];
+    const from = { program: state.program, page: menuPage }, had = name === 'person' && bench.person && !bench.id ? bench.motions : [];
     if (shelf.items.some(t => t.id === name)) { await open(name); if (bench.id !== name) return; } else run('make');
     if (!big) await grown(true);
     if (!big) return;
     if (name === 'person') { workshop.person(); Object.assign(bench, { person: true, motions: had, saved: !had.length }); keepBench(); }
     animating = from;
     workshop.moves();
+  }
+  async function folder(name) { // All the motions, or all the nerves. They are seen on whoever is there already, or else on one of the people
+    openMenu(false);
+    trying = null;
+    const from = { program: state.program, page: menuPage };
+    if (state.program !== 'make') run('make');
+    if (!big) await grown(true);
+    if (!big) return;
+    if (!bench.names) { workshop.person(); Object.assign(bench, { person: true, motions: [], saved: true }); keepBench(); }
+    animating = from;
+    tell(name === 'nerves' ? ['神経を選んで、この体で試せます。', 'Choose some, and see them in this body.'] : ['動きを選ぶと、この体がやって見せます。', 'Choose one, and this body shows it.']);
+    if (name === 'nerves') workshop.nerves(); else workshop.motions();
   }
   $('file').addEventListener('change', async () => {
     const files = [...$('file').files];
@@ -587,14 +602,14 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   });
   let doomed = false;
   function throwAway() {
-    if (!bench.id) return tell(['棚にありません。', "This isn't on the shelf."]);
-    if (!doomed) { doomed = true; setTimeout(() => { doomed = false; }, 4000); return tell([`もう一度押すと「${bench.name}」を捨てます。`, `Press again to throw away “${bench.name}”.`]); }
+    if (!bench.id) return tell(['図書館にありません。', "This isn't in the library."]);
+    if (!doomed) { doomed = true; setTimeout(() => { doomed = false; }, 6000); return tell([`もう一度押すと「${bench.name}」を捨てます。`, `Press again to throw away “${bench.name}”.`]); }
     doomed = false;
     shelf.remove(bench.id).catch(() => {});
     bench.id = bench.name = null;
     bench.saved = false;
     labels();
-    tell(['棚から捨てました。', 'Gone from the shelf.']);
+    tell(['図書館から捨てました。', 'Gone from the library.']);
   }
 
   let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
@@ -1266,7 +1281,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     room();
   }
   $('pinit').addEventListener('click', () => { state.pins = inMenu(reading) ? state.pins.filter(p => p !== reading) : [...state.pins, reading]; keep(); marks(); });
-  function closeRecipe() { $('words').blur(); $('recipe').hidden = true; trying = null; if (program().text && textOf(state.program) !== ranText) { if (textOf(state.program)) show(); else run('cake'); } openMenu(true, 'library'); }
+  function closeRecipe() { $('words').blur(); $('recipe').hidden = true; trying = null; if (program().text && textOf(state.program) !== ranText) { if (textOf(state.program)) show(); else run('cake'); } openMenu(true, isWorld($('words').value) ? 'worldwords' : 'programs'); }
   let binning = 0;
   async function copy(text, said) {
     let done = false;
@@ -1420,20 +1435,30 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // --- the keys
   // The menu has three pages. Games are apart, because choosing one leaves the calculator.
   const pages = {
-    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'animate', 'develop', 'worlds', 'library', 'shelf', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
-    worlds: { name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs', ...Object.keys(TRAINING).filter(k => !state.pins.includes(k))]; } },
-    library: { name: ['図書館', 'Library'], get items() { return ['blank', 'blankworld', ...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)]; } },
+    main: { name: ['メニュー', 'Menu'], get items() { return ['graph', 'cake', 'make', 'animate', 'develop', 'worlds', 'library', 'settings', ...state.pins.filter(p => p !== 'cake' && textOf(p) && !isWorld(textOf(p)) && !isMotion(textOf(p)))]; } },
+    worlds: { up: 'main', name: ['世界', 'Worlds'], get items() { return [...state.pins.filter(p => textOf(p) && isWorld(textOf(p))), 'world', 'legs', 'grounds']; } },
+    grounds: { up: 'worlds', name: ['練習場', 'Practice grounds'], items: Object.keys(TRAINING) },
+    // The library has a folder for each kind of thing. A motion is only a way to move, nerves are what makes a body do it, and a character is a body that has them.
+    library: { up: 'main', name: ['図書館', 'Library'], items: ['characters', 'models', 'motions', 'nerves', 'worldwords', 'programs'] },
+    characters: { up: 'library', name: ['登場人物', 'Characters'], get items() { return ['person', ...shelf.items.filter(isCharacter).map(t => t.id)]; } },
+    models: { up: 'library', name: ['模型', 'Models'], get items() { return [...shelf.items.filter(t => !isCharacter(t)).map(t => t.id), 'graphilator']; } },
+    worldwords: { up: 'library', name: ['世界の言葉', 'Worlds, in words'], get items() { return ['blankworld', ...texts(isWorld)]; } },
+    programs: { up: 'library', name: ['プログラム', 'Programs, in words'], get items() { return ['blank', ...texts((t, id) => !isWorld(t) && !Object.hasOwn(MOTIONS, id))]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
-    animate: { name: ['誰を動かしますか', 'Animate whom?'], get items() { return ['person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.map(t => t.id)]; } },
-    develop: { name: ['世界を作る', 'Develop a world'], get items() { return ['newland', ...written_.filter(r => isWorld(r.text)).map(r => r.id), ...Object.keys(BUILT).filter(k => isWorld(BUILT[k]) && !written_.some(r => r.id === k))]; } },
+    animate: { up: 'main', name: ['動かす', 'Animate'], get items() { const others = shelf.items.some(t => !isCharacter(t)); return ['motions', 'nerves', 'person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.filter(isCharacter).map(t => t.id), ...(others ? ['bodies'] : [])]; } },
+    bodies: { up: 'animate', name: ['どの模型を動かしますか', 'Animate which model?'], get items() { return shelf.items.filter(t => !isCharacter(t)).map(t => t.id); } },
+    develop: { up: 'main', name: ['世界を作る', 'Develop a world'], get items() { return ['newland', ...texts(isWorld).filter(k => !Object.hasOwn(TRAINING, k)), 'landgrounds']; } },
+    landgrounds: { up: 'develop', name: ['練習場', 'Practice grounds'], items: Object.keys(TRAINING) },
     tools: { name: ['道具', 'Tools'], items: ['parts', 'import', 'cut', 'join', 'bones', 'moves', 'pieces', 'own', 'inwords', 'morphs'] },
     parts: { name: ['何を育てますか', 'Grow which?'], items: Object.keys(PARTS) },
-    chosen: { name: ['棚', 'Shelf'], get items() { return shelf.items.map(t => t.id); } },
-    morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) },
-    shelf: { name: ['棚', 'Shelf'], get items() { return [...shelf.items.map(t => t.id), 'graphilator']; } }
+    chosen: { name: ['図書館', 'Library'], get items() { return shelf.items.map(t => t.id); } },
+    morphs: { name: ['変形', 'Morph'], items: Object.keys(MORPHS) }
   };
+  const texts = good => [...written_.filter(r => !Object.hasOwn(BUILT, r.id)).map(r => r.id), ...Object.keys(BUILT)].filter(id => good(textOf(id), id)); // One's own first
   const places = {
-    shelf: ['棚', 'たな', 'shelf'], worlds: ['世界', 'せかい', 'worlds'], library: ['図書館', 'としょかん', 'library'], cake: ['ケーキ', 'kēki', 'cake'], crystal: ['結晶', 'けっしょう', 'crystal'], rule: ['一次元', 'いちじげん', '1D rule'], life: ['ライフ', 'raifu', 'life'], sand: ['砂', 'すな', 'sand'], cabin: ['小屋', 'こや', 'cabin'], blankworld: ['新世界', 'しんせかい', 'new world'], settings: ['設定', 'せってい', 'settings'],
+    characters: ['登場人物', 'じんぶつ', 'characters'], models: ['模型', 'もけい', 'models'], motions: ['動き', 'うごき', 'motions'], nerves: ['神経', 'しんけい', 'nerves'], worldwords: ['世界', 'せかい', 'worlds'], programs: ['算譜', 'さんぷ', 'programs'],
+    grounds: ['練習場', 'れんしゅうじょう', 'practice'], landgrounds: ['練習場', 'れんしゅうじょう', 'practice'], bodies: ['模型', 'もけい', 'models'],
+    worlds: ['世界', 'せかい', 'worlds'], library: ['図書館', 'としょかん', 'library'], cake: ['ケーキ', 'kēki', 'cake'], crystal: ['結晶', 'けっしょう', 'crystal'], rule: ['一次元', 'いちじげん', '1D rule'], life: ['ライフ', 'raifu', 'life'], sand: ['砂', 'すな', 'sand'], cabin: ['小屋', 'こや', 'cabin'], blankworld: ['新世界', 'しんせかい', 'new world'], settings: ['設定', 'せってい', 'settings'],
     world: ['ケーキ国', 'けーきこく', 'cake land'], legs: ['歩く子', 'あるくこ', 'legs'], shop: ['店', 'みせ', 'shop'], town: ['町', 'まち', 'town'], woods: ['森', 'もり', 'woods'], blank: ['新しい', 'あたらしい', 'new'], graphilator: ['この電卓', 'このでんたく', 'this calculator']
   };
   Object.assign(places, {
@@ -1448,14 +1473,16 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   let menuPage = 'main';
   const menuOpen = () => !$('menu').hidden;
   function openMenu(open, page = 'main') { $('menu').hidden = !open; if (open) { menuPage = page; drawMenu(); } }
+  function upMenu() { const up = pages[menuPage].up; openMenu(!!up || menuPage !== 'main' && !building(), up ?? 'main'); }
   function drawMenu() {
     const page = pages[menuPage];
     $('menuname').textContent = page.name[+state.english];
     $('apps').replaceChildren(...page.items.map(name => {
-      const b = document.createElement('button'), made = ['shelf', 'chosen', 'animate'].includes(menuPage) && shelf.items.find(t => t.id === name);
-      const own = !made && ['main', 'worlds', 'library', 'develop'].includes(menuPage) && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own && !Object.hasOwn(BUILT, name) ? three(own.name) : (menuPage === 'main' && programs[name] && !programs[name].text && programs[name].short) || places[name];
-      const changed = own && Object.hasOwn(BUILT, name) && menuPage === 'library'; // Not as it came
+      const b = document.createElement('button'), made = MADE.includes(menuPage) && shelf.items.find(t => t.id === name);
+      const own = !made && WRITTEN.includes(menuPage) && written_.find(r => r.id === name), w = made ? [made.name, '', made.name] : own && !Object.hasOwn(BUILT, name) ? three(own.name) : (menuPage === 'main' && programs[name] && !programs[name].text && programs[name].short) || places[name];
+      const changed = own && Object.hasOwn(BUILT, name) && ['programs', 'worldwords'].includes(menuPage); // Not as it came
       b.dataset.p = name;
+      if (FOLDERS.includes(name)) b.className = 'folder';
       if (made?.picture) b.append(Object.assign(new Image(), { src: made.picture, alt: '' }));
       else b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${icon[name] ?? (own && isMotion(own.text) || Object.hasOwn(MOTIONS, name) ? icon.moves : own ? isWorld(own.text) ? icon.world : icon.recipes : icon.make)}</svg>`;
       b.append(Object.assign(document.createElement('span'), { textContent: w[0] }));
@@ -1463,18 +1490,20 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       return b;
     }));
   }
+  const FOLDERS = ['worlds', 'grounds', 'library', 'characters', 'models', 'motions', 'nerves', 'worldwords', 'programs', 'animate', 'bodies', 'develop', 'landgrounds'];
   function pickItem(name) {
     spoken = false;
-    if (menuPage === 'shelf') return open(name);
+    if (name === 'motions' || name === 'nerves') return folder(name);
+    if (FOLDERS.includes(name)) return openMenu(true, name);
+    if (menuPage === 'models') return open(name);
     if (menuPage === 'starts') return begin(name);
     if (menuPage === 'chosen') return pickModel(name);
     if (menuPage === 'tools') return useTool(name);
     if (menuPage === 'parts') { openMenu(false); return workshop.part(PARTS[name]); }
     if (menuPage === 'morphs') { openMenu(false); return morph(name); }
-    if (menuPage === 'library') return openRecipe(name);
-    if (menuPage === 'animate') return animate(name);
-    if (menuPage === 'develop') return develop(name);
-    if (name === 'shelf' || name === 'worlds' || name === 'library' || name === 'animate' || name === 'develop') return openMenu(true, name);
+    if (menuPage === 'programs' || menuPage === 'worldwords') return openRecipe(name);
+    if (['animate', 'characters', 'bodies'].includes(menuPage)) return animate(name);
+    if (menuPage === 'develop' || menuPage === 'landgrounds') return develop(name);
     trying = null;
     run(name);
   }
@@ -1525,7 +1554,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     turn() { turned = !turned; arrange(); labels(); view.draw(); },
     save,
     undo() {
-      if (menuOpen()) return openMenu(menuPage !== 'main' && !building());
+      if (menuOpen()) return upMenu();
       if (walking) return leave();
       if (setting) { setting = false; tell(['設定しました。', 'Settings kept.']); return labels(); }
       if (state.program === 'make' && bench.past.length) { goTo(bench.past.pop()); return tell(['戻りました。', 'Back.']); }
@@ -1674,7 +1703,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   icon.blank = '<path d="M8 3h24v34H8z" fill="#fff1ea"/><path d="M8 3h24v6H8z" fill="#e8779c"/><path d="M18 15h4v14h-4zm-5 5h14v4H13z" fill="#176b7c"/>';
   icon.blankworld = icon.blank;
   icon.moves = '<path d="M20 3h7v7h-7z" fill="#e0a07c"/><path d="M14 11h11v4h7v4H22v5l7 5-3 4-9-6v-8l-6 5-3-3z" fill="#c9527f"/><path d="M17 25l3 3-7 8H7v-4h4z" fill="#8e2453"/><path d="M2 8h8v3H2zm-1 7h6v3H1z" fill="#3fb6b0"/>';
-  icon.animate = icon.moves;
+  icon.animate = icon.motions = icon.moves;
+  icon.nerves = '<path d="M20 20 7 8m13 12L33 7M20 20 5 27m15-7 14 9M20 20l-3 15M7 8 3 13m4-5V3m26 4 4 5M34 29l1 6" stroke="#c9527f" stroke-width="2.500" fill="none"/><path d="M14 14h12v12H14z" fill="#e8779c"/><path d="M18 18h4v4h-4z" fill="#fff1ea"/><path d="M5 6h4v4H5zm26-1h4v4h-4zM3 25h4v4H3zm29 2h4v4h-4zM15 33h4v4h-4z" fill="#ffd66b"/>';
+  icon.characters = '<path d="M24 5h7v7h-7z" fill="#c98f63"/><path d="M21 13h13v11H21z" fill="#3fb6b0"/><path d="M22 24h5v11h-5zm6 0h5v11h-5z" fill="#6b4030"/><path d="M9 7h8v8H9z" fill="#e0a07c"/><path d="M7 4h12v3H7z" fill="#8e2453"/><path d="M6 16h14v11H6z" fill="#b8365a"/><path d="M7 27h5v10H7zm7 0h5v10h-5z" fill="#3d5a94"/>';
+  icon.models = icon.bodies = '<path d="M3 17h34v3H3zm0 17h34v3H3z" fill="#6b4030"/><path d="M6 8h9v9H6z" fill="#ffa9c0"/><path d="M20 5h7v12h-7z" fill="#3fb6b0"/><path d="M30 11h5v6h-5z" fill="#f2a93b"/><path d="M9 25h12v9H9z" fill="#b8365a"/><path d="M26 23h8v11h-8z" fill="#ffd66b"/>';
+  icon.programs = icon.recipes;
+  icon.grounds = icon.landgrounds = '<path d="M0 32h40v4H0z" fill="#8fbf5a"/><path d="M3 26h8v6H3zm8-6h8v12h-8zm8-6h8v18h-8z" fill="#ffd66b"/><path d="M31 6h2v26h-2z" fill="#6b4030"/><path d="M33 6h7v7h-7z" fill="#e8394f"/>';
   icon.thisone = icon.make;
   icon.develop = '<path d="M2 28h36v8H2z" fill="#8fbf5a"/><path d="M22 14h12v14H22z" fill="#b8365a"/><path d="M20 14 28 6l8 8z" fill="#5c5470"/><path d="M4 21 16 9l4 4L8 25l-5 1z" fill="#ffd66b"/><path d="m16 9 3-3 4 4-3 3z" fill="#e8394f"/>';
   icon.newland = icon.blank;
@@ -1693,8 +1727,8 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     grow: '<path d="M17 17h6v6h-6z" fill="#e8394f"/><path d="M17 11h6v6h-6zm0 12h6v6h-6zm-6-6h6v6h-6zm12 0h6v6h-6z" fill="#f58a5b"/><path d="M17 5h6v6h-6zm0 24h6v6h-6zM5 17h6v6H5zm24 0h6v6h-6z" fill="#6f4aa8"/>'
   });
   icon.graph = '<path d="M19 4h2v32h-2zM4 19h32v2H4z" fill="#26331f"/>' + Array.from({ length: 13 }, (_, i) => { const u = (i - 6) / 6, y = Math.round((16 - u * u * 13 + 4) / 2.4) * 2.4 + 6; return `<path d="M${(4.4 + i * 2.4).toFixed(1)} ${(40 - y - 8).toFixed(1)}h2.400v5h-2.400z" fill="${['#2f7fa3', '#6f4aa8', '#b8478f', '#e85d75', '#f58a5b'][Math.min(4, Math.floor(u * u * 5))]}"/>`; }).join('');
-  icon.shelf = '<path d="M3 17h34v3H3zm0 17h34v3H3z" fill="#6b4030"/><path d="M6 8h9v9H6z" fill="#ffa9c0"/><path d="M20 5h7v12h-7z" fill="#3fb6b0"/><path d="M30 11h5v6h-5z" fill="#f2a93b"/><path d="M9 25h12v9H9z" fill="#b8365a"/><path d="M26 23h8v11h-8z" fill="#ffd66b"/>';
   icon.worlds = '<path d="M5 13h30v14H5z" fill="#8e2453"/><path d="M9 18h8v3H9zm2.500-2.500h3v8h-3z" fill="#fff1ea"/><path d="M24 20h4v4h-4z" fill="#ffd66b"/><path d="M29 15h4v4h-4z" fill="#3fb6b0"/><path d="M5 27h7v5H5zm23 0h7v5h-7z" fill="#8e2453"/>';
+  icon.worldwords = icon.worlds;
   icon.graphilator = '<path d="M9 2h22v36H9z" fill="#ffa9c0"/><path d="M11 5h18v13H11z" fill="#3a1530"/><path d="M12 6h16v11H12z" fill="#e9f0dc"/><path d="M15 10h10v5H15z" fill="#b8365a"/><path d="M15 8h10v2H15z" fill="#ffa9c0"/><path d="M11 21h5v4h-5zm7 0h5v4h-5zm7 0h4v4h-4zm-14 6h5v4h-5zm7 0h5v4h-5zm-7 6h5v3h-5zm7 0h5v3h-5z" fill="#fff1ea"/><path d="M25 27h4v4h-4z" fill="#ffd66b"/><path d="M25 33h4v3h-4z" fill="#176b7c"/>';
 
   $('expand').addEventListener('click', () => grown(true));
@@ -1861,7 +1895,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (inFlight) return true;
     if (!$('recipe').hidden) { closeRecipe(); return true; }
     if (workshop.busy) { workshop.panel.back(); return true; }
-    if (menuOpen()) { openMenu(menuPage !== 'main' && !building()); return true; }
+    if (menuOpen()) { upMenu(); return true; }
     if (walking) { leave(); return true; }
     if (big) { grown(false); return true; }
     if (setting) { actions.undo(); return true; }
