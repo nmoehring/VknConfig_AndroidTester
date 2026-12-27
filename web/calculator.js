@@ -29,7 +29,7 @@
   // Walking through the land. Each choice is a name in world.js.
   const outside = {
     light: [['昼', 'ひる', 'day', 'day'], ['夕焼け', 'ゆうやけ', 'red', 'dusk'], ['宵', 'よい', 'purple', 'purple'], ['闇夜', 'やみよ', 'blue', 'blue'], ['普通の昼', 'ふつう', 'plain', 'plain']],
-    fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist']],
+    fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist'], ['快晴', 'かいせい', 'clear', 'clear']],
     motion: [['滑る', 'すべる', 'glide', 'glide'], ['止める', 'とめる', 'held', 'held'], ['60コマ', 'ろくじゅうこま', '60 fps', 'smooth']],
     detail: [['自然', 'しぜん', 'natural', 'natural'], ['8ビット', 'はちビット', '8-bit', 'blocky']]
   };
@@ -611,7 +611,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (saved.own && typeof saved.own === 'object') for (const [id, own] of Object.entries(saved.own)) if (textOf(id) && own) state.own[id] = Object.fromEntries(Object.entries(own).filter(([k, v]) => /^[a-z_]\w*$/.test(k) && Number.isInteger(v)));
     if (Array.isArray(saved.pins)) state.pins = saved.pins.filter(p => typeof p === 'string');
     else state.pins.push(...written_.map(w => w.id));
-    const limits = { shape: 4, rays: 2, clear: 1, light: 4, fog: 2, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
+    const limits = { shape: 4, rays: 2, clear: 1, light: 4, fog: 3, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;

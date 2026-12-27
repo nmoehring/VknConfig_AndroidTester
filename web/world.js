@@ -304,7 +304,7 @@ void main() {}`;
   // Indoors the sun comes from over your shoulder, or all you see would be in the shade
   const INSIDE = Object.fromEntries(Object.entries(LIGHTS).map(([k, l]) => [k, { ...l, sun: [-Math.abs(l.sun[0]) - 0.1, Math.max(0.62, l.sun[1]), l.sun[2] * 0.45] }]));
   const fogNow = () => { const f = FOGS[world.fog]; return indoors && place.walks ? [f[0] * (world.fog === 'near' ? 1 : Math.max(1, place.n / 190)), f[1], f[2]] : f; }; // The air of a wide place is clearer
-  const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9] };
+  const FOGS = { far: [320, 0, 10], near: [150, 0, 10], mist: [320, 0.022, 9], clear: [560, 0, 10] };
   const PIECE = 64, WATER = 14.5, REACH = 110, EYE = 17;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
