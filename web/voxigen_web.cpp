@@ -486,8 +486,8 @@ extern "C"
     /// Whether there is a voxel here that is no floor to someone who stands at this height
     static bool wallAt(voxigen::Vec3 p, double stands)
     {
-        if (p.y < stands + STEP + 0.6)
-            return false;
+        if (p.y < stands + 0.3 || (p.y < stands + STEP + 0.6 && p.y < floorAt(p.x, p.z, stands) + 0.3))
+            return false; // The floor, or a step up from it. What stands on it is a wall all the way down, or whoever lies there would end up inside
         if (p.y < g_lift) return stands < -1e8; // Only for those who find the ground this way
         const int n = static_cast<int>(g_place->size()), x = static_cast<int>(std::floor(p.x * g_fine)), z = static_cast<int>(std::floor(p.z * g_fine));
         return x >= 0 && z >= 0 && x < n && z < n && g_place->get(static_cast<uint32_t>(x), static_cast<uint32_t>((p.y - g_lift) * g_fine), static_cast<uint32_t>(z)) != 0;
@@ -1239,6 +1239,10 @@ extern "C"
                         dx -= u, dz -= v;
                     near = near || wall || std::abs(floorAt(at.x + 2.6 * u, at.z + 2.6 * v, g_stands[i]) - g_stands[i]) > STEP;
                 }
+                near = near || p.down(); // Whoever lies there reaches much further than their hips tell
+                for (int k = 0; k < 24 && !near; ++k) // Known before anyone falls into it, on whatever side it is
+                    for (const double high : {-4.0, 6.0})
+                        near = near || wallAt({at.x + (4 + 4.5 * (k / 8)) * std::cos(k * 0.7853982), at.y + high, at.z + (4 + 4.5 * (k / 8)) * std::sin(k * 0.7853982)}, g_stands[i]);
                 p.rig().walled = near;
                 if ((dx != 0 || dz != 0) && !p.down() && !p.nerved()) // The others see where walls are
                     p.push({dx * 0.03, 0, dz * 0.03}, 0);
