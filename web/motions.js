@@ -77,10 +77,53 @@ function makeLibrary(host) {
       every = list.map(l => l.split(' ')).filter(l => /^\d+_\d+$/.test(l[0])).map(([id, seconds]) => ({ id, who: id.split('_')[0], seconds: +seconds }));
       whose = new Map(people.map(l => [l.split(' ')[0], l.slice(l.indexOf(' ') + 1)]));
     } catch { every = []; }
+    for (const t of cmu.motions) { const m = /^(.*) (\d+_\d+)$/.exec(titleOf(t)); if (m) NICE.set(m[2], m[1]); }
     return cmu;
+  }
+  // What cmupack.c wrote: each channel is foretold from its own last steps in the same way, and the difference is read with odds that learn
+  function steps(from, many, n) {
+    const PAST = 8, SIZES = 24, whole = new Int32Array(many * n);
+    let at = 1, range = 0xFFFFFFFF, code = 0;
+    const more = () => { while (range < 0x1000000) { range = range * 256; code = (code * 256 + (from[at++] ?? 0)) % 4294967296; } };
+    for (let i = 0; i < 4; ++i) code = code * 256 + from[at++];
+    const bit = (odds, i) => { const p = odds[i], cut = (range >>> 12) * p; let b = 0; if (code < cut) { range = cut; odds[i] = p + (4096 - p >> 5); } else { code -= cut; range -= cut; odds[i] = p - (p >> 5); b = 1; } more(); return b; };
+    const even = () => { range = Math.floor(range / 2); let b = 0; if (code >= range) { code -= range; b = 1; } more(); return b; };
+    const zero = new Uint16Array(16), sign = new Uint16Array(3), size = new Uint16Array(16 * SIZES), first = new Uint16Array(SIZES), w = new Float64Array(PAST), d = new Float64Array(PAST);
+    for (let k = 0; k < many; ++k) {
+      for (const odds of [zero, sign, size, first]) odds.fill(2048);
+      const same = even();
+      let last = 0;
+      for (let b = 0; b < 18; ++b) last = last * 2 + even();
+      last -= 131072;
+      if (same) { whole.fill(last, k * n, k * n + n); continue; }
+      whole[k * n] = last;
+      w.fill(0); d.fill(0); w[0] = 32768;
+      for (let f = 1, loud = 0, before = 0; f < n; ++f) {
+        let sum = 32768;
+        for (let i = 0; i < PAST; ++i) sum += w[i] * d[i];
+        const guess = Math.floor(sum / 65536), m = Math.min(15, 32 - Math.clz32(loud));
+        let e = 0;
+        if (bit(zero, m)) {
+          const less = bit(sign, before);
+          let bits = 0;
+          while (bits < SIZES - 1 && bit(size, m * SIZES + bits)) ++bits;
+          e = 1;
+          for (let i = bits - 1; i >= 0; --i) e = e * 2 + (i === bits - 1 ? bit(first, bits) : even());
+          loud += Math.trunc(((Math.min(e, 4000) << 6) - loud) / 8);
+          if (less) e = -e;
+          for (let i = 0; i < PAST; ++i) if (d[i]) w[i] += (d[i] > 0) === (e > 0) ? 300 : -300;
+        } else loud += Math.trunc(-loud / 8);
+        before = e ? e < 0 ? 1 : 2 : 0;
+        const step = guess + e;
+        for (let i = PAST - 1; i; --i) d[i] = d[i - 1];
+        d[0] = step; last += step; whole[k * n + f] = last;
+      }
+    }
+    return whole;
   }
   // One of them as the file it once was (see cmupack.py)
   let every = [], whose = new Map(), opened = null;
+  const NICE = new Map(); // The few to start with, and what they are called here
   async function unpacked(id) {
     const who = id.split('_')[0];
     if (opened?.who !== who) {
@@ -88,22 +131,22 @@ function makeLibrary(host) {
       opened = { who, ...JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + long))), all: all.subarray(4 + long) };
     }
     const { joints, ends, order, motions, all } = opened, [, n, at, bytes] = motions.find(m => m[0] === id);
-    const raw = new Uint8Array(await new Response(new Blob([all.subarray(at, at + bytes)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    const half = raw.length / 2, many = half / n, value = new Float64Array(half);
-    for (let c = 0; c < many; ++c) for (let f = 0, v = 0, step = 0; f < n; ++f) { const k = c * n + f; step += (raw[k] | raw[k + half] << 8) << 16 >> 16; v += step; value[k] = v * (c < 3 ? 0.1 : 0.5); }
+    const many = joints.reduce((sum, j) => sum + j[5], 0), whole = steps(all.subarray(at, at + bytes), many, n), scale = c => c < 3 ? opened.long : opened.degrees;
     const write = (j, deep) => { // The bones, and what hangs on each
       const [name, above, x, y, z, channels] = joints[j], pad = '  '.repeat(deep), under = joints.map((_, i) => i).filter(i => joints[i][1] === j);
       return `${pad}${above < 0 ? 'ROOT' : 'JOINT'} ${name}\n${pad}{\n${pad}  OFFSET ${x} ${y} ${z}\n${pad}  CHANNELS ${channels} ${(channels === 6 ? order : order.slice(-3)).join(' ')}\n${under.map(i => write(i, deep + 1)).join('')}`
         + `${under.length ? '' : `${pad}  End Site\n${pad}  {\n${pad}    OFFSET ${(ends[j] ?? [0, 0, 1]).join(' ')}\n${pad}  }\n`}${pad}}\n`;
     };
-    const rows = Array.from({ length: n }, (_, f) => Array.from({ length: many }, (_, c) => value[c * n + f].toFixed(1)).join(' '));
-    return new File([`HIERARCHY\n${write(0, 0)}MOTION\nFrames: ${n}\nFrame Time: ${1 / 24}\n${rows.join('\n')}\n`], `${id}.bvh`);
+    const rows = Array.from({ length: n }, (_, f) => Array.from({ length: many }, (_, c) => +(whole[c * n + f] * scale(c)).toFixed(2)).join(' '));
+    return new File([`HIERARCHY\n${write(0, 0)}MOTION\nFrames: ${n}\nFrame Time: ${1 / opened.rate}\n${rows.join('\n')}\n`], `${id}.bvh`);
   }
+  // They stay in the library: nothing of it goes into the collection, and whoever changes one gets a motion of their own
+  const recalled = new Map();
   const recorded = ({ id, seconds }) => {
-    const name = clean([id, about?.get(id) ?? ''].filter(Boolean).join(' ')), had = () => items.find(t => t.folder === 'CMU' && t.name === name);
+    const name = clean([NICE.get(id), id, about?.get(id) ?? ''].filter(Boolean).join(' ')), named = c => { const text = c.text.replace(/^motion .*$/m, `motion ${name}`); if (recalled.size > 30) recalled.clear(); recalled.set(id, text); return text; };
     return { name, about: `${seconds.toFixed(1)} s`,
-      open: async () => { const file = await unpacked(id); return (await host.convert([file], true)).map(c => ({ ...c, keep: async () => (had() ?? await store(file, 'CMU', c)).text })); },
-      text: async () => (had() ?? (await bring([await unpacked(id)], 'CMU'))[0]).text };
+      open: async () => (await host.convert([await unpacked(id)], true)).map(c => ({ ...c, keep: async () => named(c) })),
+      text: async () => recalled.get(id) ?? named((await host.convert([await unpacked(id)]))[0]) };
   };
   const said = file => { const m = /(?:^|[^\d])0*(\d{1,3})_(\d{1,2})(?!\d)/.exec(file.replace(/\.\w+$/, '')); return m ? about?.get(`${m[1].padStart(2, '0')}_${m[2].padStart(2, '0')}`) ?? '' : ''; };
 
@@ -153,7 +196,7 @@ function makeLibrary(host) {
     if (top === 'model') return { folders: [], motions: host.model().map(own) };
     if (top === 'original') return { folders: [], motions: host.original().map(own) };
     if (top === 'written') return { folders: [], motions: host.written().map(own) };
-    if (top === 'cmu' && rest[0] === 'picked') return { folders: [], motions: cmu.motions.map(own) };
+    if (top === 'cmu' && rest[0] === 'picked') return { folders: [], motions: [...NICE.keys()].map(id => every.find(m => m.id === id)).filter(Boolean).map(recorded) };
     if (top === 'cmu' && rest.length) return { folders: [], motions: every.filter(m => m.who === rest[0]).map(recorded) };
     if (top === 'cmu') return { folders: [...(every.length ? [{ name: say(['★ 始めやすいもの', '★ A few to start with']), about: String(cmu.motions.length), to: ['cmu', 'picked'] }] : []), ...[...new Set(every.map(m => m.who))].map(w => ({ name: `${w} ${whose.get(w) ?? ''}`.trim(), about: String(every.filter(m => m.who === w).length), to: ['cmu', w] }))], motions: every.length ? [] : (cmu?.motions ?? []).map(own), note: ['mocap.cs.cmu.edu の記録。NSF EIA-0196217 の助成によるものです。自由に使えますが、動きとして売ることはできません。', 'Recorded at Carnegie Mellon, mocap.cs.cmu.edu, with funding from NSF EIA-0196217. Free to use, change and pass on, but not to sell as motions.'] };
     if (top === 'mine') return sorted(items, t => t.folder, t => ({ name: t.name, about: `${secondsOf(t.text).toFixed(1)} s`, text: async () => t.text, id: t.id }));
@@ -174,9 +217,8 @@ function makeLibrary(host) {
   };
   function everywhere(words) { // Whatever has all of these words in its name
     const w = words.toLowerCase().split(/\s+/).filter(Boolean), has = t => { const l = t.toLowerCase(); return w.every(x => l.includes(x)); }, own = text => ({ name: host.said(titleOf(text)), about: `${secondsOf(text).toFixed(1)} s`, text: async () => text });
-    const all = [...host.model(), ...host.original(), ...host.written(), ...(cmu?.motions ?? [])].filter(t => has(titleOf(t))).map(own);
-    const twice = new Set((cmu?.motions ?? []).map(t => /\d+_\d+/.exec(titleOf(t))?.[0])); // The picked ones are in both, and shown once
-    for (const m of every) if (!twice.has(m.id) && has(`${m.id} ${about?.get(m.id) ?? ''} ${whose.get(m.who) ?? ''}`)) all.push(recorded(m));
+    const all = [...host.model(), ...host.original(), ...host.written(), ...(every.length ? [] : cmu?.motions ?? [])].filter(t => has(titleOf(t))).map(own);
+    for (const m of every) if (has(`${NICE.get(m.id) ?? ''} ${m.id} ${about?.get(m.id) ?? ''} ${whose.get(m.who) ?? ''}`)) all.push(recorded(m));
     for (const t of items) if (has(`${t.folder} ${t.name}`)) all.push({ name: t.name, about: t.folder, text: async () => t.text, id: t.id });
     for (const p of packs) for (const e of p.good) if (has(`${e.path} ${said(e.path)}`)) all.push(entry(p, e));
     return all;

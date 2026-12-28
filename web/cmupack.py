@@ -1,12 +1,15 @@
 """Packs all recordings of the CMU Graphics Lab Motion Capture Database into cmu/<subject>.bin, small enough to come with the app.
    python3 cmupack.py <folder with .bvh files>
 Each file: how long the words are (4 bytes, little end first), words as JSON { joints: [[name, above, x, y, z, how many channels]], ends: { joint: [x, y, z] },
-order, motions: [[id, frames, where, bytes]] }, and then the recordings: every channel as steps of steps, in 16 bits, low bytes first, deflated.
-24 pictures a second, half degrees and tenths. Fingers are left out: they were hardly recorded. See unpacked() in motions.js."""
-import glob, json, os, re, struct, sys, zlib
+order, rate, degrees, long, motions: [[id, frames, where, bytes]] }, and then the recordings, each channel after the other, as cmupack.c writes them.
+Every picture they took is kept, 120 a second, to a quarter of a degree and a twentieth of an inch. Fingers are left out: they were hardly recorded.
+See unpacked() in motions.js."""
+import ctypes, glob, json, os, re, struct, subprocess, sys, tempfile
 from multiprocessing import Pool
 import numpy as np
-FPS, DEGREES, LONG = 24, 0.5, 0.1
+FPS, DEGREES, LONG = 120, 0.25, 0.05
+HERE = os.path.dirname(os.path.abspath(__file__))
+coder = None
 AWAY = re.compile('Thumb|Finger|HandIndex')
 
 def read(path):
@@ -39,17 +42,16 @@ def pack(subject):
     for path in paths:
         try: joints, ends, order, time, data = read(path)
         except Exception as error: print(path, error); continue
-        if words is None: words = {'joints': joints, 'ends': ends, 'order': order, 'motions': []}
+        if words is None: words = {'joints': joints, 'ends': ends, 'order': order, 'rate': FPS, 'degrees': DEGREES, 'long': LONG, 'motions': []}
         if [j[:2] + j[5:] for j in joints] != [j[:2] + j[5:] for j in words['joints']]: print(path, 'has other bones'); continue
         n = max(2, int(round(len(data) * time * FPS)))
         pick = np.minimum(np.round(np.arange(n) / FPS / time).astype(int), len(data) - 1)
         whole = np.unwrap(data, axis=0, period=360)[pick] / DEGREES
         whole[:, :3] = data[pick][:, :3] / LONG
         q = np.round(whole).astype(np.int64)
-        steps = np.diff(np.diff(q, axis=0, prepend=0), axis=0, prepend=0).astype(np.int16)
-        raw = np.frombuffer(steps.T.tobytes(), np.uint8).reshape(-1, 2).T.tobytes()
-        c = zlib.compressobj(9, zlib.DEFLATED, -15)
-        b = c.compress(raw) + c.flush()
+        q = np.ascontiguousarray(q.T.astype(np.int32))
+        room = np.zeros(q.size * 4 + 1000, np.uint8)
+        b = room[:coder.encode(q.ctypes.data_as(ctypes.c_void_p), q.shape[0], q.shape[1], room.ctypes.data_as(ctypes.c_void_p))].tobytes()
         words['motions'].append([os.path.basename(path)[:-4], n, at, len(b)]); streams.append(b); at += len(b)
     if not words: return subject, []
     text = json.dumps(words, separators=(',', ':')).encode()
@@ -58,9 +60,13 @@ def pack(subject):
 
 subjects = {}
 for p in sorted(glob.glob(os.path.join(sys.argv[1], '**/*.bvh'), recursive=True)): subjects.setdefault(os.path.basename(p).split('_')[0], []).append(p)
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cmu')
+out = os.path.join(HERE, 'cmu')
 if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
+    library = os.path.join(tempfile.mkdtemp(), 'coder.so')
+    subprocess.check_call(['cc', '-O2', '-shared', '-fPIC', os.path.join(HERE, 'cmupack.c'), '-o', library])
+    coder = ctypes.CDLL(library)
+    coder.encode.restype = ctypes.c_size_t
     with Pool(2) as pool: done = pool.map(pack, sorted(subjects), chunksize=1)
     every = [f'{i} {s}' for _, all_ in done for i, s in all_]
     open(os.path.join(out, 'list.txt'), 'w').write('\n'.join(every))
