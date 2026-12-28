@@ -1295,6 +1295,16 @@ extern "C"
             *o++ = static_cast<float>(v);
         return out.data();
     }
+    /// As others see them from near by: that part without its skin, and then the skins, of which vox_person_skin says whose, how much finer, and where
+    EMSCRIPTEN_KEEPALIVE void vox_person_bare(int part, int look) { g_mesh = voxigen::meshTree(voxigen::Person::growBare(part, static_cast<voxigen::Person::Look>(look)), 1); }
+    EMSCRIPTEN_KEEPALIVE void vox_person_skin_mesh(int which, int look, int step) { g_mesh = voxigen::meshTree(voxigen::Person::growSkin(which, static_cast<voxigen::Person::Look>(look)), static_cast<uint32_t>(step)); }
+    EMSCRIPTEN_KEEPALIVE const float *vox_person_skin(int which, int look)
+    {
+        static std::array<float, 5> out;
+        const auto s = voxigen::Person::skin(which, static_cast<voxigen::Person::Look>(look));
+        out = {static_cast<float>(s.part), static_cast<float>(s.finer), static_cast<float>(s.corner.x), static_cast<float>(s.corner.y), static_cast<float>(s.corner.z)};
+        return out.data();
+    }
     EMSCRIPTEN_KEEPALIVE void vox_person_mesh(int part, int look, int step) { g_mesh = voxigen::meshTree(voxigen::Person::growPart(part, static_cast<voxigen::Person::Look>(look)), static_cast<uint32_t>(step)); }
 
     // --- Programs: recipes that say what keys do. The one on the calculator's screen is 0, and the

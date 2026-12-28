@@ -696,6 +696,11 @@ void main() {
   const LIFT = 20, TALL_AS = 26;
   const people = [], patties = [];
   const PARTS = 15, SMALL = 1 / 3; // People are made of smaller voxels
+  const seenNear = new Map();
+  const skins = look => { // Whose they are, how much finer, and where
+    if (!seenNear.has(look)) seenNear.set(look, [0, 1, 2].map(w => { const at = engine._vox_person_skin(w, look) >> 2, [part, finer, ...corner] = engine.HEAPF32.subarray(at, at + 5); return { part, finer, corner }; }));
+    return seenNear.get(look);
+  };
   function dropPlace() { for (const [name, mesh] of shapes) if (name.startsWith('place')) { drop(mesh); shapes.delete(name); } }
   // Text goes in and out of the engine by way of vox_text
   const put = text => { const bytes = new TextEncoder().encode(text); engine.HEAPU8.set(bytes, engine._vox_text(bytes.length)); };
@@ -1040,8 +1045,14 @@ void main() {
       if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
+      const near = step === 1 ? skins(p.look) : null; // Faces and fingers
+      if (near) for (const [w, s] of near.entries()) {
+        const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
+        out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12 });
+      }
       for (let k = 0; k < PARTS; ++k) {
-        const o = k * 10;
+        const o = k * 10, bare = near?.some(s => s.part === k);
+        if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 }); continue; }
         out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
       }
     }
