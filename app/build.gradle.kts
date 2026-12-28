@@ -110,7 +110,7 @@ val copyShaders by tasks.registering(Copy::class) {
 }
 // The Graphilator itself: the page in web/, without what it is made from.
 val copyPage by tasks.registering(Sync::class) {
-    from("../web") { include("index.html", "*.js", "fonts/**") }
+    from("../web") { include("index.html", "*.js", "fonts/**", "cmu/**") }
     into(layout.buildDirectory.dir("generated/page/web"))
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/page"))

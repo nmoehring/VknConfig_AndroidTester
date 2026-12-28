@@ -71,8 +71,40 @@ function makeLibrary(host) {
     await new Promise(done => { const s = document.createElement('script'); s.src = 'cmu.js'; s.onload = s.onerror = done; document.head.append(s); });
     cmu = typeof CMU === 'undefined' ? { motions: [], names: '' } : CMU;
     about = new Map(cmu.names.split('\n').map(l => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]));
+    // All of them come with the app, packed by who did them. On a page without them there are only the few above.
+    try {
+      const [list, people] = await Promise.all(['cmu/list.txt', 'cmu/subjects.txt'].map(async at => { const r = await fetch(at); if (!r.ok) throw new Error(at); return (await r.text()).trim().split('\n'); }));
+      every = list.map(l => l.split(' ')).filter(l => /^\d+_\d+$/.test(l[0])).map(([id, seconds]) => ({ id, who: id.split('_')[0], seconds: +seconds }));
+      whose = new Map(people.map(l => [l.split(' ')[0], l.slice(l.indexOf(' ') + 1)]));
+    } catch { every = []; }
     return cmu;
   }
+  // One of them as the file it once was (see cmupack.py)
+  let every = [], whose = new Map(), opened = null;
+  async function unpacked(id) {
+    const who = id.split('_')[0];
+    if (opened?.who !== who) {
+      const all = new Uint8Array(await (await fetch(`cmu/${who}.bin`)).arrayBuffer()), long = new DataView(all.buffer).getUint32(0, true);
+      opened = { who, ...JSON.parse(new TextDecoder().decode(all.subarray(4, 4 + long))), all: all.subarray(4 + long) };
+    }
+    const { joints, ends, order, motions, all } = opened, [, n, at, bytes] = motions.find(m => m[0] === id);
+    const raw = new Uint8Array(await new Response(new Blob([all.subarray(at, at + bytes)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const half = raw.length / 2, many = half / n, value = new Float64Array(half);
+    for (let c = 0; c < many; ++c) for (let f = 0, v = 0, step = 0; f < n; ++f) { const k = c * n + f; step += (raw[k] | raw[k + half] << 8) << 16 >> 16; v += step; value[k] = v * (c < 3 ? 0.1 : 0.5); }
+    const write = (j, deep) => { // The bones, and what hangs on each
+      const [name, above, x, y, z, channels] = joints[j], pad = '  '.repeat(deep), under = joints.map((_, i) => i).filter(i => joints[i][1] === j);
+      return `${pad}${above < 0 ? 'ROOT' : 'JOINT'} ${name}\n${pad}{\n${pad}  OFFSET ${x} ${y} ${z}\n${pad}  CHANNELS ${channels} ${(channels === 6 ? order : order.slice(-3)).join(' ')}\n${under.map(i => write(i, deep + 1)).join('')}`
+        + `${under.length ? '' : `${pad}  End Site\n${pad}  {\n${pad}    OFFSET ${(ends[j] ?? [0, 0, 1]).join(' ')}\n${pad}  }\n`}${pad}}\n`;
+    };
+    const rows = Array.from({ length: n }, (_, f) => Array.from({ length: many }, (_, c) => value[c * n + f].toFixed(1)).join(' '));
+    return new File([`HIERARCHY\n${write(0, 0)}MOTION\nFrames: ${n}\nFrame Time: ${1 / 24}\n${rows.join('\n')}\n`], `${id}.bvh`);
+  }
+  const recorded = ({ id, seconds }) => {
+    const name = clean([id, about?.get(id) ?? ''].filter(Boolean).join(' ')), had = () => items.find(t => t.folder === 'CMU' && t.name === name);
+    return { name, about: `${seconds.toFixed(1)} s`,
+      open: async () => { const file = await unpacked(id); return (await host.convert([file], true)).map(c => ({ ...c, keep: async () => (had() ?? await store(file, 'CMU', c)).text })); },
+      text: async () => (had() ?? (await bring([await unpacked(id)], 'CMU'))[0]).text };
+  };
   const said = file => { const m = /(?:^|[^\d])0*(\d{1,3})_(\d{1,2})(?!\d)/.exec(file.replace(/\.\w+$/, '')); return m ? about?.get(`${m[1].padStart(2, '0')}_${m[2].padStart(2, '0')}`) ?? '' : ''; };
 
   const titleOf = text => /^[ \t]*motion[ \t]+(.+)$/im.exec(text)?.[1].trim() ?? '?';
@@ -110,7 +142,7 @@ function makeLibrary(host) {
     if (!top) return { folders: [
       ...(host.model().length ? [{ name: say(['この体の動き', "This body's own"]), about: String(host.model().length), to: ['model'] }] : []),
       { name: say(['元からある動き', 'Came with the app']), about: String(host.original().length), to: ['original'] },
-      { name: say(['モーションキャプチャ（CMU）', 'Motion capture, from CMU']), about: cmu ? String(cmu.motions.length) : '', to: ['cmu'] },
+      { name: say(['モーションキャプチャ（CMU）', 'Motion capture, from CMU']), about: cmu ? (every.length || cmu.motions.length).toLocaleString('en') : '', to: ['cmu'] },
       ...(host.written().length ? [{ name: say(['言葉で書いた動き', 'Written']), about: String(host.written().length), to: ['written'] }] : []),
       { name: say(['読み込んだ動き', 'Imported']), about: String(items.length + packs.reduce((n, p) => n + p.good.length, 0)), to: ['imported'] }
     ], motions: [] };
@@ -121,7 +153,9 @@ function makeLibrary(host) {
     if (top === 'model') return { folders: [], motions: host.model().map(own) };
     if (top === 'original') return { folders: [], motions: host.original().map(own) };
     if (top === 'written') return { folders: [], motions: host.written().map(own) };
-    if (top === 'cmu') return { folders: [], motions: (cmu?.motions ?? []).map(own), note: ['mocap.cs.cmu.edu の記録。NSF EIA-0196217 の助成によるものです。自由に使えますが、動きとして売ることはできません。', 'Recorded at Carnegie Mellon, mocap.cs.cmu.edu, with funding from NSF EIA-0196217. Free to use, change and pass on, but not to sell as motions.'] };
+    if (top === 'cmu' && rest[0] === 'picked') return { folders: [], motions: cmu.motions.map(own) };
+    if (top === 'cmu' && rest.length) return { folders: [], motions: every.filter(m => m.who === rest[0]).map(recorded) };
+    if (top === 'cmu') return { folders: [...(every.length ? [{ name: say(['★ 始めやすいもの', '★ A few to start with']), about: String(cmu.motions.length), to: ['cmu', 'picked'] }] : []), ...[...new Set(every.map(m => m.who))].map(w => ({ name: `${w} ${whose.get(w) ?? ''}`.trim(), about: String(every.filter(m => m.who === w).length), to: ['cmu', w] })), motions: every.length ? [] : (cmu?.motions ?? []).map(own), note: ['mocap.cs.cmu.edu の記録。NSF EIA-0196217 の助成によるものです。自由に使えますが、動きとして売ることはできません。', 'Recorded at Carnegie Mellon, mocap.cs.cmu.edu, with funding from NSF EIA-0196217. Free to use, change and pass on, but not to sell as motions.'] };
     if (top === 'mine') return sorted(items, t => t.folder, t => ({ name: t.name, about: `${secondsOf(t.text).toFixed(1)} s`, text: async () => t.text, id: t.id }));
     const pack = packs[+top.slice(4)];
     const all = sorted(pack.good, e => e.path.split('/').slice(0, -1).join('/'), e => entry(pack, e));
@@ -141,6 +175,7 @@ function makeLibrary(host) {
   function everywhere(words) { // Whatever has all of these words in its name
     const w = words.toLowerCase().split(/\s+/).filter(Boolean), has = t => { const l = t.toLowerCase(); return w.every(x => l.includes(x)); }, own = text => ({ name: host.said(titleOf(text)), about: `${secondsOf(text).toFixed(1)} s`, text: async () => text });
     const all = [...host.model(), ...host.original(), ...host.written(), ...(cmu?.motions ?? [])].filter(t => has(titleOf(t))).map(own);
+    for (const m of every) if (has(`${m.id} ${about?.get(m.id) ?? ''} ${whose.get(m.who) ?? ''}`)) all.push(recorded(m));
     for (const t of items) if (has(`${t.folder} ${t.name}`)) all.push({ name: t.name, about: t.folder, text: async () => t.text, id: t.id });
     for (const p of packs) for (const e of p.good) if (has(`${e.path} ${said(e.path)}`)) all.push(entry(p, e));
     return all;
