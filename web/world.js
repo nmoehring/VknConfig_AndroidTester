@@ -852,6 +852,7 @@ void main() {
     if (!any) return false;
     const h = JSON.parse(said());
     if (h.painted) {
+      place.footing = null; // What stood there may be gone
       const at = engine._vox_place_grow(0) >> 2, many = engine.HEAPU32[at];
       place.waits = [...new Set([...place.waits, ...engine.HEAPU32.subarray(at + 3, at + 3 + many)])];
       engine._vox_place_ground(LIFT);
@@ -883,8 +884,58 @@ void main() {
     }
   }
   const others = p => (place.walks ? [...people, walker] : people).filter(o => o !== p);
+  // The way to a goal, past walls and counters with room for the shoulders, and over an edge only if it is worth it.
+  // Returns where to head for now: the farthest point of the way that can be walked to in a straight line.
+  const CELL = 5;
+  function footing(x, z, from) { // How high the ground is there, or null where there is no room to stand
+    const spots = place.footing ??= new Map(), key = `${x},${z},${Math.round(from)}`;
+    if (spots.has(key)) return spots.get(key);
+    --place.looks;
+    const g = (i, j) => engine._vox_ground(x * CELL + i, z * CELL + j, from), here = g(0, 0);
+    const room = Math.abs(here - from) < 3.7 && [[-5, 0], [5, 0], [0, -5], [0, 5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]].every(([i, j]) => g(i, j) - here < 3.7);
+    if (spots.size > 60000) spots.clear();
+    spots.set(key, room ? here : null);
+    return room ? here : null;
+  }
+  function route(p) {
+    const at = v => Math.round(v / CELL), sx = at(p.x), sz = at(p.z), gx = at(p.goal[0]), gz = at(p.goal[1]), wide = 4096;
+    const from = engine._vox_ground(p.x, p.z, p.ground ?? 20), start = sx * wide + sz;
+    const seen = new Map([[start, { cost: 0, h: from, back: null }]]), rings = [[start]], done = new Set();
+    const guess = (x, z) => Math.hypot(x - gx, z - gz);
+    let best = start, least = guess(sx, sz);
+    p.ground = from;
+    place.looks = 90; // New spots looked at in one go. The rest of the way is found in the next frames, as they are remembered
+    for (let ring = 0, looked = 0; ring < rings.length && looked < 1500 && least > 0 && place.looks > 0; ++ring) for (const c of rings[ring] ?? []) {
+      if (done.has(c)) continue;
+      done.add(c); ++looked;
+      const x = Math.floor(c / wide), z = c % wide, me = seen.get(c), left = guess(x, z);
+      if (left < least) { least = left; best = c; }
+      if (left === 0 || place.looks <= 0) break;
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const h = footing(x + i, z + j, me.h);
+        if (h === null || x + i < 0 || z + j < 0) continue;
+        const cost = me.cost + (i && j ? 1.41 : 1) + (Math.abs(h - me.h) > 1 ? 8 : 0), next = (x + i) * wide + z + j, old = seen.get(next);
+        if (old && old.cost <= cost) continue;
+        seen.set(next, { cost, h, back: c });
+        (rings[Math.max(ring, Math.floor(cost + guess(x + i, z + j) - guess(sx, sz)))] ??= []).push(next);
+      }
+    }
+    const way = [];
+    for (let c = best; c !== null; c = seen.get(c).back) way.push(c);
+    way.reverse();
+    const straight = c => {
+      const x = Math.floor(c / wide) * CELL - p.x, z = (c % wide) * CELL - p.z, n = Math.ceil(Math.hypot(x, z) / 3);
+      for (let i = 1, h = from; i <= n; ++i) { const f = footing(at(p.x + x * i / n), at(p.z + z * i / n), h); if (f === null && i > 2) return false; if (f !== null && Math.abs(f - h) > 1) return i > 2 && n - i < 3; h = f ?? h; }
+      return true;
+    };
+    let to = Math.min(1, way.length - 1);
+    while (to + 1 < way.length && to < 24 && straight(way[to + 1])) ++to;
+    if (least < 2 && to === way.length - 1) return p.goal;
+    return [Math.floor(way[to] / wide) * CELL, (way[to] % wide) * CELL];
+  }
   function around(p) { // Towards the goal, curving past whoever is near, on the right
-    let x = p.goal[0] - p.x, z = p.goal[1] - p.z;
+    if (!p.via || --p.kept <= 0 || Math.hypot(p.goal[0] - p.aimed[0], p.goal[1] - p.aimed[1]) > 3 || (p.via !== p.goal && Math.hypot(p.via[0] - p.x, p.via[1] - p.z) < 4)) { p.aimed = [...p.goal]; p.via = route(p); p.kept = place.looks > 0 ? 40 : 2; }
+    let x = p.via[0] - p.x, z = p.via[1] - p.z;
     const far = Math.hypot(x, z) || 1, [x0, x1, z0, z1] = p.room;
     x /= far; z /= far;
     for (const o of others(p)) {
