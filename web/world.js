@@ -946,6 +946,9 @@ void main() {
       if (p.down) { engine._vox_person_order(p.i, 0, 0, 0); p.forward = p.turning = 0; continue; }
       if (!place.minds) wish(p, now);
       const turnTo = (x, z) => { const off = Math.atan2(z - p.z, x - p.x) - p.way; return off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; };
+      // Whoever is where they shouldn't be wants to go back in, with their own feet
+      const [a0, a1, b0, b1] = p.room, out_ = engine._vox_person_nerved(p.i) && (p.x < a0 - 2 || p.x > a1 + 2 || p.z < b0 - 3 || p.z > b1 + 3);
+      if (out_ && !p.goal) p.goal = [Math.max(a0 + 8, Math.min(a1 - 8, p.x)), Math.max(b0 + 8, Math.min(b1 - 8, p.z))];
       const to = p.goal ? around(p) : p.face;
       let forward = 0, turn = 0, look = 0;
       if (to) {
@@ -960,7 +963,7 @@ void main() {
       engine._vox_person_order(p.i, p.forward, p.turning, look);
       // Back to where they may go
       const [x0, x1, z0, z1] = p.room, dx = Math.max(0, x0 - 1 - p.x) - Math.max(0, p.x - x1 - 1), dz = Math.max(0, z0 - 2 - p.z) - Math.max(0, p.z - z1 - 2);
-      if (dx || dz) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0, 0);
+      if ((dx || dz) && !engine._vox_person_nerved(p.i)) engine._vox_person_push(p.i, Math.max(-3, Math.min(3, dx)) * 0.02 * steps, 0, Math.max(-3, Math.min(3, dz)) * 0.02 * steps, 0, 0);
     }
     // Where gravity is weaker, everything that stands, walks and falls does so more slowly, by its square root, and is the
     // same otherwise. So people get by on any world with what they know, as long as their time goes by at that rate.

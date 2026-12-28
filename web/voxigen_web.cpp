@@ -1168,6 +1168,8 @@ extern "C"
         return gait != nullptr;
     }
     /// Whether that one walks like that at the moment
+    /// Whether all they do on their feet is done by the nerves they were given
+    EMSCRIPTEN_KEEPALIVE int vox_person_nerved(int i) { return g_people[static_cast<size_t>(i)]->nerved(); }
     EMSCRIPTEN_KEEPALIVE int vox_person_walking(int i) { return g_people[static_cast<size_t>(i)]->walking(); }
     /// By you, if it hurts
     EMSCRIPTEN_KEEPALIVE void vox_person_push(int i, float x, float y, float z, float above, int hurts)
@@ -1238,7 +1240,7 @@ extern "C"
                     near = near || wall || std::abs(floorAt(at.x + 2.6 * u, at.z + 2.6 * v, g_stands[i]) - g_stands[i]) > STEP;
                 }
                 p.rig().walled = near;
-                if ((dx != 0 || dz != 0) && !p.down())
+                if ((dx != 0 || dz != 0) && !p.down() && !p.nerved()) // The others see where walls are
                     p.push({dx * 0.03, 0, dz * 0.03}, 0);
             }
             auto others = g_others;
