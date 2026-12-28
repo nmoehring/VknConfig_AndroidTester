@@ -276,7 +276,7 @@ function makeWorkshop(host) {
       mine.dots = now.joints.map(j => view.project(j.at));
       const f = n => n.toFixed(1), lines = now.joints.map((j, i) => { if (!j.from) return ''; const a = view.project(j.from), b = mine.dots[i]; return `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`; });
       const on = now.on ?? -1, dots = mine.dots.map((d, i) => `<circle cx="${f(d[0])}" cy="${f(d[1])}" r="${i === on ? 11 : mine.hands ? 7.5 : 5}" class="${i === on ? 'on' : i === now.twin ? 'twin' : ''}"/>`);
-      const name = on >= 0 && now.name ? `<text x="${f(mine.dots[on][0] + 15)}" y="${f(mine.dots[on][1] - 9)}">${now.name.replace(/[<&]/g, '')}</text>` : '', all = lines.join('') + dots.join('') + (on >= 0 ? dots[on] : '') + name;
+      const name = on >= 0 && now.name ? `<text x="${f(mine.dots[on][0] + 15)}" y="${f(mine.dots[on][1] - 9)}">${now.name.replace(/[<&]/g, '')}</text>` : '', all = (now.under ?? '') + lines.join('') + dots.join('') + (on >= 0 ? dots[on] : '') + name;
       if (all !== last) svg.innerHTML = last = all;
     };
     tick();
@@ -323,6 +323,7 @@ function makeWorkshop(host) {
         { type: 'choice', k: 'colors', name: ['見た目', 'Show'], options: [[1, ['骨ごとの色', 'a colour for each bone']], [0, ['そのまま', 'as it is']]] },
         ...(history.length ? [{ type: 'button', name: ['一つ戻す', 'Take back the last move'], act: () => { Object.assign(bench, history.pop()); show(); panel.draw(); } }] : []),
         { type: 'button', name: ['上へ', 'Up a little'], act: () => { nudge([0, 1, 0]); panel.draw(); } }, { type: 'button', name: ['下へ', 'Down a little'], act: () => { nudge([0, -1, 0]); panel.draw(); } },
+        { type: 'button', name: ['どこまで曲がるか', 'How far it goes, and how it rests'], act: () => { const which = childOf(values.on); panel.close(); keepIt(); reach(which); } },
         { type: 'button', name: ['動かしてみる', 'See it move'], act: () => { panel.close(); keepIt(); moves(); } },
         { type: 'button', name: ['骨を入れ直す', 'Start over with new bones'], act: () => { panel.close(); keepIt(); bones(); } }
       ],
@@ -347,6 +348,124 @@ function makeWorkshop(host) {
       leave(really) { const { i, p } = at; at = null; if (really && moved) { goes(i, p); panel.draw(); } }
     });
   }
+  // --- how far joints go (see VoxJoints.hpp): the zones as coloured arcs around the joint, with edges that can be dragged
+  const WAYS = [['swing', ['前後', 'ahead and back']], ['lean', ['横', 'to the side']], ['twist', ['ひねり', 'twist']]];
+  const EDGES = [['rest', ['力を抜いた所', 'where it rests']], ['easy', ['楽な所の始め', 'easy, least']], ['easy', ['楽な所の終わり', 'easy, most']], ['can', ['力で届く始め', 'with effort, least']], ['can', ['力で届く終わり', 'with effort, most']], ['most', ['限界の始め', 'the end, least']], ['most', ['限界の終わり', 'the end, most']]];
+  const plainOf = name => name.replace(/\..*$/, '');
+  const bent = text => text && bench.bends && !/^free\b/m.test(text) ? text.replace(/^bend .*\n?/gm, '').replace(/\n*$/, '\n') + bench.bends : text; // A motion, for a body like this one
+  function bendsOf(text) { // All zones: { shin: [[rest, easy, easy, can, can, most, most], and so for lean and twist] }
+    putText(text);
+    if (E()._vox_bends()) return null;
+    const all = {};
+    for (const line of getText().trim().split('\n')) {
+      const m = /^bend (\S+) (\S+) rest (\S+) easy (\S+) (\S+) can (\S+) (\S+) most (\S+) (\S+)/.exec(line);
+      if (m) (all[m[1]] ??= [])[WAYS.findIndex(w => w[0] === m[2])] = m.slice(3).map(Number);
+    }
+    return all;
+  }
+  const bendLine = (name, way, z) => `bend ${name} ${WAYS[way][0]} rest ${z[0]} easy ${z[1]} ${z[2]} can ${z[3]} ${z[4]} most ${z[5]} ${z[6]}\n`;
+  function reach(piece = -1) {
+    const before = host.snapshot(), big = Math.min(7, bench.levels - bench.fine + 1), people = bendsOf(''), zones = bendsOf(bench.bends) ?? bendsOf('');
+    const seen = new Set(), list = bench.links.map((_, i) => E()._vox_joint_child(i)).filter(p => { const n = plainOf(bench.names[p] ?? ''); if (!n || seen.has(n) || /\.l$/.test(bench.names[p])) return false; seen.add(n); return true; });
+    if (!list.length) return host.tell(['名前のある骨が要ります。', 'Its bones need names first. That is under pieces.']);
+    const like = p => list.find(q => plainOf(bench.names[q]) === plainOf(bench.names[p] ?? '')) ?? list.find(q => plainOf(bench.names[q]) === 'shin') ?? list[0];
+    const values = { piece: like(piece), way: 0, edge: 0, angle: 0 };
+    const nameOf = p => plainOf(bench.names[p]), zone = () => ((zones[nameOf(values.piece)] ??= [[0, -30, 30, -45, 45, -60, 60], [0, -10, 10, -15, 15, -20, 20], [0, -10, 10, -15, 15, -20, 20]])[values.way]);
+    const small = 1 << bench.fine, shift = ((1 << big) - (1 << bench.levels) / small) / 2, into = ([x, y, z]) => [x / small + shift, y / small, z / small + shift];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const about = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), w = cross(k, v), d = dot(k, v) * (1 - c); return v.map((x, i) => x * c + w[i] * s + k[i] * d); };
+    let where = null;
+    lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
+    // The bone as it is with the joint at that angle, seen from the joint, one long. The other side does the same.
+    const aim = angle => {
+      const name = nameOf(values.piece), F = where.looks, Z = cross(F, [0, 1, 0]), side = /\.r$/.test(bench.names[values.piece]) ? 1 : /\.l$/.test(bench.names[values.piece]) ? -1 : 1, a = angle * Math.PI / 180;
+      const own = /^(foot|toes)$/.test(name) ? F : /^(belly|chest|neck|head)$/.test(name) ? [0, 1, 0] : [0, -1, 0];
+      if (values.way === 0) return about(own, Z, a);
+      if (values.way === 2) return about(F, [0, 1, 0], a * side);
+      return about(/^(foot|toes)$/.test(name) ? [0, 1, 0] : own, F, -a * side);
+    };
+    const look = () => {
+      const w = bench.names[values.piece], both = [w, ...(/\.[lr]$/.test(w) ? [w.replace(/[lr]$/, c => c === 'l' ? 'r' : 'l')] : [])].filter(n => bench.names.includes(n));
+      const pose = (angle, up = 0) => { putText(`motion Reach\nseconds 1\nonce\nflies\nmove up ${up}\nbone hips swing 0\n${both.map(n => `bone ${n} ${['swing', 'lean', 'turn'][values.way]} ${angle}\n`).join('')}`); return !E()._vox_motion(); };
+      // The body hangs still, however its legs are bent, or the dots would slip away from the finger
+      const high = () => E().HEAPF32[(E()._vox_bend_at(root) >> 2) + 1], root = Math.max(0, bench.names.findIndex((_, i) => !bench.links.some((_, k) => E()._vox_joint_child(k) === i)));
+      if (!pose(0)) return;
+      const y0 = high(); pose(0, 10); const each = (high() - y0) / 10 || 1; pose(values.angle);
+      pose(values.angle, Math.max(0, (y0 - high()) / each));
+      const at = E()._vox_bend_at(values.piece) >> 2, v = E().HEAPF32.slice(at, at + 5);
+      let long = 0;
+      for (const l of bench.links) { const mine = bench.links.find((_, i) => E()._vox_joint_child(i) === values.piece); if (mine && l !== mine && (l.a === values.piece || l.b === values.piece)) long = Math.max(long, Math.hypot(...l.at.map((q, i) => q - mine.at[i]))); }
+      where = { at: into(v), looks: [v[3], 0, v[4]], long: Math.max(long, (1 << bench.levels) * 0.13) / small };
+      E()._vox_motion_show(0, big, bench.fine);
+      host.look(words(1), big, 0);
+    };
+    const said = () => { const z = zone(); host.tell([`休み ${z[0]}°・${z[5]} ${z[3]} ${z[1]} … ${z[2]} ${z[4]} ${z[6]}`, `Rests at ${z[0]}°. ${z[5]} ${z[3]} ${z[1]} … ${z[2]} ${z[4]} ${z[6]}`]); };
+    const put = (edge, to) => { // Moves one edge, and whatever would be in its way
+      const z = zone(), up = edge % 2 === 0;
+      to = Math.round(Math.max(-200, Math.min(200, to)));
+      if (edge === 0) z[0] = Math.max(z[1], Math.min(z[2], to));
+      else {
+        z[edge] = up ? Math.max(to, z[up ? 1 : 2] + 1) : Math.min(to, z[2] - 1);
+        for (let k = edge + 2; k <= 6; k += 2) z[k] = up ? Math.max(z[k], z[edge]) : Math.min(z[k], z[edge]);
+        for (let k = edge - 2; k >= 1; k -= 2) z[k] = up ? Math.min(z[k], z[edge]) : Math.max(z[k], z[edge]);
+        z[0] = Math.max(z[1], Math.min(z[2], z[0]));
+      }
+      values.angle = z[edge];
+    };
+    const ring = [0.86, 1.12];
+    const spot = (angle, r) => host.view.project(where.at.map((v, i) => v + aim(angle)[i] * where.long * r));
+    const arcs = () => { // From the end on one side to the other
+      if (!where) return '';
+      const z = zone(), f = n => n.toFixed(1), parts = [[z[5], z[3], '#d9483b'], [z[3], z[1], '#f2a93b'], [z[1], z[2], '#3fae7d'], [z[2], z[4], '#f2a93b'], [z[4], z[6], '#d9483b']];
+      const sector = ([a, b, color]) => { if (b - a < 0.5) return ''; const n = Math.max(1, Math.ceil((b - a) / 6)), line = r => Array.from({ length: n + 1 }, (_, i) => spot(a + (b - a) * i / n, r)); return `<path d="M${[...line(ring[0]), ...line(ring[1]).reverse()].map(p => `${f(p[0])} ${f(p[1])}`).join('L')}Z" fill="${color}" class="zone"/>`; };
+      const mark = (a, kind) => { const p = spot(a, ring[0] - 0.08), q = spot(a, ring[1] + 0.08); return `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" class="${kind}"/>`; };
+      return parts.map(sector).join('') + mark(z[0], 'rests');
+    };
+    const reset = () => { const n = nameOf(values.piece); if (people[n]) zones[n][values.way] = [...people[n][values.way]]; else delete zones[n]; };
+    const face = () => { // So that the arc is seen from its flat side
+      const ahead = Math.atan2(where.looks[2], where.looks[0]);
+      host.view.turn = ahead + (values.way === 0 ? 1.25 : values.way === 1 ? 0.3 : 0.7); host.view.tilt = values.way === 2 ? 1.05 : 0.22; host.view.draw();
+    };
+    const begin = () => { values.edge = 0; values.angle = zone()[0]; look(); face(); said(); };
+    values.angle = zone()[0];
+    look();
+    host.frame(words(1), big);
+    host.view.zoom *= 1.15;
+    face();
+    panel.open({
+      title: ['どこまで曲がるか', 'How far joints go'], values, ok: ['残す', 'Keep'],
+      rows: v => [
+        { type: 'choice', k: 'piece', name: ['関節', 'Joint'], options: list.map(p => [p, nameOf(p)]), then: () => { begin(); panel.draw(); } },
+        { type: 'choice', k: 'way', name: ['向き', 'Which way'], options: WAYS.map((w, i) => [i, w[1]]), then: () => { begin(); panel.draw(); } },
+        { type: 'note', name: ['緑は楽、黄は力が要る、赤は外からの力だけで届き、痛みます。その先は骨です。白は力を抜いた所。点を引いて変えます。', 'Green goes by itself. Yellow takes effort. Red is only reached when something forces it, and hurts, and at its end is bone. The white line is where it rests. Drag the dots.'] },
+        { type: 'choice', k: 'edge', name: ['どの点', 'Which dot'], options: EDGES.map((w, i) => [i, w[1]]), then: e => { v.angle = zone()[e ?? v.edge]; panel.draw(); look(); } },
+        { k: 'angle', name: ['角度', 'Angle'], from: -200, to: 200, show: a => `${a}°` },
+        { type: 'button', name: ['人と同じに戻す', 'As people have it'], act: () => { reset(); begin(); panel.draw(); } }
+      ],
+      change(v) { put(v.edge, v.angle); look(); said(); },
+      done() {
+        const own = Object.entries(zones).flatMap(([n, ways]) => ways.map((z, w) => people[n]?.[w]?.join() === z.join() ? '' : bendLine(n, w, z))).join('');
+        noDots();
+        host.goTo(before, true);
+        bench.bends = own;
+        bench.motions = (bench.motions ?? []).map(t => { const long = host.library.long(t); return own ? bent(long) : long.replace(/^bend .*\n?/gm, ''); });
+        host.edited(before, true);
+        host.tell(own ? ['この体のものとして残しました。新しい練習から効きます。', 'Kept, as this body has it. What it practises from now on feels it.'] : ['人と同じです。', 'Just as people have it.']);
+      },
+      cancel() { noDots(); host.goTo(before, true); }
+    });
+    look3(() => where && ({ on: values.edge, name: '', under: arcs(), joints: zone().map(a => ({ at: where.at.map((v, i) => v + aim(a)[i] * where.long * (a === zone()[0] ? 1.2 : 1)), from: null })) }), {
+      take(i) { values.edge = i; values.angle = zone()[i]; panel.draw(); },
+      move(i, x, y) { // The angle whose place on the arc is nearest to the finger, not too far from where it was
+        let best = values.angle, least = 1e9;
+        for (let a = -200; a <= 200; a += 2) { const p = spot(a, 1), far = Math.hypot(p[0] - x, p[1] - y) + Math.abs(a - values.angle) * 0.12; if (far < least) { least = far; best = a; } }
+        put(i, best); look(); said();
+      },
+      leave() { panel.draw(); }
+    });
+    said();
+  }
+
   function gait(text) { // For those who live in the worlds
     const fell = PEOPLE.map((_, look) => { putText(text); return E()._vox_person_trial(look); }), values = { who: -1 }, next = () => { panel.close(); moves({ text }); };
     if (fell.every(n => n < 0)) { host.tell(['この動きでは歩けません。前へ進み、くり返し、練習したものだけです。', "They can't walk like that. It has to go ahead, go round and round, and be learned."]); return next(); }
@@ -408,6 +527,7 @@ function makeWorkshop(host) {
         if (off < 0) { host.tell([getText(), getText()]); return; }
         text = getText();
       } else text = one.text;
+      text = bent(text);
       about = read(text);
       if (about?.free) { useField(null); E()._vox_teach_begin(0); E()._vox_follow_place(0, 0, 0, 0, 1, 0); host.tell([`${text.length} 文字・自分で見つけた動き`, `${text.length} characters. It found this out by itself.`]); }
       else if (about) {
@@ -999,7 +1119,7 @@ onmessage = async ({ data }) => {
     let field = null, fieldIs = '', loading = false;
     const big = Math.min(7, bench.levels - bench.fine + 1);
     lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet();
-    const wording = v => {
+    const wording = v => bent(plainWording(v)), plainWording = v => {
       const p = { ...v, grounds: GROUNDS.filter((_, i) => v.places >>> i & 1).map(g => g[0]) };
       let whole = text ? mindless(text) : '';
       if (v.clip && !v.alone) { // Only a part of it. The motion itself stays as it is.
@@ -1483,5 +1603,5 @@ onmessage = async ({ data }) => {
     });
   }
 
-  return { panel, convert, materialRow, grown: grow, practiceOf, part, bones, joints, grab, drag, drop, moves, motions, nerves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
+  return { panel, convert, materialRow, grown: grow, practiceOf, part, bones, joints, reach, grab, drag, drop, moves, motions, nerves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
 }

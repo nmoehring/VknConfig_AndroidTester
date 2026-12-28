@@ -177,7 +177,7 @@
   const MATERIAL_WORDS = 'air amber butter berry rose teal mint cream icing red plate ink matcha chocolate stone paper crystal1 crystal2 crystal3 crystal4 crystal5 crystal6 crystal7 skin hair denim steel wood glass umber bronze leather canvas timber plank shingle brick brass iron white'.split(' '); // As recipes call them
   // words is the piece being worked on. If there are several, pieces has all of them, and links what holds
   // them together. text is the recipe it was grown from, as long as nothing else was done to it.
-  const bench = { words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null, seed: 1 };
+  const bench = { bends: '', words: null, levels: 5, id: null, name: null, past: [], saved: true, sure: false, pieces: null, links: [], names: null, motions: [], bends: '', fine: 0, active: 0, text: null, seed: 1 };
   // The cube that is drawn along the model: how long its sides are, and how thick a layer it works on, in voxels of the usual size
   const SIZES = [0.5, 1, 2, 4, 8, 16, 32], DEPTHS = [0.25, 0.5, 1, 2, 4, 8, 16];
   const part = n => ({ 0.25: '¼', 0.5: '½' }[n] ?? n);
@@ -193,7 +193,7 @@
 get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); return [TOOLS[maker.tool], [`− ${n}³ +`, `大きさ ${n}`, `− ${n}³ +`, 1], [`−深さ${d}+`, `深さ ${d}`, `−${d} deep+`, 1], ['道具', 'どうぐ', 'tools'], ['新しい', 'あたらしい', 'new']]; },
     on: () => -1, numbers: () => [],
     build() {
-      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }); }
+      if (!bench.words || !load(bench)) { engine._vox_start(5, 0, 9); Object.assign(bench, { words: readOut(), levels: 5, pieces: null, links: [], names: null, motions: [], bends: '', fine: 0, active: 0, text: null }); }
       bench.past = [];
     },
     press(i, _, by = 0) { // by: -1 or 1 from the sides of a button. A key goes round and round.
@@ -216,7 +216,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   const palette = () => Array.from({ length: 48 }, (_, i) => { const c = Math.max(0, engine._vox_color(i)); return [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255); });
 
   // Everything there is to go back to. Trees are never changed once read out, so this takes no room.
-  const snapshot = () => { const { words, levels, fine, pieces, links, names, motions, active, text, seed, id, name } = bench; return { words, levels, fine, pieces, links, names, motions, active, text, seed, id, name }; };
+  const snapshot = () => { const { words, levels, fine, pieces, links, names, motions, bends, active, text, seed, id, name } = bench; return { words, levels, fine, pieces, links, names, motions, bends, active, text, seed, id, name }; };
   // Voxels half as long, or a quarter. The words of it stay the same: only what is made with them later takes more.
   function finer(to) {
     const more = to - bench.fine;
@@ -275,13 +275,13 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function writeBench() {
     benchTimer = 0;
     const { levels, fine, id, name, saved, person, words, pieces, links, names, motions, active, text, seed } = bench, all = pieces ?? [words], small = all.reduce((n, w) => n + w.length, 0) < 900000;
-    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, person, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions: motions.map(library.short), active } : {}) })); } catch { /* full or private */ }
+    try { localStorage.setItem('graphilator-bench', JSON.stringify({ levels, fine, id, name, saved, person, words: small ? tight(words) : null, text, seed, ...(pieces && small ? { pieces: pieces.map(tight), links, names, motions: motions.map(library.short), bends: bench.bends, active } : {}) })); } catch { /* full or private */ }
   }
   function restoreBench() {
     try {
       const b = JSON.parse(localStorage.getItem('graphilator-bench'));
       if ((Array.isArray(b?.words) || typeof b?.words === 'string' && b.words.length % 2 === 0) && Number.isInteger(b.levels)) Object.assign(bench, { words: loose(b.words), levels: b.levels, person: b.person === true, fine: [1, 2].includes(b.fine) ? b.fine : 0, id: typeof b.id === 'string' ? b.id : null, name: typeof b.name === 'string' ? b.name : null, saved: !!b.saved, text: typeof b.text === 'string' ? b.text : null, seed: b.seed | 0,
-        ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [] } : {}) });
+        ...(Array.isArray(b.pieces) && b.pieces.length > 1 && Array.isArray(b.links) && b.pieces[b.active] ? { pieces: b.pieces.map(loose), links: b.links, active: b.active, names: Array.isArray(b.names) ? b.names.map(String) : null, motions: Array.isArray(b.motions) ? b.motions.map(String) : [], bends: String(b.bends ?? '') } : {}) });
     } catch { /* nothing there */ }
   }
   // The cube. A tap puts it on the model, and nothing else happens. Drawing it along works like an eraser: a layer
@@ -415,7 +415,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (!certain()) { $('menuname').textContent = pick(message); return; } // The menu hides the usual line
     if (name === 'person') { openMenu(false); workshop.person(); bench.saved = true; labels(); return tell(['骨のある人です。「道具」の「動き」で動きます。', 'Someone with bones. Motions, under tools, makes them move.']); }
     engine._vox_start(levels, block, maker.material);
-    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null });
+    Object.assign(bench, { id: null, name: null, levels, pieces: null, links: [], names: null, motions: [], bends: '', fine: 0, active: 0, text: null });
     openMenu(false);
     edited(before);
     frameIt();
@@ -455,7 +455,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (!making) await frames(1);
       const words = several ? together() : readOut(), levels = engine._vox_levels();
       const found = several ? '' : making && bench.text ? bench.text : workshop.describe(0, name.replace(/[\n#]/g, ' ')); // Words for it, if there are any
-      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions.map(library.short) } : {}) });
+      const { kept, short, bytes, voxels } = await shelf.save({ id, name, levels, fine: making ? bench.fine : 0, words, picture, found, seed: making && bench.text ? bench.seed : 1, ...(several ? { pieces: bench.pieces, links: bench.links, names: bench.names, motions: bench.motions.map(library.short), bends: bench.bends } : {}) });
       const who = several && isCharacter({ names: bench.names, motions: bench.motions });
       if (making) { Object.assign(bench, { id, name, saved: true }); keepBench(); labels(); }
       if (kept && short) tell([`図書館の「模型」に置きました。${bytes} 文字の言葉です。`, `In the library, under models, as ${bytes.toLocaleString('en')} characters of words.`]);
@@ -472,9 +472,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     try {
       let next;
       if (id === 'graphilator') { engine._vox_graphilator(); next = { words: readOut(), levels: 7, id: null, name: null }; }
-      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: (item.motions ?? []).map(library.long), text: item.text ?? null, seed: item.seed ?? 1 }; }
+      else { const item = shelf.items.find(t => t.id === id); const pieces = item.pieces ? await shelf.pieces(item) : null; next = { words: pieces ? pieces[0] : await shelf.unpack(item), levels: item.levels, fine: item.fine ?? 0, id, name: item.name, pieces, links: pieces ? item.links : [], names: item.names ?? null, motions: (item.motions ?? []).map(library.long), bends: String(item.bends ?? ''), text: item.text ?? null, seed: item.seed ?? 1 }; }
       if (!load(next)) throw new Error('damaged');
-      Object.assign(bench, { pieces: null, links: [], names: null, motions: [], fine: 0, active: 0, text: null }, next, { saved: true, sure: false });
+      Object.assign(bench, { pieces: null, links: [], names: null, motions: [], bends: '', fine: 0, active: 0, text: null }, next, { saved: true, sure: false });
       run('make');
       if (id === 'graphilator') { view.home({ turn: 1.15, tilt: 0.3, zoom: 0.95 }); view.height = 0.47; view.draw(); }
       keepBench();
@@ -504,7 +504,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     },
     replace({ words, levels, text, seed, name, pieces = null, links = [], names = null, fine = 0 }) { // Something new altogether
       const before = snapshot();
-      Object.assign(bench, { id: null, person: false, name: name ?? null, pieces, links, names, motions: [], fine, active: 0, text, seed });
+      Object.assign(bench, { id: null, person: false, name: name ?? null, pieces, links, names, motions: [], bends: '', fine, active: 0, text, seed });
       load({ words, levels });
       edited(before, true);
       frameIt();

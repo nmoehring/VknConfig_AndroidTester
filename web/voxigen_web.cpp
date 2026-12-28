@@ -808,6 +808,26 @@ extern "C"
         }
         g_shown = g_puppet.drawn(poses, static_cast<uint32_t>(levels), 1 << fine);
     }
+    /// How far joints go (see VoxJoints.hpp): takes what is said otherwise in vox_text, and leaves all of it there. Or why not, and 1.
+    EMSCRIPTEN_KEEPALIVE int vox_bends()
+    {
+        std::string wrong;
+        const auto all = voxigen::Joints::read(g_text, &wrong);
+        g_text = wrong.empty() ? all.write() : wrong;
+        return wrong.empty() ? 0 : 1;
+    }
+    /// Where a piece hangs while the motion begins: x, y, z in voxels, and which way the body looks: x, z
+    EMSCRIPTEN_KEEPALIVE const float *vox_bend_at(int piece)
+    {
+        static std::array<float, 5> out;
+        out = {};
+        const auto joints = g_puppet.jointsAt(g_motion, 0);
+        if (piece < 0 || static_cast<size_t>(piece) >= joints.size()) return out.data();
+        const auto &at = joints[static_cast<size_t>(piece)];
+        const auto looks = voxigen::turned(g_puppet.facing(), {1, 0, 0});
+        out = {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(at.z), static_cast<float>(looks.x), static_cast<float>(looks.z)};
+        return out.data();
+    }
     /// The same numbers as vox_build_step, for the puppet standing at x, z and facing that way, with voxels that long
     EMSCRIPTEN_KEEPALIVE const float *vox_motion_step(float seconds, float scale, float x, float z, float way)
     {
