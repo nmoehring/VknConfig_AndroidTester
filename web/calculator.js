@@ -1188,7 +1188,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // How the people in the worlds walk: each kind of them as they come, or like something you taught
   let gaits = {};
   try { const g = JSON.parse(localStorage.getItem('graphilator-gaits')); if (g && typeof g === 'object') for (const k of '0123') if (typeof g[k] === 'string') gaits[k] = g[k]; } catch { /* as they come */ }
-  const gaitOf = look => gaits[look] ?? '';
+  const gaitOf = look => gaits[look] ?? textOf('stroll') ?? '';
   function setGait(looks, text) {
     for (const k of looks) if (text === null) delete gaits[k]; else gaits[k] = text;
     try { localStorage.setItem('graphilator-gaits', JSON.stringify(gaits)); return true; } catch { tell(['保存できませんでした。', "It couldn't be kept."]); return false; }
