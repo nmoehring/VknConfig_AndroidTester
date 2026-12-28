@@ -12,12 +12,14 @@ layout(location = 1) in vec3 direction;
 uniform mat4 camera, pose;
 uniform vec4 part;    // Middle of the part, and half its size
 uniform vec3 press;   // How far it is pushed in, and how it leans
+uniform float sink;   // How much of its height above the screen is left
 out vec3 at;          // Where on the calculator, before it is turned
 out vec3 world;
 out vec3 normal;
 void main() {
   at = position;
   vec3 p = position;
+  if (p.z > 0.0) p.z *= sink;
   p.z -= press.x + dot(position.xy - part.xy, press.yz);
   vec4 w = pose * vec4(p, 1.0);
   world = w.xyz;
@@ -56,6 +58,7 @@ float grain(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 4
 void main() {
   if (hole.z > 0.0 && box(at.xy, hole, holeRound) < 0.0) discard;
   vec3 n = normalize(normal), v = normalize(eye - world);
+  if (kind < 0.5 && dot(n, v) < -0.06) discard; // The inside of the far wall is not to be seen through the screen's opening
   vec2 uv = at.xy / size;
 
   if (kind > 1.5 && kind < 2.5) { // The glass only adds what it reflects
@@ -63,7 +66,10 @@ void main() {
     float f = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec2 q = (at.xy - part.xy) / part.zw;
     float sheen = smoothstep(0.35, 0.36, q.x * 0.35 - q.y * 0.9 - 0.05) * 0.01;
-    outColor = vec4(room(r, 0.0) * f * 0.75 + sheen, 0.0);
+    // From the side a screen like this gets darker and paler, and the lights of the room slide over it
+    float side = 1.0 - max(dot(n, v), 0.0), dim = smoothstep(0.03, 0.75, side) * 0.72;
+    vec3 seen = room(r, 0.0), glare = max(seen - 1.1, 0.0) * smoothstep(0.02, 0.2, side) * 0.2;
+    outColor = vec4(seen * f * 0.75 + sheen + glare + vec3(0.30, 0.33, 0.31) * dim * 0.45, dim);
     return;
   }
 
@@ -121,7 +127,7 @@ void main() {
   function check() { // Waits for the program, so it is left until there is nothing else to do
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
     at = {};
-    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind', 'glow']) at[n] = gl.getUniformLocation(program, n);
+    for (const n of ['camera', 'pose', 'part', 'press', 'print', 'shade', 'eye', 'color', 'size', 'hole', 'holeRound', 'rough', 'dish', 'kind', 'glow', 'sink']) at[n] = gl.getUniformLocation(program, n);
   }
 
   // --- shapes
@@ -193,7 +199,7 @@ void main() {
     frame = plan;
     const { body, glass, lcd } = plan;
     add(sweep(rounded(body, 30, 40), [[7, -44, 0, -1], [2, -42, 0.7, -0.7], [0, -37, 1, 0], ...rise(-36, FACE, 13, 0).slice(1)], true),
-      { color: hex('#f79fc0'), rect: middle(body), hole: middle(glass), holeRound: 17, rough: 0.3 });
+      { color: hex('#f79fc0'), rect: middle(body), hole: middle(glass), holeRound: 17, rough: 0.3, sinks: true });
     // The back, for when it turns round: a lid for the batteries it doesn't need, a thumb rest
     // to open it by, and four rubber feet
     add(sweep(rounded(body, 30, 40), [[7, -44, 0, -1]], -1), { color: hex('#f79fc0'), rect: middle(body), kind: 3, rough: 0.35, back: true });
@@ -206,7 +212,7 @@ void main() {
     const rim = [];
     for (let k = 0; k <= 8; ++k) { const t = k / 8 * Math.PI / 2; rim.push([-3.500 + 4.500 * Math.sin(t), FACE + 0.6 - 4.500 * (1 - Math.cos(t)), -Math.sin(t), Math.cos(t)]); }
     rim.push([1.2, 2, -1, 0.1]);
-    add(sweep(rounded(glass, 17), rim, false), { color: hex('#e88bb0'), rect: middle(glass), kind: 3, rough: 0.25 });
+    add(sweep(rounded(glass, 17), rim, false), { color: hex('#e88bb0'), rect: middle(glass), kind: 3, rough: 0.25, sinks: true });
     add(sweep(rounded(glass, 17), [[0.5, 2, 0, 1]], true), { color: hex('#2b0d1e'), rect: middle(glass), kind: 3, hole: middle(lcd), holeRound: 6, rough: 0.2 });
     add(sweep(rounded(lcd, 6), [[-0.8, 2.1, -0.4, 1], [0.6, 1.4, -0.9, 0.4], [0.8, 0, -1, 0]], false), { color: hex('#4a1a35'), rect: middle(lcd), kind: 3, rough: 0.3 });
     const colors = { f: '#8e2453', d: '#8e2453', o: '#ffd66b', go: '#176b7c', plain: '#fff3f7' };
@@ -290,6 +296,8 @@ void main() {
     gl.uniform2f(at.size, frame.w, frame.h);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, printed); gl.uniform1i(at.print, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shaded); gl.uniform1i(at.shade, 1);
+    // Seen from the side, the face lies lower around the screen, or its rim would hide a part of it
+    const turned = Math.min(1, Math.hypot(view.tiltX, view.tiltY) / 0.3), aside = turned * turned * (3 - 2 * turned);
     const behind = !shell.facing; // From in front, the back would show through the screen's opening
     for (const p of parts) {
       if (p.back && !behind) continue;
@@ -302,6 +310,7 @@ void main() {
       gl.uniform1f(at.dish, p.dish);
       gl.uniform1f(at.kind, p.kind);
       gl.uniform1f(at.glow, p.glow);
+      gl.uniform1f(at.sink, p.sinks ? 1 - 0.68 * aside : 1);
       if (p.kind === 2) { gl.enable(gl.BLEND); gl.depthMask(false); }
       gl.bindVertexArray(p.vao);
       gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0);

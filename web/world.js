@@ -886,6 +886,7 @@ void main() {
   const others = p => (place.walks ? [...people, walker] : people).filter(o => o !== p);
   // The way to a goal, past walls and counters with room for the shoulders, and over an edge only if it is worth it.
   // Returns where to head for now: the farthest point of the way that can be walked to in a straight line.
+  const WHOLE = 0.6; // How much of their walk people are asked for. All of it once they have practised that
   const CELL = 5;
   function footing(x, z, from) { // How high the ground is there, or null where there is no room to stand
     const spots = place.footing ??= new Map(), key = `${x},${z},${Math.round(from)}`;
@@ -1005,7 +1006,9 @@ void main() {
       if (to) {
         const off = turnTo(...to);
         turn = Math.abs(off) < (p.goal ? 0.05 : 0.5) ? 0 : Math.max(-0.4, Math.min(0.4, off * 1.3));
-        if (p.goal) forward = Math.abs(off) > 1 ? 0 : 0.6 * (1 - Math.abs(turn)) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
+        // Whoever learned to walk takes whole steps: they are asked for all of it, and for less only close to where they go
+        const all = engine._vox_person_nerved(p.i) ? WHOLE : 0.6; // See WHOLE
+        if (p.goal) forward = Math.abs(off) > 1 ? 0 : all * (1 - (all > 0.6 ? 0.6 : 1) * Math.abs(turn)) * Math.cos(off) * Math.min(1, Math.hypot(p.goal[0] - p.x, p.goal[1] - p.z) / 8);
         look = Math.max(-1, Math.min(1, off));
       }
       // Nobody starts or turns all at once
@@ -1320,6 +1323,38 @@ void main() {
 
   let lantern = 0;
   let sharp = 1, coarse = 1, tall = 0.6; // tall is the tangent of half the view, up and down
+  // What everybody is after and what they feel, over their heads. Only what they really go by is shown.
+  // What they are after can lie on top of something else: around a corner first, and then on to the water.
+  const FEELS = [['thirst', 'のど', 'thirst', '#3b82c4'], ['lonely', 'さびしい', 'lonely', '#c2477f'], ['bored', 'たいくつ', 'bored', '#8a6d1f'], ['sore', '痛い', 'pain', '#c0392b']];
+  function after(p) {
+    if (p.down) return [['起きあがる', 'get up'], ...after({ ...p, down: 0 })];
+    const wants = { water: ['水', 'water'], someone: ['だれか', 'someone'], place: ['あちら', 'somewhere new'] }[p.wants] ?? null, here = !p.goal;
+    const aim = p.does === 'stand' ? ['立っている', 'stand'] : place.minds ? !wants ? ['休む', 'rest'] : here ? { water: ['飲む', 'drink'], someone: ['いっしょにいる', 'keep company'], place: ['ながめる', 'look around'] }[p.wants] : [`${wants[0]}へ行く`, `go to ${wants[1]}`] : here ? ['休む', 'rest'] : ['歩く', 'walk over'];
+    const way = q => Math.atan2(q[1] - p.z, q[0] - p.x), off = p.goal && p.via ? Math.abs(Math.sin((way(p.via) - way(p.goal)) / 2)) : 0;
+    return off > 0.2 ? [['回り道', 'go around'], aim] : [aim]; // Only where that is another way than straight there
+  }
+  let board = null;
+  function tags(camera) {
+    const on = world.tags && indoors && people.length;
+    if (!on) { if (board) board.hidden = true; return; }
+    if (!board) { board = Object.assign(document.createElement('div'), { id: 'tags' }); board.setAttribute('aria-hidden', 'true'); canvas.after(board); }
+    board.hidden = false;
+    while (board.children.length > people.length) board.lastChild.remove();
+    while (board.children.length < people.length) board.append(document.createElement('div'));
+    const wide = canvas.clientWidth, high = canvas.clientHeight;
+    people.forEach((p, i) => {
+      const at = engine._vox_person(p.i) >> 2, tag = board.children[i], [x, y, z] = [engine.HEAPF32[at + 20], engine.HEAPF32[at + 21] + 7, engine.HEAPF32[at + 22]];
+      const [u, v, , far] = [0, 1, 2, 3].map(k => camera[k] * x + camera[4 + k] * y + camera[8 + k] * z + camera[12 + k]);
+      const seen = far > 4 && far < 220 && Math.abs(u) < far * 1.1 && Math.abs(v) < far * 1.2;
+      tag.hidden = !seen;
+      if (!seen) return;
+      const e = world.english ? 1 : 0, feels = FEELS.map(f => [f, p[f[0]] ?? 0]).filter(f => f[1] > 0.12).sort((a, b) => b[1] - a[1]);
+      const text = after(p).map((a, k) => `<${k ? 'i' : 'b'}>${a[e]}</${k ? 'i' : 'b'}>`).join('') + feels.map(([f, much]) => `<span>${f[1 + e]}<u><s style="width:${Math.round(Math.min(1, much) * 10) * 10}%;background:${f[3]}"></s></u></span>`).join('');
+      if (tag.said !== text) tag.innerHTML = tag.said = text;
+      tag.style.transform = `translate(${((u / far + 1) / 2 * wide).toFixed(1)}px,${((1 - v / far) / 2 * high).toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(0.62, Math.min(1, 75 / far)).toFixed(2)})`;
+      tag.style.zIndex = Math.round(1000 - far);
+    });
+  }
   function paint(now, list, castNow, blurs) {
     const light = lightNow(), fog = fogNow();
     const scale = Math.min(devicePixelRatio || 1, 2) * (world.retro ? 1 : sharp);
@@ -1332,6 +1367,7 @@ void main() {
     const on = [a * c, s, b * c], right = [-b, 0, a], up = cross(right, on);
     const camera = times(new Float32Array([1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0]), looking(eye, right, up, on.map(v => -v)));
 
+    tags(camera);
     tall = ty * world.zoom; // The telescope is for looking closer at what is there
     const W = w, H = h;
     if (world.retro) {
