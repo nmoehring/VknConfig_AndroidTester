@@ -175,7 +175,8 @@ function makeLibrary(host) {
   function everywhere(words) { // Whatever has all of these words in its name
     const w = words.toLowerCase().split(/\s+/).filter(Boolean), has = t => { const l = t.toLowerCase(); return w.every(x => l.includes(x)); }, own = text => ({ name: host.said(titleOf(text)), about: `${secondsOf(text).toFixed(1)} s`, text: async () => text });
     const all = [...host.model(), ...host.original(), ...host.written(), ...(cmu?.motions ?? [])].filter(t => has(titleOf(t))).map(own);
-    for (const m of every) if (has(`${m.id} ${about?.get(m.id) ?? ''} ${whose.get(m.who) ?? ''}`)) all.push(recorded(m));
+    const twice = new Set((cmu?.motions ?? []).map(t => /\d+_\d+/.exec(titleOf(t))?.[0])); // The picked ones are in both, and shown once
+    for (const m of every) if (!twice.has(m.id) && has(`${m.id} ${about?.get(m.id) ?? ''} ${whose.get(m.who) ?? ''}`)) all.push(recorded(m));
     for (const t of items) if (has(`${t.folder} ${t.name}`)) all.push({ name: t.name, about: t.folder, text: async () => t.text, id: t.id });
     for (const p of packs) for (const e of p.good) if (has(`${e.path} ${said(e.path)}`)) all.push(entry(p, e));
     return all;
