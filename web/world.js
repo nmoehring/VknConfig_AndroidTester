@@ -454,6 +454,7 @@ void main() {
       float wide = i < 4 ? 2.2 : 6.5, long_ = wide * size.z / here, t = float(i & 3) * 0.7854 + (i < 4 ? 0.0 : 0.39);
       ivec2 o = ivec2(round(vec2(cos(t), sin(t)) * clamp(long_, 1.0, 40.0)));
       float a = near_(p + o), b = near_(p - o), hollow = (0.5 * (a + b) * here - 1.0) * here / wide; // In its own size
+      if (i > 3 && (abs(texelFetch(picture, kept(p + o), 0).a - c.a) > 0.01 || abs(texelFetch(picture, kept(p - o), 0).a - c.a) > 0.01)) continue; // Legs that pass by leave no smudges
       // What is far in front has nothing to do with it
       float apart = abs(a - b) * here * here / wide;
       dark += clamp(hollow * 1.6 - 0.14, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.6, hollow)) * (1.0 - smoothstep(2.0, 5.0, apart)) / 8.0;
@@ -1271,7 +1272,7 @@ void main() {
       if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
-      const near = step === 1 ? skins(p.look) : null, tag = p.i; // Faces and fingers
+      const near = Math.hypot(p.x - eye[0], p.z - eye[2]) < (world.retro ? 75 : 110) * Math.sqrt(world.zoom) ? skins(p.look) : null, tag = p.i; // Faces and fingers. Further away nobody could tell
       if (near) for (const [w, s] of near.entries()) {
         const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
         out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
