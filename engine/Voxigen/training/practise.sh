@@ -100,6 +100,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-stumble) IDS="91_59 91_09";;
         lesson-reflex*) IDS="77_02 07_01 35_01 69_18 104_19 140_01 111_03"; REFLEX=1; export REFLEX;;
     esac
+    OWN=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ ! -f "../training/brains/$OWN.brain" ] || FROM=training/brains/$OWN.brain # What it knew of just that
     [ -z "$FRESH" ] || FROM=
     APP=$(cd -P ../../.. && pwd -P) # The recordings are with the app
     mkdir -p /tmp/bvh /tmp/o /tmp/plans

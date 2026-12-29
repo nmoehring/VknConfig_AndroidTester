@@ -1,88 +1,88 @@
 {
-  "about": "Reflexes always say what they would do, and nerves learn how much each limb should listen. Does protection become part of the skill?",
+  "about": "The same with two and a half times the practice, and going on is worth more than waiting.",
   "tasks": [
     {
       "name": "walk",
       "what": "lesson-born-walk-listens-many",
       "soft": 0.08,
-      "seed": 90,
-      "minutes": 68
-    },
-    {
-      "name": "walk-chords",
-      "what": "lesson-born-walk-listens-chords-many",
-      "soft": 0.08,
-      "seed": 91,
-      "minutes": 68
-    },
-    {
-      "name": "walk-fresh",
-      "what": "lesson-born-walk-fresh-listens-many",
-      "soft": 0.08,
-      "seed": 92,
+      "seed": 110,
       "minutes": 68
     },
     {
       "name": "loop",
       "what": "lesson-born-loop-listens-many",
       "soft": 0.08,
-      "seed": 93,
-      "minutes": 68
-    },
-    {
-      "name": "stand",
-      "what": "lesson-born-stand-listens-many",
-      "soft": 0.08,
-      "seed": 94,
-      "minutes": 68
-    },
-    {
-      "name": "turn",
-      "what": "lesson-born-turn-listens-many",
-      "soft": 0.08,
-      "seed": 95,
+      "seed": 111,
       "minutes": 68
     },
     {
       "name": "march",
       "what": "lesson-born-march-listens-many",
       "soft": 0.08,
-      "seed": 96,
-      "minutes": 68
-    },
-    {
-      "name": "jump",
-      "what": "lesson-born-jump-listens-many",
-      "soft": 0.08,
-      "seed": 97,
-      "minutes": 68
-    },
-    {
-      "name": "sit",
-      "what": "lesson-born-sit-listens-many",
-      "soft": 0.08,
-      "seed": 98,
+      "seed": 112,
       "minutes": 68
     },
     {
       "name": "run",
       "what": "lesson-born-run-listens-many",
       "soft": 0.08,
-      "seed": 99,
+      "seed": 113,
+      "minutes": 68
+    },
+    {
+      "name": "turn",
+      "what": "lesson-born-turn-listens-many",
+      "soft": 0.08,
+      "seed": 114,
+      "minutes": 68
+    },
+    {
+      "name": "stand",
+      "what": "lesson-born-stand-listens-many",
+      "soft": 0.08,
+      "seed": 115,
+      "minutes": 68
+    },
+    {
+      "name": "jump",
+      "what": "lesson-born-jump-listens-many",
+      "soft": 0.08,
+      "seed": 116,
+      "minutes": 68
+    },
+    {
+      "name": "sit",
+      "what": "lesson-born-sit-listens-many",
+      "soft": 0.08,
+      "seed": 117,
       "minutes": 68
     },
     {
       "name": "stumble",
       "what": "lesson-born-stumble-listens-many",
       "soft": 0.08,
-      "seed": 100,
+      "seed": 118,
       "minutes": 68
     },
     {
       "name": "all",
       "what": "lesson-born-all-listens-many",
       "soft": 0.08,
-      "seed": 101,
+      "seed": 119,
+      "minutes": 68
+    },
+    {
+      "name": "walk-calm",
+      "what": "lesson-born-walk-listens-many",
+      "soft": 0.05,
+      "seed": 130,
+      "minutes": 68
+    },
+    {
+      "name": "walk-few",
+      "what": "lesson-born-walk-listens",
+      "soft": 0.08,
+      "seed": 131,
       "minutes": 68
     }
   ]

@@ -309,6 +309,7 @@ int main(int count, char **args)
                 }
                 gets[i] = static_cast<float>(well - 0.02 * std::min(1.0, b.pain()) - 0.01 * std::min(3.0, b.effort()) - 0.004 * std::min(9.0f, big) - 0.03 * b.tense());
                 if (born && !REFLEX) well = !LISTENS && b.surprised() > 0.5 ? 0.3 * b.up() : well + 0.15 * std::exp(-1.0 * b.startle()), gets[i] += static_cast<float>(0.5 * (well - b.well()));
+                if (LISTENS && b.caught()) gets[i] -= static_cast<float>(0.25 * well); // Waiting is fine, but going on is better, or nobody ever would
                 good_ += well, hurt_ += b.pain();
                 bool lost = !std::isfinite(off), done = false;
                 if (l.waits)

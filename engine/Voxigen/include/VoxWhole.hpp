@@ -68,6 +68,7 @@ namespace voxigen
         float alone(size_t joint) const;
         /// Reflexes always say what they would do, and the last things that nerves say are how much each limb should listen to them. Without
         /// anything learned, that is as much as they are startled. So what protects them becomes a part of what they can do, or is held back.
+        bool caught() const { return m_caught; } ///< Whether what they were doing waits, as reflexes are busy
         void listens(bool on) { m_listens = on; }
         static int chords();
         std::vector<double> shape(double t) const; ///< How every joint is bent in the motion, in one row

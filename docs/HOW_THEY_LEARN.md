@@ -31,9 +31,12 @@ and how strong each limb is, and what the movement would look like a little late
    better than they expected is done more often.
 3. **Reflexes** (*works*). A network of their own, that only ever learned to protect a body that is falling. Hard blows to the head went from 299 of
    300 falls to 34. Everybody is born with them.
-4. **Listening** (*being tried*). Reflexes always say what they would do. The nerves learn how much each limb should listen. A beginner starts out
+4. **Listening** (*works, and is still young*). Reflexes always say what they would do. The nerves learn how much each limb should listen. A beginner starts out
    listening to all of it, as much as they are startled. If it works out, protection isn't switched off as they get better. It becomes one of the
    things that a skill is made of.
+   After an hour of it, 158 of 176 walkers were still on their feet after a hard shove, as many as with reflexes that always take over, and 11 of them were walking again
+   (1 before). When we had set by hand how startled they may get, 23 to 33 walked on, but 60 fewer stayed on their feet. So it goes the right way without giving up
+   safety, and has further to go.
 
 ## Surprise
 
