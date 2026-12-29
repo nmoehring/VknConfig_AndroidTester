@@ -605,6 +605,18 @@ void main() {
     return mesh;
   }
 
+  // Building takes time, and a picture has only so much of it. So whatever is only a finer or simpler version of something
+  // that is there already waits its turn: what one took is paid back over the next pictures before another begins.
+  let debt = 0;
+  function build1(name, make) { const began = performance.now(); make(); const mesh = take(); shapes.set(name, mesh); debt += performance.now() - began + 0.2; return mesh; }
+  /// The shape, or until it is made, another version of it (the names of those are in others)
+  function soon(name, make, others) {
+    const mesh = shapes.get(name);
+    if (mesh) return mesh;
+    if (debt > 0) for (const o of others) { const m = shapes.get(o); if (m) return m; }
+    return build1(name, make);
+  }
+
   // --- the land around the walker
   const pieces = new Map();
   let recipe = [30, 90, 170, 0], changed = true;
@@ -1007,6 +1019,18 @@ void main() {
     changed = true;
   }
   const corner = which => { const long = 64 / place.fine; return [which % place.side * long, LIFT + Math.floor(which / place.side) % place.up * long, Math.floor(which / place.side / place.up) * long]; };
+  /// Whether somebody's face and fingers are ready to show. They are made one after another, a little in every picture.
+  const faces = new Set();
+  function faced(look) {
+    if (faces.has(look)) return true;
+    const all = skins(look);
+    for (const [w, s] of all.entries()) {
+      if (![1, 2, 4, 8].some(f => shapes.has(`skin${look},${w},${f}`))) { if (debt <= 0) build1(`skin${look},${w},${s.finer}`, () => engine._vox_person_skin_mesh(w, look, s.finer)); return false; }
+      if (!shapes.has(`bare${look},${s.part}`)) { if (debt <= 0) build1(`bare${look},${s.part}`, () => engine._vox_person_bare(s.part, look)); return false; }
+    }
+    faces.add(look);
+    return true;
+  }
   function wanted(which) { // How simple a piece may be from here
     const long = 64 / place.fine, at = corner(which), off = [at[0] + long / 2 - eye[0], at[2] + long / 2 - eye[2]].map(v => Math.max(0, Math.abs(v) - long / 2));
     return detailFor(Math.max(1, Math.hypot(...off)) * place.fine, 8);
@@ -1205,17 +1229,19 @@ void main() {
     owed -= steps;
     build(now, dt);
     const n = place.n, size = 1 / place.fine, long = 64 * size;
-    let making = built() ? Math.max(3, dt * 150) : 0; // Milliseconds a frame for simpler or finer pieces, as you walk
+    debt = Math.max(0, debt - Math.min(6, Math.max(2, dt * 150))); // Milliseconds a frame for simpler or finer pieces, as you walk
+    let first = null; // The nearest that should look finer or simpler, and has to be made for that
     for (const [which, last] of place.chunks) {
       const at = corner(which), seen = place.seen.get(which);
       let want = wanted(which);
       if (want !== last && !seen?.hidden) {
-        if (!shapes.has(`place ${which},${want}`) && making > 0) { const began = performance.now(); engine._vox_place_chunk(which, want); shapes.set(`place ${which},${want}`, take()); making -= 0.2 + performance.now() - began; }
+        if (!shapes.has(`place ${which},${want}`)) { const off = Math.hypot(at[0] + long / 2 - walker.x, at[2] + long / 2 - walker.z) + (want > last ? 100 : 0); if (!first || off < first.off) first = { which, want, off }; }
         if (shapes.has(`place ${which},${want}`)) place.chunks.set(which, want); else want = last;
       }
       const mesh = shapes.get(`place ${which},${want}`) ?? shapes.get(`place ${which},${last}`);
       out.push({ mesh, seen, x: at[0], y: at[1], z: at[2], size, pivot: [0, 0, 0], way: 0, cx: at[0] + long / 2, cy: at[1] + long / 2, cz: at[2] + long / 2, r: long * 0.87 });
     }
+    if (first && built() && debt <= 0) build1(`place ${first.which},${first.want}`, () => engine._vox_place_chunk(first.which, first.want)); // Shown from the next picture on
     if (shapes.has('place around1')) for (let i = -2; i <= 2; ++i) for (let j = -2; j <= 2; ++j) if (i || j) {
       const near = Math.abs(i) < 2 && Math.abs(j) < 2;
       const big = n / Math.min(128, n * place.fine);
@@ -1272,10 +1298,10 @@ void main() {
       if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
-      const near = Math.hypot(p.x - eye[0], p.z - eye[2]) < (world.retro ? 75 : 110) * Math.sqrt(world.zoom) ? skins(p.look) : null, tag = p.i; // Faces and fingers. Further away nobody could tell
+      const near = Math.hypot(p.x - eye[0], p.z - eye[2]) < (world.retro ? 75 : 110) * Math.sqrt(world.zoom) && faced(p.look) ? skins(p.look) : null, tag = p.i; // Faces and fingers. Further away nobody could tell
       if (near) for (const [w, s] of near.entries()) {
         const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
-        out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
+        out.push({ mesh: soon(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine), [1, 2, 4, 8].map(f => `skin${p.look},${w},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
         if (w === 0) { // The head, and its eyes
           const turn = v.subarray(o + 3, o + 7), at = v.subarray(o, o + 3), e = watch(p, now, turn, at), k = SMALL / s.finer;
           for (const b of eyesOf(p.look)) {
@@ -1287,7 +1313,7 @@ void main() {
       for (let k = 0; k < PARTS; ++k) {
         const o = k * 10, bare = near?.some(s => s.part === k);
         if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag }); continue; }
-        out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag });
+        out.push({ mesh: soon(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step), [1, 2, 4].map(f => `person${p.look},${k},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag });
       }
     }
     // What was hit: pieces fly and fall, and lie down as voxels of the place again
@@ -1840,7 +1866,7 @@ void main() {
     home() { world.zoom = 1; if (indoors) return; Object.assign(walker, { x: 106, z: 106, turn: Math.PI * 1.25, tilt: -0.06 }); walker.y = engine._vox_land_height(106, 106) + EYE; walk(0); }
   };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); world.lost = true; });
-  canvas.addEventListener('webglcontextrestored', () => { world.lost = false; pieces.clear(); shapes.clear(); setUp(); if (indoors) open(place.text); changed = true; });
+  canvas.addEventListener('webglcontextrestored', () => { world.lost = false; pieces.clear(); shapes.clear(); faces.clear(); setUp(); if (indoors) open(place.text); changed = true; });
   setUp();
   return world;
 }
