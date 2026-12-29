@@ -24,7 +24,7 @@ uniform float solid[48];  // How much light one voxel's depth of each material s
 uniform vec4 cube;        // The see-through cube of a tool: its corner and its size, or no size
 uniform vec3 tint;
 // SHAPE is filled in below: 0 cubes, 1 truncated octahedra, 2 rhombic dodecahedra, 3 spheres, 4 none
-uniform int fine;         // Rays along each side of a pixel, or 0 to split the pixel as needed
+uniform int fine;         // 1 for a single ray while something moves, or 0 to split the pixel as needed
 out vec4 outColor;
 
 const uint LEAF_BIT = 0x80000000u;
@@ -358,12 +358,7 @@ void main() {
   vec2 corner = floor(gl_FragCoord.xy);
   vec3 sum = vec3(0.0);
   if (fine > 0) {
-    for (int y = 0; y < fine; ++y)
-      for (int x = 0; x < fine; ++x) {
-        vec3 c = look(corner + (vec2(x, y) + 0.5) / float(fine));
-        sum += c * c;
-      }
-    outColor = vec4(sqrt(sum / float(fine * fine)), 1.0);
+    outColor = vec4(look(corner + 0.5), 1.0);
     return;
   }
   // Split as needed: four parts first. Only where they disagree is each cut into four again.
@@ -436,7 +431,7 @@ void main() {
   // What the camera is doing. Angles in radians, distances in world sizes.
   const view = {
     turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1, height: 0.25,
-    shape: 0, rays: 3, // What the shader calls shape and fine, for a still picture
+    shape: 0, // What the shader calls shape, for a still picture
     cube: null, // { from, size, color }, in voxels of the usual size
     draw, setTree, home, ray, project, lost: false, rough: false
   };
@@ -497,7 +492,7 @@ void main() {
       const began = performance.now(), from = Math.floor(h * i / strips);
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(0, from, canvas.width, Math.floor(h * (i + 1) / strips) - from);
-      paint(1, view.rays, view.shape);
+      paint(1, 0, view.shape);
       gl.disable(gl.SCISSOR_TEST);
       gl.readPixels(0, from, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // Waits for the GPU
       took += performance.now() - began;

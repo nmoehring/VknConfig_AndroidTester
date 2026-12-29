@@ -28,8 +28,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
 
       - uses: actions/setup-java@v4
         with:
@@ -48,7 +46,7 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
+          "$SDKMANAGER" "platforms;android-36"
 
       - name: Build
         env:
@@ -65,18 +63,6 @@ jobs:
           fi
           ./gradlew assembleDebug bundleRelease --stacktrace
           rm -f "$RUNNER_TEMP/upload.p12"
-
-      - name: Check that native code supports 16 KB pages
-        run: |
-          OBJDUMP="$ANDROID_HOME/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
-          unzip -q app/build/outputs/bundle/release/app-release.aab 'base/lib/*' -d "$RUNNER_TEMP/aab"
-          bad=0
-          for lib in $(find "$RUNNER_TEMP/aab" -name '*.so'); do
-            align=$("$OBJDUMP" -p "$lib" | awk '/LOAD/ { sub(/2\*\*/, "", $NF); print $NF }' | sort -n | head -1)
-            echo "2^$align ${lib#"$RUNNER_TEMP/aab/"}"
-            [ "$align" -ge 14 ] || bad=1
-          done
-          exit $bad
 
       - uses: actions/upload-artifact@v4
         with:

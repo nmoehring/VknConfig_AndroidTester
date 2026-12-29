@@ -19,14 +19,10 @@
     prev: ['前', 'まえ', 'prev'], next: ['次', 'つぎ', 'next'], draw: ['描く', 'かく', 'draw'], save: ['保存', 'ほぞん', 'save']
   };
 
-  // How it is drawn. The first choice of shape and see-through is the original.
-  const settings = {
-    shape: [['立方体', 'りっぽうたい', 'cubes'], ['切頂八面体', 'せっちょうはちめんたい', 'truncated octahedra', '八面体', 'octa'], ['菱形十二面体', 'りょうけいじゅうにめんたい', 'rhombic dodecahedra', '十二面体', 'dodeca'], ['球', 'きゅう', 'spheres'], ['形なし', 'かたちなし', 'no shape']],
-    rays: [['光線 1', 'こうせん', '1 ray'], ['光線 9', 'こうせん', '9 rays'], ['角柱', 'かくちゅう', 'prism']],
-    clear: [['不透明', 'ふとうめい', 'opaque'], ['透明', 'とうめい', 'see-through']]
-  };
+  // How it looks is said by each program and place itself, with look. Settings are only what is about you and your phone.
+  const SHAPES = ['cubes', 'octahedra', 'dodecahedra', 'spheres', 'none'];
 
-  // Walking through the land. Each choice is a name in world.js.
+  // Walking through the land, which has no text to say it. In places it is only what there is to choose from. Each is a name in world.js.
   const outside = {
     light: [['昼', 'ひる', 'day', 'day'], ['夕焼け', 'ゆうやけ', 'red', 'dusk'], ['宵', 'よい', 'purple', 'purple'], ['闇夜', 'やみよ', 'blue', 'blue'], ['普通の昼', 'ふつう', 'plain', 'plain']],
     fog: [['遠い', 'とおい', 'far', 'far'], ['近い', 'ちかい', 'near', 'near'], ['霧', 'きり', 'mist', 'mist'], ['快晴', 'かいせい', 'clear', 'clear']],
@@ -127,16 +123,17 @@
   }
   const UP = { '-': '⁻', x: 'ˣ', z: 'ᶻ' };
   const inLine = text => text.replace(/\^\((-?(?:\d+|[xz]))\)/g, (_, n) => [...n].map(c => UP[c] ?? '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('')).replaceAll('*', '×').replaceAll('-', '−').replaceAll('|', '/').replace(/[[\]]/g, ''); // For names, which have no raised letters
+  const JELLY = [0.5, 0.18]; // How much of the light a voxel of a graph stops: a surface is only a few thick
   programs.graph = {
-    name: ['グラフ', 'gurafu', 'Graph'], short: ['グラフ', 'gurafu', 'graph'], height: 0.57, jelly: jelly({ ...crystal(0.07) }),
-    get soft() { const r = REACH[state.reach]; return [state.by ? ['z で', 'ぜっと', 'by z'] : ['x で', 'えっくす', 'by x'], [`±${r}`, '', `±${r}`], state.filled ? ['中まで', 'なかまで', 'filled'] : ['面', 'めん', 'surface'], ['例', 'れい', 'example'], ['+C', 'ていすう', '+C']]; },
+    name: ['グラフ', 'gurafu', 'Graph'], short: ['グラフ', 'gurafu', 'graph'], height: 0.57, get jelly() { return state.filled === 2 ? jelly({}) : jelly({ ...crystal(JELLY[state.filled]) }); }, // Thick, or solid
+    get soft() { const r = REACH[state.reach]; return [state.by ? ['z で', 'ぜっと', 'by z'] : ['x で', 'えっくす', 'by x'], [`±${r}`, '', `±${r}`], [['面', 'めん', 'surface'], ['中まで', 'なかまで', 'filled'], ['不透明', 'ふとうめい', 'solid']][state.filled], ['例', 'れい', 'example'], ['+C', 'ていすう', '+C']]; },
     on: () => -1, numbers: () => [],
-    build(s) { algebra.put(s.f); if (!engine._vox_graph(REACH[s.reach], s.filled)) { s.f = EXAMPLES[0]; algebra.put(s.f); engine._vox_graph(REACH[s.reach], s.filled); } },
+    build(s) { algebra.put(s.f); if (!engine._vox_graph(REACH[s.reach], s.filled === 1)) { s.f = EXAMPLES[0]; algebra.put(s.f); engine._vox_graph(REACH[s.reach], s.filled === 1); } },
     press(i, s) {
       if (i === 0) { s.by ^= 1; return keep(); }
       remember();
       if (i === 1) { s.reach = (s.reach + 1) % REACH.length; show(); }
-      if (i === 2) { s.filled ^= 1; show(); }
+      if (i === 2) { s.filled = (s.filled + 1) % 3; show(); }
       if (i === 3) graphOf(EXAMPLES[(EXAMPLES.indexOf(s.f) + 1) % EXAMPLES.length], true);
       if (i === 4) { const r = algebra.run(`${s.f}+1`, 0); if (r.said === 1 || r.said === 2) graphOf(r.text, true); } // It could be anything
     }
@@ -231,7 +228,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     const at = engine._vox_words_of(1) >> 2;
     return engine.HEAPU32.slice(at, at + engine._vox_word_count());
   }
-  const look = (words, levels, fine = bench.fine) => { view.cube = shaving.shown(levels - fine); view.setTree(words, levels, palette(), state.clear ? programs.make.jelly : jelly({}), fine); view.draw(); };
+  const look = (words, levels, fine = bench.fine) => { view.cube = shaving.shown(levels - fine); view.setTree(words, levels, palette(), jelly({}), fine); view.draw(); };
   const refresh = () => look(together(), bench.levels);
   // After an edit: show it, and keep a copy in this browser in case the page closes. same says that the
   // voxels are still what the recipe gives.
@@ -612,12 +609,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     tell(['図書館から捨てました。', 'Gone from the library.']);
   }
 
-  let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], shape: 0, rays: 1, clear: 0, light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
+  let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let caret = 0, chosen = null, lastRewrite = null; // Where typing goes, which part is chosen, and the last ∂ or ∫
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['shape', 'rays', 'clear', 'light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
+  const numeric = ['light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
@@ -626,7 +623,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (saved.own && typeof saved.own === 'object') for (const [id, own] of Object.entries(saved.own)) if (textOf(id) && own) state.own[id] = Object.fromEntries(Object.entries(own).filter(([k, v]) => /^[a-z_]\w*$/.test(k) && Number.isInteger(v)));
     if (Array.isArray(saved.pins)) state.pins = saved.pins.filter(p => typeof p === 'string');
     else state.pins.push(...written_.map(w => w.id));
-    const limits = { shape: 4, rays: 2, clear: 1, light: 4, fog: 3, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 1 };
+    const limits = { light: 4, fog: 3, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 2 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
@@ -669,7 +666,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     $('rules').textContent = walking && world.place ? developer.on ? developer.clock() : '' : (walking ? cakeNow().slice(0, 3) : p.numbers(state)).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting ? -1 : walking && developer.on ? developer.lit() : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
-    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [...Object.keys(settings).map(k => { const w = settings[k][state[k]]; return [w[3] ?? w[0], w[1], w[4] ?? w[2]]; }), state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
+    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: e => press(`f${i}`, w[3] === 1 && e.detail ? e.offsetX < e.currentTarget.clientWidth / 2 ? -1 : 1 : 0) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
@@ -701,7 +698,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function drawTools() {
     const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
     const names = walking ? [...(world?.place && !developer.on ? ['ball', ...(world.people.length ? ['tags'] : [])] : []), 'pixel', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', 'par', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
-    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (state.retro ? ['なめらか', '', 'smooth'] : ['ドット', '', 'pixels'])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror || n === 'ball' && throwing || n === 'tags' && world.tags ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (world.retro ? ['なめらか', '', 'smooth'] : ['ドット', '', 'pixels'])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror || n === 'ball' && throwing || n === 'tags' && world.tags ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
     if (!big) return $('paints').replaceChildren();
     if ($('paints').children.length !== NAMES.length - 1) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
@@ -719,8 +716,8 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       return tell([`このプログラムは ${line} 行目が読めません。`, `That program can't be read: line ${line}. ${error.message}`]);
     }
     if (fresh) view.home(pose());
+    useLook(p);
     picture(p);
-    useSettings();
     if (rise && !building()) grow(); else stop();
     keep();
     if (p.text) { came = performance.now(); happens(engine._vox_pass(0, 0, -1e5, -1e5)); }
@@ -729,7 +726,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function picture(p) {
     const start = engine._vox_words() >> 2;
     view.height = p.height;
-    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.clear ? p.jelly : jelly({}), state.program === 'make' ? bench.fine : 0);
+    view.setTree(state.program === 'make' && bench.pieces ? together() : engine.HEAPU32.slice(start, start + engine._vox_word_count()), engine._vox_levels(), palette(), state.program === 'graph' || p.text && running?.about?.look?.see === 'through' ? p.jelly : jelly({}), state.program === 'make' ? bench.fine : 0);
   }
 
   // --- what programs do. The engine works it out, and says what came of it.
@@ -772,29 +769,17 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   }, 40);
 
   // --- settings
-  function useSettings() { view.shape = state.shape; view.rays = [1, 3, 0][state.rays]; }
-  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1からF5で変えます。「戻る」で終わり。', 'F1 to F5. Back when done.']); labels(); }
+  function useLook(p) { view.shape = Math.max(0, SHAPES.indexOf(p.text ? running?.about?.look?.shape : 'cubes')); }
+  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1とF2で変えます。「戻る」で終わり。', 'F1 and F2. Back when done.']); labels(); }
   function change(i) {
-    if (i === 3) { state.buzz ^= 1; keep(); buzz('key'); return tell(state.buzz ? ['ボタンが少し震えます。', 'Buttons give a small tick.'] : ['震えません。', 'Buttons stay still.']); }
-    if (i === 4) {
-      state.move = still.matches ? 1 : 2;
-      keep();
-      document.documentElement.classList.toggle('lively', !still.matches);
-      if (still.matches) return tell(['動きを減らします。', 'Things keep still.']);
-      tell(['動きます。', 'Things move.']);
-      return void arrive();
-    }
-    const k = Object.keys(settings)[i];
-    remember();
-    state[k] = (state[k] + 1) % settings[k].length;
-    show();
-    timed();
-  }
-  // Says what is on, and how long the still picture took. Only while the settings are open.
-  function timed() {
-    const time = took ? ` ${took < 10 ? took.toFixed(1) : Math.round(took)} ms` : '';
-    const now = Object.keys(settings).map(k => settings[k][state[k]]);
-    tell([now.map(w => w[0].replace(' ', '')).join('・') + time, now.map(w => w[2]).join(', ') + time]);
+    if (i === 0) { state.buzz ^= 1; keep(); buzz('key'); return tell(state.buzz ? ['ボタンが少し震えます。', 'Buttons give a small tick.'] : ['震えません。', 'Buttons stay still.']); }
+    if (i !== 1) return;
+    state.move = still.matches ? 1 : 2;
+    keep();
+    document.documentElement.classList.toggle('lively', !still.matches);
+    if (still.matches) return tell(['動きを減らします。', 'Things keep still.']);
+    tell(['動きます。', 'Things move.']);
+    arrive();
   }
 
   // --- the land
@@ -1122,7 +1107,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // In a place grown from a recipe, the first person is the one who can be told and shoved. Where
   // there is no grill to put a patty on, the place can be grown again.
   const ownKeys = () => world.place?.about.keys.length ? ['f1', 'f2', 'f3'].map(f => world.place.about.keys.find(k => k[0] === f)) : null;
-  const placeKeys = () => developer.on ? developer.keys() : ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), outside.light[state.light], ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], world.place.build.motion.learned ? ['押す', 'おす', 'push'] : [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], outside.light[state.light], ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], outside.light[state.light], ['終わる', 'おわる', 'done']];
+  const placeKeys = () => developer.on ? developer.keys() : ownKeys() ? [...ownKeys().map((k, i) => k ? three(k[1] || `F${i + 1}`) : ['', '', '']), lightNow(), ['終わる', 'おわる', 'done']] : world.place?.build?.motion ? [['次', 'つぎ', 'next'], world.place.build.motion.learned ? ['押す', 'おす', 'push'] : [`${world.place.build.motion.speed}×`, '', `${world.place.build.motion.speed}×`], ['離す', 'はなす', 'let go'], lightNow(), ['終わる', 'おわる', 'done']] : [...(world.place?.build ? [['', '', ''], ['押す', 'おす', 'push']] : world.people.length ? [DOES.find(d => d[3] === world.people[0].does), ['押す', 'おす', 'push']] : [['', '', ''], ['', '', '']]), world.place?.build ? ['もう一度', 'もういちど', 'again'] : world.place?.grill ? ['肉', 'にく', 'patty'] : ['育てる', 'そだてる', 'grow'], lightNow(), ['終わる', 'おわる', 'done']];
   function placeKey(i) {
     if (developer.on) { developer.press(i); return labels(); }
     const p = world.people[0];
@@ -1140,7 +1125,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (i === 0) { p.does = DOES[(DOES.findIndex(d => d[3] === p.does) + 1) % 3][3]; p.goal = null; p.think = 0; }
     if (i === 1) { const a = Math.random() < 0.5 ? 1.57 : -1.57; world.shove(p, Math.cos(a), Math.sin(a)); }
     if (i === 2) { if (world.place.grill) world.patty(); else world.again(); }
-    if (i === 3) { state.light = (state.light + 1) % outside.light.length; useOutside(); keep(); }
+    if (i === 3) { visit.light = outside.light[(outside.light.indexOf(lightNow()) + 1) % outside.light.length][3]; useOutside(); }
   }
   async function enter(which = 'world', text = textOf(which), building_ = false) {
     if (inFlight) return;
@@ -1154,7 +1139,6 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     stop();
     setting = false; typed = ''; turned = false;
     openMenu(false);
-    useOutside();
     tell(['生地を焼いています。', 'Baking the ground.']);
     // Whatever is on the shelf stands in the world. Until there is something, the Graphilator does.
     const made = [];
@@ -1172,11 +1156,13 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     let motion = null;
     if (which === 'build') { workshop.lend(); engine._vox_links_clear(); for (const l of bench.links) engine._vox_link_add(l.a, l.b, ...l.at, l.holds, l.stiff / 100); if (watching) motion = perform(watching); }
     world.start(cakeNow(), made, text, which === 'build' ? { levels: bench.levels, fine: bench.fine, links: bench.links, motion } : null);
+    visit = {};
+    useOutside();
     if (text) world.place.name = known.name;
     if (building_) { developer.start(which, text); tell(['「置く」で始めます。', 'Start with place.']); }
     world.happened = h => {
       if (h.buzz) buzz(h.buzz > 1 ? 'no' : 'key');
-      if (h.again) world.place.name = known.name;
+      if (h.again) { world.place.name = known.name; useOutside(); }
       quiet = Math.max(quiet, performance.now() + (h.said || h.wrong ? 4000 : 0));
       if (h.wrong) tell([`${h.line} 行目で止まりました。`, `Stopped at line ${h.line}: ${h.wrong}`]); else if (h.said) tell(two(h.said));
       if (h.open) leave().then(() => openNamed(h.open));
@@ -1378,7 +1364,14 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     closeRecipe();
   });
   $('recipeclose').addEventListener('click', closeRecipe);
-  function useOutside() { for (const k in outside) world[k] = outside[k][state[k]][3]; world.retro = !!state.retro; }
+  // The land looks as you left it, and a place as it says. What is changed in a place is only for this visit.
+  let visit = {};
+  function useOutside() {
+    const look = world.place ? { ...world.place.about.look, ...visit } : null;
+    for (const k in outside) world[k] = look ? look[k] ?? outside[k][0][3] : outside[k][state[k]][3];
+    world.retro = look?.pixels ? look.pixels === 'on' : !!state.retro;
+  }
+  const lightNow = () => outside.light.find(l => l[3] === world.light) ?? outside.light[0];
   let quiet = 0;
   function report(r) {
     if (walking && developer.on) $('rules').textContent = developer.clock();
@@ -1640,7 +1633,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (key === 'draw') return outsideKey(5);
       if (key === 'ball') { throwing = !throwing; tell(throwing ? ['触った所に鉄球を投げます。', 'Tap anything to throw an iron ball at it.'] : ['手で押します。', 'Taps push again.']); return labels(); }
       if (key === 'tags') { world.tags = !world.tags; world.english = state.english; return drawTools(); }
-      if (key === 'pixel') { state.retro ^= 1; useOutside(); keep(); return labels(); }
+      if (key === 'pixel') { if (world.place) visit.pixels = world.retro ? 'off' : 'on'; if (!world.place?.about.look?.pixels) state.retro = +!world.retro; useOutside(); keep(); return labels(); }
       if (key === '+' || key === '−') { world.zoom = Math.min(12, Math.max(1, world.zoom * (key === '+' ? 1.5 : 1 / 1.5))); quiet = performance.now() + 2500; return tell([`望遠鏡 ${world.zoom.toFixed(1)}倍`, `Telescope ×${world.zoom.toFixed(1)}`]); }
       if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }

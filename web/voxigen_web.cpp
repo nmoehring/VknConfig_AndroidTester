@@ -1365,6 +1365,8 @@ extern "C"
         out += "],\"jelly\":{", more.clear();
         for (const auto &[material, percent] : p.jelly())
             out += std::exchange(more, ",") + quoted(std::to_string(material)) + ":" + std::to_string(percent);
+        out += "},\"look\":{", more.clear();
+        for (const auto &[what, which] : p.seen()) out += std::exchange(more, ",") + quoted(what) + ":" + quoted(which);
         out += "},\"gravity\":" + std::to_string(p.gravity()) + ",\"hour\":" + std::to_string(p.hour()) + ",\"day\":" + std::to_string(p.day()) + ",\"missing\":[", more.clear();
         for (const auto &name : p.missing()) out += std::exchange(more, ",") + quoted(name);
         out += "],\"placed\":[", more.clear();
