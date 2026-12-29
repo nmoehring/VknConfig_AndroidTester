@@ -1,0 +1,20 @@
+motion 横歩き・原版 / よこあるき / Original sidestep
+seconds 0.95
+loop
+side 60
+
+# One foot goes out, and the other comes after it. Never past each other.
+move up 1 1 180
+bone hips lean 0 2 90
+bone thigh.r lean 6 9 270
+bone thigh.r swing 9 8 0
+bone shin.r swing -18 15 180
+bone foot.r swing 8 6 0
+bone thigh.l lean -6 9 90
+bone thigh.l swing 9 8 180
+bone shin.l swing -18 15 0
+bone foot.l swing 8 6 180
+bone upperarm.r lean 9 3 270
+bone upperarm.l lean -9 3 270
+bone forearm.r swing 18
+bone forearm.l swing 18

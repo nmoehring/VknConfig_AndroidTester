@@ -1,0 +1,20 @@
+motion その場で回る・原版 / そのばでまわる / Original turn around
+seconds 0.9
+loop
+turn 80
+
+# Small steps in one place. The feet lift one after the other, and come down where the body faces by then.
+move side 0 3 270
+bone hips lean 0 2 270
+bone thigh.r lean 3
+bone thigh.r swing 9 9 0
+bone shin.r swing -17 16 180
+bone foot.r swing 7 6 0
+bone thigh.l lean -3
+bone thigh.l swing 9 9 180
+bone shin.l swing -17 16 0
+bone foot.l swing 7 6 180
+bone upperarm.r lean 7
+bone upperarm.l lean -7
+bone forearm.r swing 16
+bone forearm.l swing 16

@@ -1,0 +1,24 @@
+name Stairs
+world 128
+slider steps 14 2:40        # Steps
+slider deep 5 2:12          # How deep a step is
+slider angle 38 10:65       # Angle
+slider wide 24 6:60         # Width
+slider thick 3 1:12         # Thickness, 12 is solid
+slider rails 1 0:1          # Railing
+slider stuff 27 1:39        # Material
+let long steps*deep
+repeat i 0:steps
+  let h (i+1)*deep*sin(angle,1000)/cos(angle,1000)+1
+  let g i*deep*sin(angle,1000)/cos(angle,1000)+1
+  let p 64-long/2+i*deep
+  box p:p+deep 0+(thick<12)*max(0,min(g,h-1)-thick):h 64-wide/2:64+wide/2 stuff
+  if rails & i%2==0
+    box p+deep/2 h:h+14 64-wide/2 stuff
+    box p+deep/2 h:h+14 64+wide/2-1 stuff
+  end
+  if rails
+    box p:p+deep g+13:h+14 64-wide/2 stuff
+    box p:p+deep g+13:h+14 64+wide/2-1 stuff
+  end
+end

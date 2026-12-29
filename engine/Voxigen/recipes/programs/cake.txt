@@ -1,0 +1,136 @@
+name カオスケーキ / Chaos Cake
+world 128
+slider top 30 0:255       # 上段 / Top
+slider middle 90 0:255    # 中段 / Middle
+slider bottom 170 0:255   # 下段 / Bottom
+slider eaten 1 0:4        # 食べた / Eaten
+slider seed_ 0 0:99       # 種 / Seed
+value layer 0
+value clear 0             # Whether you can see into it: the flip key
+look see clear
+
+# Each layer is a rule that starts from a row of cells: a scrambled one, a spaced one and a striped one
+rule mess 30 wide 64 after 63+seed_*7%512 if x==32
+let gap 12+seed_%5
+rule a top wide 64 if on(mess,x,0)
+rule b middle wide 64 if x%gap==(9+seed_*5)%gap
+rule c bottom wide 64 if (x+seed_)/2%2
+
+# How far from the middle, in half voxels, because the middle is between four of them
+map out far(2*x-127,2*z-127)
+map ring far(2*x-127,2*z-127)/6
+map way (bearing(2*x-127,2*z-127)+180)%360*2/15
+make slice from which
+  repeat i 0:6
+    let up from-3*i
+    if which==0
+      box 10:118 up-2:up+1 10:118 amber+on(a,on(ring,x,z),i) if on(out,x,z)<108
+    end
+    if which==1
+      box 10:118 up-2:up+1 10:118 berry+on(b,on(ring,x,z),i) if on(out,x,z)<108
+    end
+    if which==2
+      box 10:118 up-2:up+1 10:118 teal+on(c,on(ring,x,z),i) if on(out,x,z)<108
+    end
+  end
+end
+box 0:128 0:3 0:128 plate if 4*((2*x-127)*(2*x-127)+(2*z-127)*(2*z-127))<(237+6*y)*(237+6*y)
+box 0:128 3:61 0:128 cream if on(out,x,z)<113
+put slice 0 0 0 60 0
+put slice 0 0 0 40 1
+put slice 0 0 0 20 2
+
+# Icing on top, and down the side as far as Rule 30 says
+box 0:128 61:64 0:128 icing if on(out,x,z)<113
+map run 3+3*(on(mess,x,0)+on(mess,x,1)+on(mess,x,2)+on(mess,x,3)+on(mess,x,4)+on(mess,x,5))
+box 0:128 39:61 0:128 icing if on(out,x,z)>=108 & on(out,x,z)<113 & 60-y<on(run,on(way,x,z),0)
+
+# Dollops of cream around the edge
+repeat i 0:12
+  let u cos(15+30*i,94)
+  let v sin(15+30*i,94)
+  box 63+u/2-5:65+u/2+6 64:70 63+v/2-5:65+v/2+6 cream if 4*(2*y-127)*(2*y-127)+5*(2*x-127-u)*(2*x-127-u)+5*(2*z-127-v)*(2*z-127-v)<540
+end
+carve 0:128 3:128 64:128 if x>63 & eaten>0
+carve 0:128 3:128 64:128 if x<64 & eaten>1
+carve 0:64 3:128 0:64 if eaten>2
+box 83:93 64:75 35:45 red      # The seed: one cell, where everything started
+carve 64:128 3:128 0:64 if eaten>3
+
+jelly amber 3
+jelly berry 3
+jelly teal 3
+jelly cream 5
+jelly icing 8
+
+key f1 上段 / じょうだん / top
+  set layer 0
+  say ルール {top} / Rule {top}
+end
+key f2 中段 / ちゅうだん / middle
+  set layer 1
+  say ルール {middle} / Rule {middle}
+end
+key f3 下段 / げだん / bottom
+  set layer 2
+  say ルール {bottom} / Rule {bottom}
+end
+lit f1 layer==0
+lit f2 layer==1
+lit f3 layer==2
+
+key f4 食べる / たべる / eat
+  set eaten (eaten+1)%5
+  say もう一切れ。 / Another slice.
+  if eaten==0
+    say お召し上がりください。 / Please, have some.
+  end
+  if eaten==4
+    say ごちそうさまでした。 / That was a feast. Thank you.
+  end
+end
+key f5 種 / たね / seed
+  set seed_ (seed_+1)%100
+  say 種を変えました。 / A different seed.
+end
+
+# A number and Draw is a new rule for the layer that is chosen
+make choose rule_
+  if layer==0
+    set top rule_
+  end
+  if layer==1
+    set middle rule_
+  end
+  if layer==2
+    set bottom rule_
+  end
+  say ルール {rule_} を描きました。 / Rule {rule_}, drawn.
+end
+key draw
+  if typed>=0 & typed<256
+    put choose 0 0 0 typed
+  end
+  if typed==1729
+    say 1³+12³ = 9³+10³. ろうそくは何本? / 1³+12³ = 9³+10³. That many candles?
+  end
+  if typed>255 & typed!=1729
+    say ルールは 255 までです。 / Rules go up to 255.
+  end
+end
+key next
+  put choose 0 0 0 (pick(layer,top,middle,bottom)+1)%256
+end
+key prev
+  put choose 0 0 0 (pick(layer,top,middle,bottom)+255)%256
+end
+key flip see-through
+  set clear 1-clear
+  if clear
+    say 中が見えます。 / Now you can see into it.
+  end
+  if !clear
+    say 見えなくなりました。 / Solid again.
+  end
+  again
+end

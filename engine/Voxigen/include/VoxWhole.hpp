@@ -1,0 +1,108 @@
+/**
+ * @file VoxWhole.hpp
+ * @brief One set of nerves for a whole body, that does what a motion shows from wherever it is.
+ *
+ * Thirty times a second they feel the body as it feels to itself: how every joint is bent and turns, which way is up, how it moves,
+ * how far each part is from the ground and what lies on it. They also feel the way from there to how it should be a moment from now, and
+ * a little later. What they say is how every joint should be bent. Nothing here knows of legs or steps.
+ */
+#pragma once
+#include "VoxFollow.hpp"
+#include <memory>
+
+namespace voxigen
+{
+    /// Layers of neurons, each linked to all of the one before
+    struct Brain
+    {
+        std::vector<int> sizes;     ///< Senses first, muscles last
+        std::vector<float> weights; ///< Layer after layer: for each neuron how much it takes of every one before, then all their own numbers
+        std::vector<float> mean, wide; ///< How the senses usually are
+        void think(const float *senses, float *muscles) const;
+        size_t size() const;
+        static float bends(float x) { return x > 0 ? x : std::exp(x) - 1; } ///< What a neuron makes of its sum
+    };
+
+    class Whole
+    {
+    public:
+        static constexpr int FRAMES = 2; ///< Of the body, for each thought
+        static constexpr double TICK = FRAMES * Follower::FRAME;
+        static constexpr int LIMBS = 5; ///< Back and neck, left leg, right leg, left arm, right arm
+        Whole(const Puppet &puppet, const Motion &motion, std::function<double(double, double)> ground = {});
+        int senses() const { return 10 + LIMBS + 8 * static_cast<int>(m_parts - 1) + 2 * static_cast<int>(m_parts) + 2 * (3 * static_cast<int>(m_parts - 1) + 7); }
+        int muscles() const { return 3 * static_cast<int>(m_parts - 1) + LIMBS; } ///< Where every joint should be, and how tense each limb is
+
+        void place(double x, double z, double way, double when); ///< As it is at that moment of the motion, moving
+        void begins(double when = 0);                             ///< The motion begins there, wherever the body is and whichever way it lies
+        void goesOnFrom(const Whole &other);                      ///< The same body, as another motion had it
+        struct Kept { Rig rig; double time, way, yaw; Vec3 from; };
+        Kept keep() const { return {m_as.m_rig, m_time, m_way, m_yaw, m_from}; }              ///< All there is to say of this moment
+        void returns(const Kept &k) { m_as.m_rig = k.rig, m_time = k.time, m_way = k.way, m_yaw = k.yaw, m_from = k.from; } ///< And to go on from it
+        /// How a body did it once, found by trying: what the muscles were told in each tenth of a second, and how it lay then. Nerves only add to that.
+        struct Plan { int window{3}; std::vector<std::vector<float>> does, states; };
+        void follows(std::shared_ptr<const Plan> plan);
+        double startle() const;                ///< How far their weight is from where they expected it
+        std::vector<float> state() const;
+        void place(const std::vector<float> &state, double when); ///< As it was then
+        /// How far it is from how it lay in that moment of a plan, in numbers that are 0 when it is the same: hips, how they go, every joint and how it turns
+        std::vector<double> differs(const std::vector<float> &state) const;
+        void strong(const std::array<double, LIMBS> &how);        ///< Next to what anybody has, which is 1. They feel it.
+        void alone(bool yes) { m_alone = yes; }                   ///< Nothing is shown to them: only what they feel of themselves, for reflexes
+        const std::vector<double> &hits() const { return m_hits; } ///< How fast each part came down on something in the last thought
+        double harm() const;                                       ///< And how bad that is: heads are not for landing on, hands are
+        const std::string &name(size_t part) const { return m_names[part]; }
+        /// What they were born with, underneath everything they learn. It moves them for as long as they are surprised, and whatever they were doing waits.
+        void born(std::shared_ptr<const Brain> reflexes) { m_born = std::move(reflexes); }
+        double surprised() const { return m_surprised; } ///< From 0, as expected, to 1, when only the reflexes are left
+        bool up() const;                                 ///< On their feet
+        void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
+        void feel(std::vector<float> &out) const;
+        void act(const float *muscles);
+        double well() const;    ///< How much it is like it should be, from 0 to 1
+        double tips() const;    ///< How far its weight will soon be from where the motion has it: where it is, and where that is going
+        double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
+        std::string why() const; ///< What is off, in words
+        double pain() const { return m_pain; }
+        double tense() const { return m_tense; } ///< From 0, limp, to 1
+        double effort() const { return m_effort; }
+        bool ended() const { return !m_as.m_loops && m_time >= m_as.m_seconds - 1e-6; }
+        double seconds() const { return m_as.m_loops ? 12 : m_as.m_seconds; } ///< What goes round is practised for so long
+        double time() const { return m_time; }
+        double scale() const { return m_as.m_scale; }                                    ///< Of a piece's voxels
+        size_t piece(size_t part) const { return static_cast<size_t>(m_as.m_pieceOf[part]); } ///< Which of the puppet's a part is
+        Rig &rig() { return m_as.m_rig; }
+        const Rig &rig() const { return m_as.m_rig; }
+
+    private:
+        void makeSoles(const Puppet &puppet);
+        void fitFeet(const Puppet &puppet);
+        struct Want { Quat turn; Vec3 at; };
+        Want wants(size_t part, double t) const; ///< In the world
+        Quat bend(size_t part) const;            ///< Of a joint now, as the body would feel it
+        Quat bent(size_t part, double t) const;  ///< And as it should be
+        Vec3 placed(double t) const;
+        Follower m_as;
+        size_t m_parts;
+        std::vector<Quat> m_rest;
+        std::vector<double> m_size, m_strong, m_stiff;
+        std::vector<int> m_limb;
+        std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
+        bool m_waits{false}, m_alone{false};
+        std::shared_ptr<const Brain> m_born;
+        double m_surprised{0};
+        int m_calm{0};
+        bool m_caught{false}; ///< The reflexes have them
+        void startles();
+        double fits() const;            ///< Where in the plan someone was most like they are now
+        Vec3 leans() const;             ///< Where its weight will soon be, from between its feet, as it would face
+        Vec3 expects(double t) const;   ///< And where they expect that to be, from the plan or from the motion
+        std::vector<Vec3> m_expects;
+        std::vector<size_t> m_feet;
+        std::vector<double> m_hits;
+        std::vector<std::string> m_names;
+        std::shared_ptr<const Plan> m_plan;
+        double m_time{0}, m_way{0}, m_yaw{0}, m_pain{0}, m_effort{0}, m_tense{1};
+        Vec3 m_from; ///< Where the way it should go is by now
+    };
+}

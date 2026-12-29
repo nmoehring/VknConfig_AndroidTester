@@ -1,0 +1,78 @@
+name 結晶 / けっしょう / Crystal
+world 128
+slider code 686 0:1023    # 規則 / Rule
+value form 1              # The shape of its cells: the flip key goes on to the next
+look shape form
+
+# One cell, on top. Every layer below it comes from the one above: how many of a cell's four
+# sides were full, and whether it was full itself, choose one of the ten bits of the code.
+box 64 63 64 crystal1
+repeat i 1:64
+  box 0:128 63-i 0:128 crystal1+i*7/64 if code/pick((at(1,1,0)>0)+(at(-1,1,0)>0)+(at(0,1,1)>0)+(at(0,1,-1)>0),1,4,16,64,256)/(1+(at(0,1,0)>0))%2
+end
+
+jelly crystal1 5
+jelly crystal2 5
+jelly crystal3 5
+jelly crystal4 5
+jelly crystal5 5
+jelly crystal6 5
+jelly crystal7 5
+
+make choose rule_
+  set code rule_
+  say ルール {rule_} を描きました。 / Rule {rule_}, drawn.
+end
+key f1 686
+  put choose 0 0 0 686
+end
+key f2 942
+  put choose 0 0 0 942
+end
+key f3 614
+  put choose 0 0 0 614
+end
+key f4 452
+  put choose 0 0 0 452
+end
+key f5 4
+  put choose 0 0 0 4
+end
+lit f1 code==686
+lit f2 code==942
+lit f3 code==614
+lit f4 code==452
+lit f5 code==4
+key draw
+  if typed>=0 & typed<1024
+    put choose 0 0 0 typed
+  end
+  if typed>1023
+    say ルールは 1023 までです。 / Rules go up to 1023.
+  end
+end
+key next
+  put choose 0 0 0 (code+1)%1024
+end
+key prev
+  put choose 0 0 0 (code+1023)%1024
+end
+key flip shape
+  set form (form+1)%5
+  if form==0
+    say 立方体 / Cubes
+  end
+  if form==1
+    say 切頂八面体 / Truncated octahedra
+  end
+  if form==2
+    say 菱形十二面体 / Rhombic dodecahedra
+  end
+  if form==3
+    say 球 / Spheres
+  end
+  if form==4
+    say 形なし / No shape
+  end
+  again
+end

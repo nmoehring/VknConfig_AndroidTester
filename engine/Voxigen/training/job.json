@@ -1,0 +1,89 @@
+{
+  "about": "Surprise is about what they expect to feel. How much should somebody trust a movement while they practise it? And the first jumps, marches and rolls.",
+  "tasks": [
+    {
+      "name": "walk",
+      "what": "lesson-born-walk-many",
+      "soft": 0.08,
+      "seed": 60,
+      "minutes": 68
+    },
+    {
+      "name": "walk-3",
+      "what": "lesson-born-walk-trust3-many",
+      "soft": 0.08,
+      "seed": 61,
+      "minutes": 68
+    },
+    {
+      "name": "walk-5",
+      "what": "lesson-born-walk-trust5-many",
+      "soft": 0.08,
+      "seed": 62,
+      "minutes": 68
+    },
+    {
+      "name": "loop-3",
+      "what": "lesson-born-loop-trust3-many",
+      "soft": 0.08,
+      "seed": 63,
+      "minutes": 68
+    },
+    {
+      "name": "loop-5",
+      "what": "lesson-born-loop-trust5-many",
+      "soft": 0.08,
+      "seed": 64,
+      "minutes": 68
+    },
+    {
+      "name": "stand-3",
+      "what": "lesson-born-stand-trust3-many",
+      "soft": 0.08,
+      "seed": 65,
+      "minutes": 68
+    },
+    {
+      "name": "turn-3",
+      "what": "lesson-born-turn-trust3-many",
+      "soft": 0.08,
+      "seed": 66,
+      "minutes": 68
+    },
+    {
+      "name": "march-3",
+      "what": "lesson-born-march-trust3-many",
+      "soft": 0.08,
+      "seed": 67,
+      "minutes": 68
+    },
+    {
+      "name": "jump-5",
+      "what": "lesson-born-jump-trust5-many",
+      "soft": 0.08,
+      "seed": 68,
+      "minutes": 68
+    },
+    {
+      "name": "floor-3",
+      "what": "lesson-born-floor-trust3-many",
+      "soft": 0.08,
+      "seed": 69,
+      "minutes": 68
+    },
+    {
+      "name": "stumble-3",
+      "what": "lesson-born-stumble-trust3-many",
+      "soft": 0.08,
+      "seed": 70,
+      "minutes": 68
+    },
+    {
+      "name": "all-3",
+      "what": "lesson-born-all-trust3-many",
+      "soft": 0.08,
+      "seed": 71,
+      "minutes": 68
+    }
+  ]
+}

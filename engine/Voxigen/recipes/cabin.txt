@@ -1,0 +1,60 @@
+name 小屋 / こや / Cabin
+world 128
+value lamp 1
+value open 0
+
+grow grass 40
+origin 0 4 0
+box 0:128 -4:0 0:128 matcha
+box 0:128 -1 0:128 teal if on(grass,x,z)
+
+# Four walls, a floor and a roof with two sides
+box 58:106 -1 34:94 plank
+box 58:106 0:40 34:94 timber if x<60 | x>=104 | z<36 | z>=92
+carve 104:106 14:28 52:76
+box 104:106 14:28 52:76 glass
+repeat i 0:16
+  box 55+i:57+i 38+i 31:97 shingle
+  box 107-i:109-i 38+i 31:97 shingle
+  box 57+i:107-i 39+i 34:36 timber
+  box 57+i:107-i 39+i 92:94 timber
+end
+box 71:93 54 31:97 shingle
+box 58:60 0:33 58:70 wood        # The door
+box 82:94 0:12 58:72 wood        # A table, and the lamp on it
+carve 83:93 0:11 59:71
+box 87:89 12:16 64:66 brass
+ball 88 18 65 6 butter
+
+make door shut
+  carve 58:60 0:33 58:70
+  carve 46:58 0:33 57
+  if shut
+    box 58:60 0:33 58:70 wood
+  end
+  if !shut
+    box 46:58 0:33 57 wood
+  end
+end
+when open==0 & far(youx-59,youz-64)<24
+  set open 1
+  put door 0 0 0 0
+  buzz
+  say どうぞ。 / Come in.
+end
+when open==1 & far(youx-59,youz-64)>32
+  set open 0
+  put door 0 0 0 1
+end
+
+key f1 灯り / あかり / lamp
+  set lamp !lamp
+  ball 88 18 65 6 pick(lamp,ink,butter)
+end
+lit f1 lamp
+key f2 花 / はな / flower
+  box youx+8 0:3 youz mint
+  ball youx+8 4 youz 3 red
+end
+
+walk 12 64 0

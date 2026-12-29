@@ -1,0 +1,14 @@
+motion 手を振る・原版 / てをふる / Original wave
+seconds 1.2
+loop
+
+bone hips swing 0
+bone chest lean 3 2 0
+bone head lean -5 3 180
+bone thigh.l swing 0
+bone thigh.r swing 0
+bone upperarm.l swing 0 3 0
+bone upperarm.l lean -5
+# Up beside the head, and from side to side, twice
+bone upperarm.r lean -118 0 0 5 0
+bone forearm.r lean -165 0 0 24 0

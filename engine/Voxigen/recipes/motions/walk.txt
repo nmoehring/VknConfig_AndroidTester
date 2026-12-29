@@ -1,0 +1,33 @@
+motion 歩く・原版 / あるく / Original walk
+seconds 1.05
+loop
+go 135
+
+# How much, and from where in the wave: 0 starts in the middle on its way up, 90 at the most.
+# Two waves for each bone: one for a whole stride, and one twice as fast.
+move side 0 4 90
+bone hips lean 0 3 270 
+bone hips turn 0 5 90
+bone chest turn 0 6 270
+bone chest swing -3
+bone head swing 0
+
+# The left leg reaches ahead when the wave is at its most, and the right one half a stride later
+bone thigh.l swing 4 24 90 4 30
+bone shin.l swing -16 26 55 9 245
+bone foot.l swing 2 20 45 9 225
+bone toes.l swing 0 8 20 6 200
+bone thigh.r swing 4 24 270 4 30
+bone shin.r swing -16 26 235 9 245
+bone foot.r swing 2 20 225 9 225
+bone toes.r swing 0 8 200 6 200
+
+# Arms go the other way
+bone upperarm.l swing -4 22 270
+bone upperarm.l lean -5
+bone forearm.l swing 14 24 270
+bone forearm.l lean -3
+bone upperarm.r swing -4 22 90
+bone upperarm.r lean 5
+bone forearm.r swing 14 24 90
+bone forearm.r lean 3

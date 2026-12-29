@@ -1,0 +1,31 @@
+motion 這う・原版 / はう / Original slither
+seconds 1.6
+loop
+go 180
+
+# The same wave in every part, a little later in each
+bone head turn 0 26 0
+bone bone1 turn 0 34 315
+bone bone2 turn 0 34 270
+bone bone3 turn 0 34 225
+bone bone4 turn 0 34 180
+bone bone5 turn 0 34 135
+bone bone6 turn 0 34 90
+bone bone7 turn 0 34 45
+bone bone8 turn 0 34 0
+bone bone9 turn 0 34 315
+bone bone10 turn 0 34 270
+bone bone11 turn 0 34 225
+bone bone12 turn 0 34 180
+bone bone13 turn 0 34 135
+bone bone14 turn 0 34 90
+bone bone15 turn 0 34 45
+bone bone16 turn 0 34 0
+bone bone17 turn 0 34 315
+bone bone18 turn 0 34 270
+bone bone19 turn 0 34 225
+bone bone20 turn 0 34 180
+bone bone21 turn 0 34 135
+bone bone22 turn 0 34 90
+bone bone23 turn 0 34 45
+bone hips turn 0 34 180

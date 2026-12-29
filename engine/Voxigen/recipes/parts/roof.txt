@@ -1,0 +1,16 @@
+name Roof
+world 128
+slider long 80 16:128       # Length
+slider wide 64 12:120       # Width
+slider angle 35 5:65        # Angle
+slider thick 3 1:8          # Thickness
+slider over 4 0:12          # How far it sticks out
+slider ends 1 0:1           # Closed ends
+slider stuff 35 1:39        # Material
+origin 64 0 64
+let k sin(angle,1000)*100/cos(angle,1000)
+let top wide*k/200+thick+1
+box -long/2:long/2 0:top -wide/2:wide/2 stuff if y-(wide/2-abs(z*2+1)/2)*k/100>=0 & y-(wide/2-abs(z*2+1)/2)*k/100<thick
+if ends
+  box -long/2+over:long/2-over 0:top -wide/2+over:wide/2-over cream if (x<-long/2+over+2 | x>=long/2-over-2) & y<(wide/2-abs(z*2+1)/2)*k/100
+end

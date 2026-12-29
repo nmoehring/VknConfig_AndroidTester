@@ -1,0 +1,54 @@
+{
+    "configurations": [
+        {
+            "name": "Debug minTest",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug",
+            "program": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug/minTest.exe",
+            "stopAtEntry": false,
+            "console": "externalTerminal"
+        },
+        {
+            "name": "Build ALL and run minTest (MSVC)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug",
+            "program": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug/minTest.exe",
+            "stopAtEntry": false,
+            "console": "externalTerminal",
+            "preLaunchTask": "(Windows) CMake Debug Build"
+        },
+        {
+            "name": "Build ALL and run tests (MSVC)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/",
+            "program": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/tests/DEBUG/VknConfigUnitTests.exe",
+            "stopAtEntry": false,
+            "console": "externalTerminal",
+            "preLaunchTask": "(Windows) CMake Debug Build"
+        },
+        {
+            "name": "Build ALL and run minTest w/ LOGS (MSVC)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug",
+            "program": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug/minTest.exe",
+            "stopAtEntry": false,
+            "console": "externalTerminal",
+            "preLaunchTask": "(Windows) CMake Debug Build w/ logs"
+        },
+        {
+            "name": "Build ALL and run minTest w/ TRACE logs (MSVC)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug",
+            "program": "${workspaceFolder}/../${workspaceFolderBasename}_Desktop_Build/minTest/Debug/minTest.exe",
+            "stopAtEntry": false,
+            "console": "externalTerminal",
+            "preLaunchTask": "(Windows) CMake Debug Build w/ trace-log"
+        }
+    ],
+    "version": "2.0.0"
+}

@@ -1,0 +1,58 @@
+name 一次元 / いちじげん / One dimension
+world 128
+slider code 30 0:255      # 規則 / Rule
+
+# One cell in the first row. Each row comes from the one before it.
+rule cloth code if x==64
+box 0:128 0 0:128 cream
+box 0:128 1:3 0:128 crystal2+z*6/128 if on(cloth,x,z)
+
+jelly cream 15
+jelly crystal2 45
+jelly crystal3 45
+jelly crystal4 45
+jelly crystal5 45
+jelly crystal6 45
+jelly crystal7 45
+
+make choose rule_
+  set code rule_
+  say ルール {rule_} を描きました。 / Rule {rule_}, drawn.
+end
+key f1 30
+  put choose 0 0 0 30
+end
+key f2 90
+  put choose 0 0 0 90
+end
+key f3 110
+  put choose 0 0 0 110
+end
+key f4 73
+  put choose 0 0 0 73
+end
+key f5 150
+  put choose 0 0 0 150
+end
+lit f1 code==30
+lit f2 code==90
+lit f3 code==110
+lit f4 code==73
+lit f5 code==150
+key draw
+  if typed>=0 & typed<256
+    put choose 0 0 0 typed
+  end
+  if typed==2002
+    say 新しい種類の年でした。 / That was a new kind of year.
+  end
+  if typed>255 & typed!=2002
+    say ルールは 255 までです。 / Rules go up to 255.
+  end
+end
+key next
+  put choose 0 0 0 (code+1)%256
+end
+key prev
+  put choose 0 0 0 (code+255)%256
+end

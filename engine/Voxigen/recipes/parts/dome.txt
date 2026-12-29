@@ -1,0 +1,16 @@
+name Dome
+world 128
+slider wide 40 8:62         # How wide
+slider high 40 8:120        # How high
+slider thick 3 1:10         # Thickness
+slider ribs 8 0:24          # Ribs
+slider doors 4 0:8          # Doors
+slider stuff 36 1:39        # Material
+origin 64 0 64
+let k max(1, wide-thick)
+let l max(1, high-thick)
+box -wide:wide+1 0:high+1 -wide:wide+1 pick(ribs>0 & (bearing(x,z)*ribs+180)%360<ribs*6, stuff, white) if (x*x+z*z)*1000/(wide*wide)+y*y*1000/(high*high)<=1000 & (x*x+z*z)*1000/(k*k)+y*y*1000/(l*l)>1000
+repeat i 0:doors
+  let a 360*i/doors
+  carve -wide:wide+1 0:32 -wide:wide+1 if x*cos(a,100)+z*sin(a,100)>0 & abs(z*cos(a,100)-x*sin(a,100))<700
+end

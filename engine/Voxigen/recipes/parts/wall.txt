@@ -1,0 +1,26 @@
+name Wall
+world 128
+slider long 96 16:128       # Length
+slider high 48 16:120       # Height
+slider thick 3 1:10         # Thickness
+slider windows 3 0:8        # Windows
+slider wide 14 4:30         # How wide a window is
+slider tall 20 4:60         # How tall a window is
+slider sill 16 0:60         # How high it starts
+slider door 0 0:1           # A door
+slider rows 1 0:1          # Bricks
+slider stuff 36 1:39        # Material
+origin 64-long/2 0 64-thick/2
+box 0:long 0:high 0:thick stuff
+box 0:long 0:high 0:thick stone if rows & (y%5==4 | (x+y/5%2*5)%10==9)
+repeat i 0:windows
+  let m long*(2*i+1)/(2*windows)
+  box m-wide/2-1:m-wide/2+wide+1 sill-1:sill+tall+1 -1:thick+1 white
+  carve m-wide/2:m-wide/2+wide sill:sill+tall -1:thick+1
+  box m-wide/2:m-wide/2+wide sill:sill+tall thick/2 glass
+  box m sill:sill+tall thick/2 white
+end
+if door
+  carve long/2-7:long/2+7 0:34 -1:thick+1
+  box long/2-8:long/2+8 0:35 -1:thick+1 white if x<long/2-7 | x>=long/2+7 | y>=34
+end

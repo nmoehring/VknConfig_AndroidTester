@@ -1,0 +1,16 @@
+name Tree
+world 128
+slider life 60 10:110       # How tall it can grow
+slider bare 16 0:60         # Bare stem
+slider split 5 2:20         # Voxels from bud to bud
+slider angle 55 10:100      # How far branches lean out
+slider around 137 0:180     # Turn from bud to bud
+slider share 88 30:100      # How strong branches are
+slider light 8 0:40         # How they bend to the light
+slider wander 8 0:40        # How crooked they are
+slider leaves 5 0:15        # Leaves
+slider thick 6 2:20         # Thickness
+slider bark 27 1:39         # Wood
+slider green 12 1:39         # Leaf
+kind mine life life bare bare split split angle angle around around share share up 0 light light wander wander leaves leaves thick thick
+sprout 64 0 64 mine wood bark leaf green

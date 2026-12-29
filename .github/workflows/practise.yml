@@ -1,0 +1,39 @@
+# Teaches the networks that come with the engine, on more processors than one has at home. It starts when
+# Voxigen/training/job.json changes on this branch, and does each of its tasks on a machine of its own.
+name: Practise
+on:
+  push:
+    branches: [android-voxel]
+    paths: [Voxigen/training/job.json]
+permissions:
+  contents: read
+concurrency:
+  group: practise-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tasks: ${{ steps.read.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "tasks=$(jq -c .tasks Voxigen/training/job.json)" >> "$GITHUB_OUTPUT"
+  practise:
+    needs: plan
+    runs-on: ${{ matrix.task.os || 'ubuntu-24.04' }} # The same compiler as at home. What is learned with another one may not fit.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        task: ${{ fromJson(needs.plan.outputs.tasks) }}
+    name: ${{ matrix.task.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          WHAT: ${{ matrix.task.what }}
+          MINUTES: ${{ matrix.task.minutes }}
+          SOFT: ${{ matrix.task.soft }}
+          SEED: ${{ matrix.task.seed }}
+        run: ./Voxigen/training/practise.sh "$WHAT" "$MINUTES" "$SOFT"

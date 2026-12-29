@@ -1,0 +1,18 @@
+name Column
+world 128
+slider high 80 10:120       # Height
+slider wide 9 3:30          # How wide
+slider thin 85 40:100       # How wide it is at the top, in percent
+slider grooves 12 0:24      # Grooves
+slider twist 0 -180:180     # Twist
+slider foot 3 0:12          # Foot and head
+slider stuff 14 1:39        # Material
+origin 64 0 64
+let r wide+foot+1
+box -r:r+1 0:high -r:r+1 stuff if far(x,z)*100<=wide*(100-(100-thin)*y/high) & (grooves==0 | far(x,z)*100<wide*(100-(100-thin)*y/high)-140 | (bearing(x,z)+twist*y/high+720)*grooves/180%2==0)
+if foot
+  repeat i 0:foot+1
+    tube 0 i*2:i*2+2 0 wide+foot-i stuff
+    tube 0 high-i*2-2:high-i*2 0 wide+foot-i stuff
+  end
+end

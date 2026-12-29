@@ -1,0 +1,20 @@
+name Spiral stairs
+world 128
+slider steps 24 4:48        # Steps
+slider rise 4 1:8           # How high a step is
+slider round 20 8:60         # Degrees from step to step
+slider wide 26 8:60         # Width
+slider post 4 1:12          # The post
+slider thick 2 1:8          # Thickness
+slider rails 1 0:1          # Railing
+slider stuff 34 1:39        # Material
+origin 64 0 64
+tube 0 0:steps*rise+rails*14 0 post stuff
+repeat i 0:steps
+  box -wide:wide+1 max(0,i*rise+rise-thick):i*rise+rise -wide:wide+1 stuff if far(x,z)<=wide & (bearing(x,z)-i*round%360+360)%360<round
+  if rails
+    let a i*round+round/2
+    box cos(a,wide-1) i*rise+rise:i*rise+rise+14 sin(a,wide-1) stuff
+    box -wide:wide+1 i*rise+rise+13 -wide:wide+1 stuff if far(x,z)==wide & (bearing(x,z)-i*round%360+360)%360<=round
+  end
+end

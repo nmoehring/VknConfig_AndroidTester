@@ -1,0 +1,21 @@
+motion 立つ・原版 / たつ / Original breathe
+seconds 3.4
+loop
+
+# Standing still is never quite still
+move side 0 1 0
+bone hips lean 0 1 0
+bone chest swing -1 2 0
+bone chest turn 0 2 40
+bone head turn 0 9 20 5 90
+bone head swing 0 3 60
+bone thigh.l swing 2
+bone shin.l swing -4
+bone thigh.r swing 2
+bone shin.r swing -4
+bone upperarm.l swing -2 2 0
+bone upperarm.l lean -6
+bone forearm.l swing 12 3 30
+bone upperarm.r swing -2 2 0
+bone upperarm.r lean 6
+bone forearm.r swing 12 3 30

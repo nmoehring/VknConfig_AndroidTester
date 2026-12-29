@@ -1,0 +1,23 @@
+motion 跳ぶ・原版 / とぶ / Original jump
+seconds 1.5
+loop
+flies
+
+# Down, up, and down again. Everything bends at the same time.
+# Up is how far its lowest part is off the ground. Less than nothing is on the ground.
+move up -8 48 270
+bone hips swing -14 14 90 8 270
+bone chest swing -22 20 90 12 270
+bone head swing -6 6 90
+bone thigh.l swing 34 30 90 22 270 4 90
+bone shin.l swing -36 32 270 24 90 4 270
+bone foot.l swing -8 14 270 14 90
+bone thigh.r swing 34 30 90 22 270 4 90
+bone shin.r swing -36 32 270 24 90 4 270
+bone foot.r swing -8 14 270 14 90
+bone upperarm.l swing 50 95 270 20 90
+bone upperarm.l lean -8
+bone forearm.l swing 70 85 270 20 90
+bone upperarm.r swing 50 95 270 20 90
+bone upperarm.r lean 8
+bone forearm.r swing 70 85 270 20 90

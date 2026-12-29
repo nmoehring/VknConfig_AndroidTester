@@ -1,0 +1,10 @@
+#Ignore vcpkg if present (its in the build dir now)
+/vcpkg_installed/
+
+#Ignore CMake cache
+CMakeCache.txt
+
+# Ignore temporary files 
+*.log 
+*.tmp
+/logs/

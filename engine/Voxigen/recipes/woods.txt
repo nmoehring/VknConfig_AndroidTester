@@ -1,0 +1,59 @@
+name The woods
+# Every tree here follows the same rule. A tip grows on, bends to the light, and leaves buds
+# behind. In the dark it dies. Only the numbers differ. Change them, and find a new tree.
+world 128
+grow moss 46
+grow path 40 9
+origin 0 4 0
+
+box 0:128 -4:0 0:128 chocolate
+box 0:128 -1 0:128 matcha
+box 0:128 -1 0:128 crystal1 if on(moss,x,z) & any(3,x,z)==0
+box 0:128 -1 0:128 wood if abs(z-64+x%90/9)<6 & on(path,x,z)==0
+
+# life: how far the stem goes     bare: before the first bud   split: from bud to bud
+# angle: of a bud to its stem     around: from bud to bud      share: of the strength, for a bud
+# up, light, wander: what bends it     leaves: how wide        thick: in tenths of a voxel
+kind oak    life 46 bare 14 split 5 angle 58 around 137 share 92 up 0  light 9 wander 9 leaves 7 thick 6
+kind pine   life 78 bare 12 split 2 angle 85 around 137 share 34 up -1 light 2 wander 2 leaves 4 thick 5 leaf teal
+kind willow life 52 bare 26 split 4 angle 65 around 137 share 95 up -6 light 3 wander 5 leaves 4 thick 6 leaf mint
+kind poplar life 76 bare 8  split 4 angle 25 around 137 share 34 up 12 light 2 wander 3 leaves 5 thick 8 leaf crystal2
+kind cherry life 36 bare 11 split 4 angle 50 around 100 share 93 up 1  light 8 wander 12 leaves 6 thick 6 leaf icing wood chocolate
+kind bush   life 17 bare 3  split 3 angle 60 around 137 share 90 up 2  light 9 wander 8 leaves 5 thick 6
+
+# Sown together, they grow together, and take each other's light
+repeat i 0:5
+  repeat s 0:2
+    let k any(5, i, s)
+    let px 12+i*25+any(9,i,s,1)
+    let pz pick(s, 14, 92)+any(22,i,s,2)
+    if k==0
+      sprout px 0 pz oak
+    end
+    if k==1
+      sprout px 0 pz pine
+    end
+    if k==2
+      sprout px 0 pz willow
+    end
+    if k==3
+      sprout px 0 pz poplar
+    end
+    if k==4
+      sprout px 0 pz cherry
+    end
+  end
+end
+repeat i 0:9
+  sprout any(128,i,5) 0 pick(any(2,i,6), any(40,i,7), 86+any(40,i,8)) bush life 10+any(10,i)
+end
+
+# --- stones, and moss that creeps over them from the ground up
+repeat i 0:7
+  ball any(128,i,11) 1 pick(any(2,i,12), 30+any(18,i,13), 78+any(18,i,14)) 5+any(8,i,15) stone
+end
+live 0:128 0:14 0:128 9
+  become matcha if here==stone & at(0,1,0)==air & near(matcha)>0 & any(4,x,y,z)>0
+end
+
+walk 6 62

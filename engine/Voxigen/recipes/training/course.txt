@@ -1,0 +1,33 @@
+name 障害物コース / しょうがいぶつこーす / Obstacle course
+# Lanes that get harder: things to step over, steps, rubble and ramps.
+world 256
+hour 14
+box 0:256 0:4 0:256 pick((x/16+z/16)%2, plate, paper)
+
+# Things to step over, higher from lane to lane
+repeat lane 0:4
+  repeat i 0:7
+    box 48+i*28:51+i*28 4:5+lane/2 16+lane*30:40+lane*30 pick(lane, matcha, icing, berry, wood)
+  end
+  start 34 28+lane*30
+  start 90 28+lane*30
+  start 146 28+lane*30
+end
+
+# Up and down some steps
+repeat i 0:8
+  box 60+i*8:188-i*8 4+i:5+i 140:170 plank
+end
+start 40 155
+start 210 155
+
+# Rubble
+box 40:216 4:7 178:210 stone if y-4<any(3, x/4, z/4)-1
+start 30 194
+start 128 194
+
+# A long ramp and a hill
+box 40:216 4:18 218:248 teal if y-4<min(x-40, 216-x)/7
+start 28 233
+start 80 233
+walk 20 128

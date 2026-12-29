@@ -1,0 +1,438 @@
+# How far a search gets this body with the first seconds (4 at most) of each recording: how much of it, how well, which, how many seconds, what it is called
+1.00 0.98 144_19 2.8 motorcycle pose
+1.00 0.98 19_06 1.0 A pulls B by the elbow; B resists (2 subjects - subject B)
+1.00 0.97 132_19 2.2 Walk Fast
+1.00 0.97 35_30 1.4 walk
+1.00 0.97 118_05 3.0 Jump
+1.00 0.97 78_11 0.3 calibration
+1.00 0.97 69_31 1.9 walk forward 90 degree smooth left turn
+1.00 0.97 91_49 1.9 Jump Turn
+1.00 0.96 91_07 2.3 mummy8
+1.00 0.96 64_13 3.6 Putt
+1.00 0.96 63_29 2.5 ?
+1.00 0.96 105_07 2.3 mummy8
+1.00 0.96 06_12 2.6 basketball - forward dribble, 90-degree right turns, crossover dribble
+1.00 0.96 84_04 1.1 ?
+1.00 0.96 118_31 1.7 Motorcycle
+1.00 0.96 69_61 2.7 walk sideways and turn
+1.00 0.96 105_38 2.3 SmallForward
+1.00 0.95 17_08 4.0 muscular, heavyset person's walk
+1.00 0.95 134_04 1.5 Motorcycle
+1.00 0.95 39_12 1.0 walk
+1.00 0.95 22_24 1.7 walk; B catches wallet thrown by A (2 subjects - subject A)
+1.00 0.95 18_09 1.0 conversation - explain with hand gestures, walk (2 subjects - subject A)
+1.00 0.95 111_21 4.0 Roll over
+1.00 0.94 105_41 2.2 JumpForward
+1.00 0.94 105_51 1.4 FurtherJumpTurn
+1.00 0.94 63_18 3.9 ?
+1.00 0.93 19_08 4.0 conversation - explain with hand gestures (2 subjects - subject B)
+1.00 0.93 122_57 1.5 clean
+1.00 0.93 08_06 1.4 walk
+1.00 0.93 76_03 3.2 avoid attacker
+1.00 0.92 23_11 2.0 B shelters A, a younger child, from harm (2 subjects - subject B)
+1.00 0.92 07_01 2.4 walk
+1.00 0.92 23_12 1.3 A stumbles into B (2 subjects - subject B)
+1.00 0.92 83_49 2.2 medium hop forward
+1.00 0.92 102_28 1.1 DefensiveMoveSideToSide
+1.00 0.92 142_22 4.0 Sneaky
+1.00 0.91 21_03 1.7 link arms, walk (2 subjects - subject B)
+1.00 0.91 54_19 4.0 squirrel - robotic like motion (human subject)
+1.00 0.91 89_02 1.9 motorcycle pose
+1.00 0.91 05_17 1.4 dance - coupe dessous, grand jete en tourant
+1.00 0.91 90_18 2.2 RugPullFall
+1.00 0.91 56_08 4.0 vignettes - lift open window, smash against wall, hop, walk, run/jog, yawn, stretch
+1.00 0.91 13_30 4.0 jumping jacks, side twists, squats, jog
+1.00 0.91 121_18 2.2 ?
+1.00 0.90 105_28 4.0 GhettoWalk
+1.00 0.90 22_23 1.7 walk; A catches keys thrown by B (2 subjects - subject A)
+1.00 0.89 69_37 4.0 walk backwards and turn
+1.00 0.89 21_02 1.3 link arms, walk (2 subjects - subject B)
+1.00 0.89 107_13 1.7 Unknown
+1.00 0.89 91_10 4.0 SlowWalk
+1.00 0.89 138_19 3.8 Story
+1.00 0.88 13_39 1.8 jump
+1.00 0.88 106_21 2.2 bad AMC
+1.00 0.87 64_03 2.2 Swing
+1.00 0.87 140_03 4.0 Get Up Laying on Side
+1.00 0.87 94_02 4.0 Unknown
+1.00 0.87 36_12 4.0 walk on uneven terrain
+1.00 0.86 90_35 3.3 wide leg roll
+1.00 0.86 127_14 1.2 Run Side Step Right
+1.00 0.86 106_28 2.1 clean
+1.00 0.85 23_02 2.1 A sits; B pulls up A (subjects - subject B)
+1.00 0.83 16_22 2.4 walk
+1.00 0.83 126_06 4.0 Fly Stroke
+1.00 0.82 84_07 1.4 ?
+1.00 0.82 78_05 1.3 SuperTightRight CleanedGRS
+1.00 0.82 74_07 1.4 lifting up
+1.00 0.80 90_17 3.0 BannanaPeelSlip
+1.00 0.79 104_18 1.0 SpasticStop
+1.00 0.62 81_16 0.1 Unknown
+1.00 0.46 111_03 4.0 Crawling
+0.97 0.98 132_35 4.0 Walk Leaning To The Right
+0.97 0.97 118_32 4.0 Range of motion
+0.97 0.96 63_24 4.0 ?
+0.97 0.96 64_11 4.0 Putt
+0.97 0.96 142_18 4.0 Sexy
+0.97 0.95 132_41 4.0 Walk With Stiff Arms
+0.97 0.95 118_21 4.0 Jump
+0.97 0.94 90_23 4.0 straight walk
+0.97 0.94 137_29 4.0 Normal Walk
+0.97 0.94 121_23 4.0 ?
+0.97 0.94 118_08 4.0 Jump
+0.97 0.94 118_01 4.0 Jump
+0.97 0.93 118_29 4.0 Jump
+0.97 0.92 13_15 4.0 laugh
+0.97 0.92 62_20 4.0 closing, moving and opening a box
+0.97 0.92 76_01 4.0 walk backwards then attack with a punch
+0.97 0.92 144_28 4.0 Right_Spin_reach
+0.97 0.92 137_39 4.0 Strong Man Coffee Mug
+0.97 0.91 142_02 4.0 Clumsy
+0.97 0.91 132_34 4.0 Bouncy Walk
+0.97 0.90 132_42 4.0 Walk Swinging Shoulders
+0.97 0.90 113_09 4.0 March
+0.97 0.89 54_26 4.0 chicken (human subject)
+0.97 0.89 111_07 4.0 Get up from floor
+0.97 0.89 104_34 4.0 Unknown
+0.97 0.88 13_16 4.0 laugh
+0.97 0.87 127_31 4.0 Run Duck Underneath
+0.97 0.86 126_04 4.0 Breast Stroke
+0.97 0.82 126_09 4.0 Fly Stroke
+0.97 0.80 113_08 4.0 Lay down and get up
+0.97 0.86 124_01 3.7 Baseball Pitch
+0.97 0.93 20_13 3.5 blind man's bluff (blindfold tag) (2 subjects - subject A)
+0.97 0.95 35_08 3.3 walk
+0.97 0.95 132_18 3.3 Walk Fast
+0.96 0.95 07_05 2.8 slow walk
+0.96 0.95 91_44 2.8 JumpSmallForward
+0.96 0.91 83_46 2.8 medium hop forward
+0.96 0.97 23_07 2.5 A comforts B, puts one hand on B's shoulder (2 subjects - subject B)
+0.96 0.97 104_55 2.4 StartRun
+0.96 0.94 20_06 2.4 soldiers march (2 subjects - subject A)
+0.96 0.88 141_19 2.4 Walk
+0.96 0.88 106_19 2.4 clean
+0.95 0.98 121_31 2.2 ?
+0.95 0.92 35_14 2.2 walk
+0.95 0.95 23_16 2.1 synchronized jumping jacks (2 subjects - subject B)
+0.95 0.89 20_09 2.1 nursery rhyme - ring around the rosey (2 subjects - subject A)
+0.95 0.92 06_03 2.0 basketball - forward dribble
+0.95 0.90 39_09 2.0 walk
+0.95 0.90 32_06 4.0 nursery rhyme - Cock Robin
+0.95 0.88 108_09 2.0 Unknown
+0.95 0.88 20_05 1.9 synchronized walk (2 subjects - subject A)
+0.94 0.93 75_16 1.8 jump kick
+0.94 0.95 105_46 1.7 Jump Turn
+0.94 0.93 39_13 1.7 walk
+0.94 0.93 79_28 3.4 putting on a ball cap
+0.94 0.93 06_14 1.6 basketball - crossover dribble, shoot
+0.93 0.98 132_38 1.5 Motorcycle
+0.93 0.97 143_03 1.5 Start to Run
+0.93 0.94 78_24 1.5 DefensiveStraightNoStop CleanedGRS
+0.93 0.92 69_02 2.8 walk forward
+0.93 0.90 122_64 2.8 clean
+0.93 0.85 102_29 2.7 Pivoting
+0.93 0.96 104_42 4.0 ZombieWalk8
+0.92 0.93 104_13 1.2 StumbleWalk
+0.91 0.94 90_06 3.3 jump kick
+0.91 0.93 90_16 3.3 fall on face
+0.91 0.95 107_07 1.1 Unknown
+0.91 0.92 18_13 1.1 run, scramble for last seat (2 subjects - subject A)
+0.91 0.90 91_59 1.1 360 smallStumble
+0.91 0.90 105_59 1.1 360 smallStumble
+0.90 0.95 133_20 4.0 Walk Right
+0.90 0.94 118_28 4.0 Jump
+0.90 0.94 104_52 4.0 Unknown
+0.90 0.91 118_26 4.0 Jump
+0.90 0.87 87_03 1.0 Backflip
+0.90 0.80 09_02 1.0 run
+0.90 0.73 111_06 4.0 Get up from floor
+0.88 0.84 07_11 2.4 walk
+0.88 0.95 26_01 4.0 walk
+0.87 0.92 18_02 2.3 walk, shake hands (2 subjects - subject A)
+0.87 0.88 39_10 2.3 walk
+0.86 0.92 69_54 2.8 walk backwards and turn
+0.85 0.93 79_31 4.0 writing on a chalkboard
+0.85 0.83 16_55 1.3 run
+0.83 0.89 81_13 2.9 jump backwards off ledge
+0.82 0.94 132_36 4.0 Walk Leaning To The Right
+0.82 0.91 07_07 1.7 walk
+0.82 0.91 39_01 1.7 walk
+0.82 0.83 16_53 1.1 run, 90-degree right turn
+0.82 0.81 108_18 1.1 Unknown
+0.81 0.89 138_21 3.2 Story
+0.81 0.84 90_33 3.2 arm up wide leg roll
+0.80 0.95 69_56 4.0 walk sideways and turn (opposite direction)
+0.80 0.93 13_21 4.0 wash windows
+0.80 0.91 114_16 4.0 Sit down and stretch
+0.79 0.92 141_13 2.9 Stretch and Yawn
+0.79 0.90 07_02 2.4 walk
+0.79 0.82 128_09 1.4 Run Roll Underneath
+0.78 0.77 78_06 0.9 RunningStraight CleanedGRS
+0.78 0.77 102_05 0.9 RunningStraight
+0.77 0.86 35_31 3.5 walk
+0.75 0.95 117_01 4.0 ?
+0.75 0.94 14_17 4.0 laugh
+0.75 0.94 69_07 4.0 walk and turn (repeated)
+0.75 0.93 32_10 4.0 nursery rhyme - Cock Robin
+0.75 0.91 79_38 4.0 drinking water
+0.74 0.92 143_32 1.9 Walk
+0.73 0.92 63_10 3.0 ?
+0.73 0.86 79_07 1.1 lost marker
+0.71 0.91 83_45 2.8 hop forward
+0.70 0.95 70_04 4.0 carry 19.5lb suitcase
+0.70 0.95 32_01 4.0 walk
+0.70 0.94 54_04 4.0 pterosaur (human subject)
+0.70 0.93 15_08 4.0 hand signals - horizontally revolve forearms
+0.70 0.93 14_31 4.0 sit on stepstool, stand up
+0.70 0.92 118_04 4.0 Jump
+0.69 0.80 128_02 1.3 Run Left
+0.69 0.83 13_41 1.6 jump
+0.68 0.90 107_09 2.2 Unknown
+0.68 0.91 143_20 4.0 Catch And Throw
+0.68 0.90 73_13 4.0 ?
+0.67 0.77 107_11 2.4 Unknown
+0.67 0.78 78_08 0.9 RunningWideLeft CleanedGRS
+0.65 0.94 132_49 4.0 Walk Slow
+0.65 0.93 118_20 4.0 Jump
+0.65 0.92 27_02 4.0 basketball signals
+0.65 0.91 69_22 4.0 walk forward 90 degree right turn
+0.65 0.90 105_22 4.0 CasualQuickWalk
+0.65 0.86 14_20 4.0 jumping jacks, side twists, reach up, bend over
+0.65 0.86 22_02 2.0 A sits; B pulls up A (2 subjects - subject A)
+0.64 0.86 22_12 1.4 A stumbles into B (2 subjects - subject A)
+0.64 0.92 122_13 2.5 clean
+0.64 0.90 106_17 2.2 clean
+0.64 0.80 09_06 1.1 run
+0.63 0.91 69_25 3.8 walk forward 90 degree left turn
+0.63 0.94 87_02 2.7 T-Pose
+0.63 0.90 10_04 3.5 walk
+0.62 0.89 60_09 3.2 salsa dance
+0.62 0.89 122_15 4.0 clean
+0.62 0.88 03_04 4.0 walk on uneven terrain
+0.62 0.80 77_22 4.0 limping, hurt right leg
+0.61 0.93 120_01 3.6 Alien Turn
+0.61 0.87 138_17 3.6 Story
+0.61 0.90 91_58 2.3 270
+0.61 0.94 73_08 3.3 ?
+0.60 0.94 14_33 4.0 climb ladder
+0.60 0.92 36_33 4.0 walk on uneven terrain
+0.60 0.90 69_73 4.0 walk up to object, lean over, pick up object, set down in another place
+0.60 0.88 64_09 2.5 Swing
+0.60 0.86 36_32 4.0 walk on uneven terrain
+0.59 0.89 83_09 3.7 short step forward and down
+0.59 0.79 127_23 2.9 Run Dive Over Roll Run
+0.58 0.90 122_26 2.6 clean
+0.57 0.94 132_43 4.0 Walk Swinging Shoulders
+0.57 0.93 32_05 4.0 Alaskan vacation
+0.57 0.92 132_06 4.0 Walk With Arms Out, balancing
+0.57 0.90 79_02 4.0 swimming
+0.57 0.88 55_23 4.0 devil
+0.57 0.88 81_03 4.0 walk
+0.57 0.88 122_39 4.0 clean
+0.57 0.77 127_06 1.4 Run
+0.56 0.82 144_01 3.9 Cartwheels
+0.56 0.72 127_34 1.6 Run Over
+0.56 0.92 104_25 2.7 Unknown
+0.55 0.94 91_09 4.0 DrunkWalk
+0.55 0.93 40_08 4.0 climb, step over, jump over stepstool
+0.55 0.91 36_14 4.0 walk on uneven terrain
+0.55 0.90 69_71 4.0 walk up to object, squat, pick up object, set down in another place
+0.55 0.86 113_01 4.0 Walk backwards
+0.55 0.86 83_53 2.2 hop turn 90 degrees left in air
+0.54 0.88 83_52 2.4 hop turn 90 degrees left in air
+0.53 0.94 16_02 3.8 jump
+0.53 0.95 142_14 4.0 Rushed
+0.53 0.94 70_01 4.0 carry 5.5lb suitcase
+0.53 0.94 123_01 4.0 15.5 lbs
+0.53 0.94 69_18 4.0 turn in place (opposite direction)
+0.53 0.94 136_31 4.0 Quail, quick little steps
+0.53 0.93 40_02 4.0 navigate - walk forward, backward, on a diagonal
+0.53 0.92 31_16 4.0 elephant (human subject)
+0.53 0.89 02_07 4.0 swordplay
+0.53 0.88 02_05 4.0 punch/strike
+0.53 0.88 131_04 4.0 Start Hop Stop
+0.52 0.87 78_25 2.9 DefensiveStraightWithStop CleanedGRS
+0.51 0.90 83_41 3.9 hop forward
+0.50 0.93 121_28 3.4 ?
+0.50 0.93 120_17 4.0 Mickey Walk
+0.50 0.93 142_17 4.0 Scared
+0.50 0.93 13_09 4.0 drink soda
+0.50 0.92 136_10 4.0 Walk Crouched
+0.50 0.92 79_29 4.0 putting on a dress
+0.50 0.91 29_07 4.0 basketball signals
+0.50 0.90 13_06 4.0 sit on stepstool, hands against chin, elbow out, stand up
+0.50 0.89 18_15 4.0 chicken dance (2 subjects - subject A)
+0.50 0.88 139_27 3.4 Looking Around
+0.50 0.87 06_15 3.0 basketball - dribble, shoot
+0.50 0.85 30_17 4.0 cat (human subject)
+0.50 0.83 102_32 2.0 LeftDrive (right then left)
+0.50 0.81 108_08 1.8 Unknown
+0.48 0.86 115_06 2.9 Picking box up, bending knees
+0.48 0.89 83_50 2.1 long jump forward
+0.47 0.93 36_08 4.0 walk on uneven terrain
+0.47 0.92 62_08 4.0 hammering a nail
+0.47 0.92 144_14 4.0 Left_Punch_Sequence002
+0.47 0.91 91_13 4.0 SadWalk
+0.47 0.91 105_13 4.0 SadWalk
+0.47 0.87 143_14 4.0 Walk And Step Over
+0.47 0.84 21_05 1.9 synchronized walk (2 subjects - subject B)
+0.47 0.82 84_20 3.8 ?
+0.47 0.84 08_04 3.6 slow walk
+0.47 0.86 139_18 3.0 Get Up From Ground Laying on Back
+0.46 0.96 84_14 3.7 ?
+0.45 0.93 123_11 4.0 15.5 lbs
+0.45 0.93 120_18 4.0 Mickey Walk
+0.45 0.92 74_18 4.0 slope 3
+0.45 0.91 111_04 4.0 Curtsey
+0.45 0.91 83_23 4.0 short sidestep to left and up
+0.45 0.90 32_18 4.0 mouse (human subject)
+0.45 0.89 105_05 4.0 mummyWalk
+0.44 0.73 106_02 0.9 clean
+0.44 0.74 127_09 1.6 Run Right
+0.42 0.94 26_03 4.0 nursery rhyme - "I'm a little teapot..."
+0.42 0.93 132_10 4.0 Walk With Arms Out, balancing
+0.42 0.92 79_26 4.0 planting a tree
+0.42 0.92 61_10 4.0 salsa dance
+0.42 0.92 82_07 4.0 Pushing on heavy object
+0.42 0.92 85_07 4.0 KickFlipStumble
+0.42 0.89 64_16 4.0 Placing Tee
+0.42 0.89 122_51 4.0 clean
+0.42 0.88 28_17 4.0 cat (human subject)
+0.42 0.86 30_19 4.0 mouse (human subject)
+0.42 0.89 88_08 2.4 crouch and flip backward on hands
+0.42 0.91 13_13 3.6 forward jump
+0.42 0.89 138_11 3.6 Story
+0.41 0.89 83_21 2.2 large step to left and forward
+0.41 0.91 69_75 3.2 walk up to object, squat, pick up object, set down in another place
+0.41 0.86 104_24 3.7 Unknown
+0.40 0.93 105_14 4.0 DepressedWalk
+0.40 0.93 70_03 4.0 carry 19.5lb suitcase
+0.40 0.92 36_31 4.0 walk on uneven terrain
+0.40 0.92 14_09 4.0 jump up to grab, reach for, tiptoe
+0.40 0.92 138_50 4.0 Story
+0.40 0.92 62_18 4.0 closing a box
+0.40 0.89 62_05 4.0 screwing
+0.40 0.88 143_12 4.0 Walk And Pick up Toolbox
+0.40 0.65 16_51 1.5 run, 90-degree left turn
+0.39 0.88 108_22 3.8 Unknown
+0.39 0.87 115_09 3.3 Picking box up, bending knees
+0.38 0.93 136_17 4.0 Flamingo, lift legs high
+0.38 0.92 23_15 4.0 alternating jumping jacks (2 subjects - subject B)
+0.38 0.92 23_06 4.0 B comforts A, puts both hands on A's shoulders (2 subjects - subject B)
+0.38 0.92 79_21 4.0 putting on a pull over
+0.38 0.91 136_25 4.0 Normal Walk Backwards
+0.38 0.91 132_08 4.0 Walk With Arms Out, balancing
+0.38 0.90 30_21 4.0 snake (human subject)
+0.38 0.89 136_27 4.0 Walk on Toes
+0.38 0.89 62_14 4.0 opening umbrella
+0.38 0.89 27_06 4.0 basketball signals
+0.38 0.88 22_05 2.4 A comforts B, puts both hands on B's shoulders (2 subjects - subject A)
+0.38 0.77 138_48 4.0 Story
+0.37 0.79 131_08 3.8 Jump Stop
+0.37 0.71 141_06 1.9 Jump Twist
+0.36 0.89 22_03 1.4 A sits, holds face in hands; B kneels, comforts A (2 subjects - subject A)
+0.36 0.87 20_10 1.4 360-degree two-person whip (2 subjects - subject A)
+0.35 0.93 91_24 4.0 HurtLegWalk
+0.35 0.92 125_05 4.0 Butterfly
+0.35 0.91 15_10 4.0 sit on high stool, stand up
+0.35 0.91 69_15 4.0 walk, turn in place (repeated)
+0.35 0.91 83_67 4.0 short sidestep to the right
+0.35 0.91 137_28 4.0 Normal Wait
+0.35 0.91 111_05 4.0 Dance
+0.35 0.90 69_08 4.0 walk and turn (repeated)
+0.35 0.90 139_29 4.0 Sneaking
+0.35 0.89 54_23 4.0 monkey (human subject)
+0.35 0.89 36_06 4.0 walk on uneven terrain
+0.35 0.89 21_01 4.0 chicken dance (2 subjects - subject B)
+0.35 0.88 136_20 4.0 Normal Walk
+0.35 0.88 79_83 4.0 shaving
+0.35 0.87 124_03 4.0 Basketball Shoot
+0.35 0.84 80_03 4.0 shooting a gun
+0.33 0.87 143_33 3.0 Peek A Boo
+0.33 0.92 115_05 4.0 Pick box up, bend from waist
+0.33 0.91 14_23 4.0 climb 3 steps
+0.33 0.90 120_06 4.0 Mickey Dance
+0.33 0.89 29_21 4.0 mouse (human subject)
+0.33 0.89 143_28 4.0 Sweeping, Push Broom
+0.33 0.88 139_03 4.0 Looking Around
+0.33 0.88 138_35 4.0 Story
+0.33 0.87 104_03 4.0 Frankenstein male walk, exact footfalls
+0.33 0.87 113_21 4.0 Standing Still
+0.33 0.82 140_02 4.0 Get Up Face Down
+0.33 0.78 26_09 4.0 bend, pick up
+0.32 0.93 115_03 3.7 Pick box up, bend from waist
+0.32 0.90 79_33 3.1 chug a beer
+0.31 0.83 01_02 3.5 playground - climb
+0.31 0.79 127_11 1.6 Run Left
+0.30 0.93 137_07 4.0 Chicken Wait
+0.30 0.92 132_27 4.0 Hop on left foot
+0.30 0.91 13_36 4.0 climb 3 steps
+0.30 0.90 138_40 4.0 Story
+0.30 0.89 69_65 4.0 walk sideways and turn
+0.30 0.88 122_22 4.0 clean
+0.30 0.87 104_47 4.0 Unknown
+0.30 0.87 30_16 4.0 dog (human subject)
+0.30 0.84 14_03 4.0 boxing
+0.30 0.79 140_04 4.0 Get Up Laying on Side
+0.30 0.42 111_12 4.0 Lay down
+0.30 0.89 138_20 3.7 Story
+0.29 0.90 122_63 3.4 clean
+0.29 0.86 122_36 3.8 clean
+0.29 0.86 83_18 3.8 short step to left and forward
+0.29 0.86 122_18 3.8 clean
+0.29 0.75 90_34 2.8 wide leg roll
+0.28 0.92 69_13 4.0 walk, turn in place (repeated)
+0.28 0.91 14_22 4.0 climb 3 steps
+0.28 0.91 79_46 4.0 bear
+0.28 0.90 29_03 4.0 nursery rhyme - "I'm a little teapot..."
+0.28 0.90 79_53 4.0 dog
+0.28 0.90 49_03 4.0 jump up and down, hop on one foot
+0.28 0.90 69_41 4.0 walk backward, turn in place
+0.28 0.90 79_96 4.0 shooting a gun
+0.28 0.89 91_35 4.0 TrafficWalk
+0.28 0.89 105_35 4.0 TrafficWalk
+0.28 0.88 36_35 4.0 walk on uneven terrain
+0.28 0.88 42_01 4.0 stretch - rotate head, shoulders, arms, legs
+0.28 0.88 80_73 4.0 shaking hands
+0.28 0.88 143_37 4.0 Climb Up And Down Ladder
+0.28 0.88 137_33 4.0 Old Man Walk
+0.28 0.87 79_01 4.0 chopping wood
+0.27 0.69 35_26 1.1 run/jog
+0.27 0.86 121_24 3.7 ?
+0.27 0.91 121_03 3.0 ?
+0.25 0.90 122_32 4.0 clean
+0.25 0.89 122_34 4.0 clean
+0.25 0.89 05_12 4.0 dance - arms held high, pointe tendue a terre, upper body rotation
+0.25 0.89 80_39 4.0 Unknown
+0.25 0.87 105_15 4.0 ClumsyWalk
+0.25 0.87 144_04 4.0 Figure8s001
+0.25 0.87 80_18 4.0 vacuuming
+0.25 0.86 77_07 4.0 poking ground
+0.25 0.85 79_72 4.0 crying
+0.25 0.84 80_36 4.0 violin
+0.25 0.84 77_26 4.0 careful walk and search
+0.25 0.84 139_26 4.0 Looking Around
+0.25 0.66 05_19 2.8 dance - attitude/arabesque, jete en tourant, bending back
+0.24 0.78 127_20 2.9 Run Quick Stop Run
+0.23 0.88 141_32 4.0 Walk Sideways, Cross Legs
+0.23 0.87 80_68 4.0 Unknown
+0.21 0.75 127_22 2.9 Run Jump Stop Run
+0.20 0.88 79_86 4.0 shooting bow and arrow
+0.20 0.87 80_24 4.0 eating
+0.20 0.86 79_34 4.0 fishing
+0.20 0.86 80_32 4.0 slicing
+0.20 0.83 80_12 4.0 fishing
+0.20 0.71 85_15 4.0 90TwistsFall
+0.17 0.87 36_27 4.0 walk on uneven terrain
+0.17 0.54 89_05 4.0 spin upside down, handstand, flips
+0.17 0.64 75_08 3.0 360 jumps
+0.15 0.85 23_18 4.0 A stares down B, leans with hands on high stool (2 subjects - subject B)
+0.15 0.78 135_07 4.0 Mawashigeri
+0.15 0.81 01_03 2.7 playground - climb, hang, swing
+0.12 0.80 13_14 4.0 laugh
+0.12 0.79 111_09 4.0 Get up from chair
+0.12 0.78 19_12 4.0 friends meet, hang out; A sits, B joins A (2 subjects - subject B)
+0.12 0.64 128_10 2.4 Run Dive Over Roll Run
+0.07 0.83 143_04 4.0 Run Figure 8
+0.07 0.75 60_11 4.0 salsa dance
+0.00 0.00 87_05 4.0 cartwheels

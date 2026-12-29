@@ -1,0 +1,19 @@
+name 月 / つき / The moon
+# A sixth of the weight, and craters to walk into.
+world 256
+gravity 17
+hour 22
+box 0:256 0:22 0:256 pick(any(9, x, z)/8, plate, stone) if y<8+(sin(x*3, 100)+sin(z*4+60, 100)+200)*3/400
+repeat i 0:18
+  let r 14+any(26, i, 1)
+  let cx 20+any(216, i, 2)
+  let cz 20+any(216, i, 3)
+  ball cx 10+r*2 cz r*2+4 stone if here!=air
+  ball cx 10+r*2 cz r*2+3 air if y>5
+end
+repeat i 0:5
+  repeat k 0:5
+    start 30+i*49 30+k*49
+  end
+end
+walk 20 128

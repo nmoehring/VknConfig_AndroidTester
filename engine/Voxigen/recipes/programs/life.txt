@@ -1,0 +1,85 @@
+name ライフ / Life
+world 64
+slider full 30 5:80       # はじめ / How full at first
+slider pace 220 60:1000   # はやさ / Thousandths of a second for a step
+value runs 1
+value steps 0
+value luck 0
+
+# The Game of Life. Touch it to put cells there, or to take them away.
+grow dust full luck 0
+box 0:64 0 0:64 cream
+box 0:64 1 0:64 berry if on(dust,x,z)
+
+when every pace
+  if runs
+    live 0:64 1 0:64 1
+      become berry if here==berry & (near(berry)==2 | near(berry)==3)
+      become amber if here!=berry & near(berry)==3
+      become air
+    end
+    box 0:64 1 0:64 berry if here==amber
+    set steps steps+1
+  end
+end
+when tap
+  if tapy==0
+    box tapx 1 tapz berry
+  end
+  if tapy==1
+    carve tapx 1 tapz
+  end
+end
+
+key f1 動く / うごく / run
+  set runs !runs
+  say {steps} 歩目 / Step {steps}
+end
+lit f1 runs
+key f2 一歩 / いっぽ / one step
+  set runs 0
+  live 0:64 1 0:64 1
+    become berry if here==berry & (near(berry)==2 | near(berry)==3)
+    become amber if here!=berry & near(berry)==3
+    become air
+  end
+  box 0:64 1 0:64 berry if here==amber
+  set steps steps+1
+  say {steps} 歩目 / Step {steps}
+end
+key f3 消す / けす / empty
+  set runs 0
+  carve 0:64 1 0:64
+  say 触って置いてください。 / Touch it to put cells.
+end
+key f4 銃 / じゅう / gun
+  # A glider gun: it never stops making new gliders
+  carve 0:64 1 0:64
+  box 5:7 1 9:11 berry
+  box 15 1 9:12 berry
+  box 16 1 8 berry
+  box 16 1 12 berry
+  box 17:19 1 7 berry
+  box 17:19 1 13 berry
+  box 19 1 10 berry
+  box 20 1 8 berry
+  box 20 1 12 berry
+  box 21 1 9:12 berry
+  box 22 1 10 berry
+  box 25:27 1 7:10 berry
+  box 27 1 6 berry
+  box 27 1 10 berry
+  box 29 1 5:7 berry
+  box 29 1 10:12 berry
+  box 39:41 1 7:9 berry
+  set steps 0
+  set runs 1
+end
+key f5 最初 / さいしょ / again
+  set steps 0
+  set luck luck+1
+  again
+end
+key draw
+  set runs !runs
+end

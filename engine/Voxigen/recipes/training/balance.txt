@@ -1,0 +1,30 @@
+name つり合いの庭 / つりあいのにわ / Balance garden
+# For practising to keep one's balance. Beams get narrower, plates tilt, and nothing is quite level.
+world 256
+hour 9
+grow grass 40
+box 0:256 0:4 0:256 matcha
+box 0:256 3 0:256 teal if on(grass, x, z)
+
+# Beams, two voxels high, from 14 wide to 4
+repeat i 0:6
+  let wide 22-i*3
+  box 40:216 4:5 28+i*18:28+i*18+wide pick(i%2, wood, plank)
+  start 60 28+i*18+wide/2
+  start 190 28+i*18+wide/2
+end
+
+# Plates that lean, each another way
+repeat i 0:6
+  let x0 40+i*30
+  box x0:x0+24 4:11 146:170 paper if y-4<(x-x0)*(1+i%3)/18
+  box x0:x0+24 4:11 176:200 icing if y-4<(z-176)*(1+i%3)/18
+  start x0+12 158
+end
+
+# Waves in the ground
+box 0:256 4:9 208:256 mint if y-4<(sin(x*7, 100)+sin(z*11, 100)+200)*3/400
+repeat i 0:6
+  start 40+i*32 230
+end
+walk 20 128

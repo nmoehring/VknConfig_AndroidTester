@@ -1,0 +1,114 @@
+name Burger shop
+# You stand at the grill of a greasy spoon and never leave it.
+# What time did to the place is grown, so it is a little different every time.
+world 128
+grow grease 43 11
+grow worn 45 77
+grow lit 50 5
+origin 0 4 0            # Heights are from the floor
+
+# --- floors
+box 0:128 -4:0 0:128 stone
+box 0:54 -2:0 0:128 plate
+box 0:54 -2:0 0:128 stone if x%8==0 | z%8==0
+box 0:54 -2:0 0:128 chocolate if on(grease,x,z)
+box 54:103 -2:0 0:128 pick((x/8+z/8)%2, cream, red)
+box 54:103 -2:0 0:128 pick((x/8+z/8)%2, icing, rose) if on(worn,x,z)
+box 103:109 -2:0 0:128 pick((x+z)%9==0, plate, stone)
+box 109:122 -1 0:128 ink
+box 115 -1 0:128 butter if z%16<8
+
+# --- houses over the road, some with their lights on
+repeat h 0:5
+  let tall 34 + h*37%29
+  box 122:128 0:tall h*26+1:h*26+26 pick(h, teal, crystal5, berry, crystal6, teal)
+  box 122 4:tall h*26+3:h*26+24 pick(on(lit, z/7*5, y/9*7), glass, butter) if y%9>2 & z%26%7>2
+end
+
+make car
+  box 1:10 8:13 8:27 crystal3
+  box 1:10 8:12 8:27 glass if z%9!=8
+  box 0:11 2:8 0:34 crystal3
+  box 0:11 4:6 0:34 butter if z==0 | z==33
+  box 0:11 0:4 0:34 ink if (x<2 | x>8) & (z>=4 & z<10 | z>=24 & z<30)
+end
+put car 108 0 30
+box 104:106 0:40 100:102 ink          # A street lamp
+box 103:108 40:43 98:104 butter
+
+# --- walls, tiled to the hip, and browned where the frying is
+repeat s 0:2
+  let w s*126
+  box 12:101 0:57 w:w+2 paper
+  box 12:101 48:51 w:w+2 red
+  box 12:46 14:57 w:w+2 amber if on(grease,x,y)
+  box 12:101 0:13 w:w+2 pick(x%6==0 | y%6==0, mint, cream)
+  box 12:101 13 w:w+2 wood
+end
+box 101:103 0:57 0:128 paper
+box 101:103 48:51 0:128 red
+box 101:103 0:13 0:128 pick(z%6==0 | y%6==0, mint, cream)
+box 101:103 13 0:128 wood
+box 101:103 10:46 14:92 wood           # The window
+carve 101:103 12:44 16:90
+box 101:103 12:44 52:54 wood
+box 101:103 0:40 96:114 berry          # The door
+carve 101:103 4:38 98:112
+box 101:103 18 98:112 berry
+
+# --- the grill
+box 17:29 0:13 46:84 steel
+box 17 8:11 46:84 red if z%9==4
+box 17:29 13:15 46:84 ink
+box 17:29 14 46:84 chocolate if on(grease, x*2, z*2)
+box 17:29 15 46:84 steel if x==28 | z==46 | z==83
+# --- the fryer
+make basket
+  box 0:12 0:15 0:12 steel
+  carve 1:11 12:15 1:11
+  box 1:11 12 1:11 amber
+end
+put basket 17 0 20
+put basket 17 0 32
+box 19:26 13:15 20:44 butter if (z-20)%12>2 & (z-20)%12<9 & (x*7+z*3+y)%5<3
+# --- the board, with buns, tomatoes and lettuce
+box 17:29 0:13 86:110 steel
+box 17:29 13:15 86:110 wood
+box 17:29 15:19 87:95 amber if (x-23)*(x-23)+(z-91)*(z-91) < pick(y==18,13,6)
+box 17:29 18 87:95 cream if (x-23)*(x-23)+(z-91)*(z-91) < 6 & (x+z)%3==0
+box 17:29 15:18 97:103 red if (x-23)*(x-23)+(z-100)*(z-100) < 8
+box 19:27 15:18 104:109 matcha if y < 17+(x+z)%2
+
+# --- the counter and the till
+box 47:53 0:13 8:119 wood
+box 53 0:13 8:119 pick(z%10<5, cream, red)
+box 47:54 13:15 8:119 plate
+box 48:53 15:21 88:97 ink
+box 48 18:21 89:96 matcha
+repeat b 0:2
+  box 51 15:18 24+b*36 red
+  box 51 15:18 26+b*36 butter
+end
+# --- stools
+make stool
+  box 0:6 0:9 1:14 steel if (2*x-5)*(2*x-5)+(2*z-13)*(2*z-13) < 5
+  box 0:6 9:11 0:14 red if (2*x-5)*(2*x-5)+(2*z-13)*(2*z-13) < 34
+end
+repeat k 0:5
+  put stool 58 0 14+k*14
+end
+# --- two tables by the walls
+repeat s 0:2
+  let w 2+s*102
+  box 72:98 0:19 w:w+22 berry if x<74 | x>=96
+  box 72:98 0:8 w:w+22 red if x<79 | x>=91
+  box 81:89 12 w:w+22 cream
+  box 84:86 0:12 w+10:w+12 steel
+end
+
+# --- who is here, and where they may go
+stand 4 30 64
+grill 23 15 65
+person manager 40 64  36:43 18:110
+person trucker 72 50  68:97 27:99
+person student 84 86  68:97 27:99

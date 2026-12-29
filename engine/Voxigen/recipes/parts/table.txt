@@ -1,0 +1,23 @@
+name Table
+world 64
+slider long 40 8:62         # Length
+slider wide 26 8:62         # Width
+slider high 14 4:40         # Height
+slider thick 2 1:6          # Thickness
+slider legs 2 1:5           # How thick the legs are
+slider round 0 0:1          # Round
+slider back 0 0:30          # A back, so that it is a chair
+slider stuff 27 1:39        # Material
+origin 32 0 32
+if round
+  box -long/2:long/2 high-thick:high -wide/2:wide/2 stuff if (2*x+1)*(2*x+1)*100/(long*long)+(2*z+1)*(2*z+1)*100/(wide*wide)<=100
+  tube 0 0:high-thick 0 legs stuff
+  tube 0 0:1 0 min(long,wide)/3 stuff
+end
+if !round
+  box -long/2:long/2 high-thick:high -wide/2:wide/2 stuff
+  box -long/2:long/2 0:high-thick -wide/2:wide/2 stuff if (x<legs-long/2 | x>=long/2-legs) & (z<legs-wide/2 | z>=wide/2-legs)
+end
+if back
+  box long/2-max(1,legs):long/2 high:high+back -wide/2:wide/2 stuff if y>=high+back-4 | (z+wide/2)%5<2
+end

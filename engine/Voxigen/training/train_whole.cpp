@@ -1,0 +1,395 @@
+// The school: one set of nerves for the whole body learns whatever is on a list of recordings, by finding out which way to change every link (PPO).
+//   ./train_whole <list: lines of "path [from to]" in seconds> <brain to write> [brain to go on from]
+// MINUTES, WIDE (neurons in a layer), LIVES (how many at a time), SEED. RESULT lines say how it goes: how long tries last of what they could, how well.
+#include "net.hpp"
+#include "VoxTurns.hpp"
+
+int main(int count, char **args)
+{
+    const auto env = [](const char *n, double other) { const char *v = std::getenv(n); return v ? std::atof(v) : other; };
+    std::mt19937 random{static_cast<uint32_t>(env("SEED", 1))};
+    std::vector<Lesson> lessons = lessonsOf(args[1]);
+    std::shared_ptr<Brain> born; // What everybody is born with
+    if (const char *at = std::getenv("BORN")) { born = std::make_shared<Brain>(); if (!read(*born, at)) born = nullptr; }
+    const int LIVES = static_cast<int>(env("LIVES", 64)), LONG = static_cast<int>(env("LONG", 64)), hands = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    Crew crew{hands};
+    const std::array<Puppet, 4> LOOKS{Puppet::whole(0), Puppet::whole(1), Puppet::whole(2), Puppet::whole(3)}; // Reflexes are for all bodies
+    const Puppet &who = LOOKS[3];
+    struct Life { std::unique_ptr<Whole> body; size_t lesson{0}; int lasts{0}, could{1}, waited{0};
+        bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; };
+    std::vector<std::vector<std::unique_ptr<Whole>>> bodies(static_cast<size_t>(LIVES)); // Every life has a body for each lesson, once it needs it
+    for (auto &b : bodies) b.resize(lessons.size());
+    std::vector<Life> lives(static_cast<size_t>(LIVES));
+    const Whole sample{who, lessons[0].motion};
+    const int S = sample.senses(), M = sample.muscles(), wide = static_cast<int>(env("WIDE", 256));
+    Net acts, hopes;
+    acts.begin({S, wide, wide, M}, random, 0.01f), hopes.begin({S, wide, wide, 1}, random, 0.1f);
+    double seen = 1e-3;
+    int settles = 0;
+    std::vector<double> mean(static_cast<size_t>(S), 0), square(static_cast<size_t>(S), 1e-3);
+    if (Brain old; count > 3 && read(old, args[3]) && old.sizes == acts.sizes)
+    {
+        acts.weights = old.weights, seen = 2e5, settles = static_cast<int>(1e5 / (LIVES * LONG)) + 2;
+        for (int i = 0; i < S; ++i) mean[static_cast<size_t>(i)] = old.mean[static_cast<size_t>(i)], square[static_cast<size_t>(i)] = seen * old.wide[static_cast<size_t>(i)] * old.wide[static_cast<size_t>(i)];
+    }
+    std::mutex counts;
+    const bool REFLEX = env("REFLEX", 0) > 0; // Only to protect themselves, from whatever is done to them
+    const auto falls = [](Whole &b, std::mt19937 &r)
+    {
+        const auto u = [&](double a, double c) { return std::uniform_real_distribution<double>{a, c}(r); };
+        b.alone(true), b.waits(true);
+        const Vec3 mid = b.rig().parts[0].at;
+        const double way = u(0, 6.283), hard = u(0, 1) < 0.3 ? u(3, 12) : u(12, 45), lever = u(0, 1);
+        const bool tumbles = u(0, 1) < 0.2;
+        const double high = tumbles ? u(0, 14) : 0, angle = tumbles ? u(-3, 3) : 0;
+        const Vec3 axis = turns::unit(Vec3{u(-1, 1), u(-1, 1), u(-1, 1)} + Vec3{0.01, 0, 0});
+        const Quat q = about(axis, angle);
+        double low = 1e9;
+        for (Rig::Part &p : b.rig().parts) p.at = mid + turned(q, p.at - mid), p.turn = turns::straight(q * p.turn), low = std::min(low, p.at.y);
+        for (Rig::Part &p : b.rig().parts)
+        {
+            if (tumbles) p.at.y += high + std::max(0.0, 3 - low);
+            const double much = 1 + lever * (p.at.y - mid.y) / 13;
+            p.speed = p.speed + Vec3{std::cos(way) * hard * much, u(-1, 1), std::sin(way) * hard * much};
+        }
+    };
+    const bool ALL_STRENGTHS = env("STRENGTHS", 0) > 0;
+    const double ON = env("ON", 0.25); // How often they go on from wherever they are, instead of from somewhere in the motion
+    const auto starts = [&](Life &l, size_t k, bool first = false)
+    {
+        if (REFLEX)
+        {
+            l.lesson = l.random() % lessons.size(), l.lasts = 0, l.well = 0, l.waits = false, l.could = static_cast<int>(2.2 / Whole::TICK);
+            auto &b = bodies[k][l.lesson];
+            if (!b) b = std::make_unique<Whole>(LOOKS[k % 4], lessons[l.lesson].motion);
+            b->place(0, 0, 0, std::uniform_real_distribution<double>{0, b->seconds()}(l.random));
+            std::array<double, Whole::LIMBS> how;
+            for (double &h : how) h = std::exp(std::uniform_real_distribution<double>{-0.4, 0.4}(l.random));
+            b->strong(how), falls(*b, l.random);
+            return;
+        }
+        const Whole *was = first ? nullptr : bodies[k][l.lesson].get();
+        const auto u = [&](double a, double b) { return std::uniform_real_distribution<double>{a, b}(l.random); };
+        const auto pick = [&]
+        // Mostly what goes partly: that is what they are curious about
+        {
+            const std::lock_guard lock{counts};
+            double all = 0;
+            for (const Lesson &x : lessons) all += x.tempts();
+            double at = std::uniform_real_distribution<double>{0, all}(l.random);
+            for (l.lesson = 0; l.lesson + 1 < lessons.size() && (at -= lessons[l.lesson].tempts()) > 0;) ++l.lesson;
+        };
+        const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
+        l.lasts = l.waited = 0, l.well = 0, l.waits = false;
+        if (was && u(0, 1) < ON && std::isfinite(was->off()))
+        {
+            // From how they lie or stand, whichever of a few begins the most like that. It waits until they are there.
+            const Whole now = *was;
+            double least = 1e9;
+            size_t best = 0;
+            for (int i = 0; i < 4; ++i)
+            {
+                pick();
+                Whole &b = makes(l.lesson);
+                b.goesOnFrom(now), b.begins();
+                if (const double o = b.off(); o < least) least = o, best = l.lesson;
+            }
+            l.lesson = best;
+            Whole &b = makes(best);
+            b.goesOnFrom(now), b.begins(), b.waits(true);
+            l.waits = true, l.could = std::min(static_cast<int>(8 / Whole::TICK), static_cast<int>((std::min(b.seconds(), lessons[l.lesson].ends) + 0.5) / Whole::TICK));
+            return;
+        }
+        pick();
+        Whole *body = &makes(l.lesson);
+        // Everyone is as strong as anybody, or stronger and weaker here and there, as a story needs it
+        std::array<double, Whole::LIMBS> how;
+        const double all = u(0, 1) < 0.5 ? 0 : 0.5;
+        const double most = u(-all, all);
+        for (double &h : how) h = std::exp(most + (all > 0 ? u(-0.25, 0.25) : 0));
+        body->waits(false);
+        const Lesson &lesson = lessons[l.lesson];
+        const double ends = std::min(body->seconds(), lesson.ends);
+        double when = u(0, 1) < 0.25 ? 0 : u(0, std::max(0.0, ends - 0.5));
+        if (lesson.plan)
+        {
+            const auto k = std::min(lesson.plan->does.size() - 1, static_cast<size_t>(when / Whole::TICK / lesson.plan->window));
+            when = static_cast<double>(k) * lesson.plan->window * Whole::TICK, body->place(lesson.plan->states[k], when);
+            if (all > 0 && !ALL_STRENGTHS) how.fill(1);
+        }
+        else body->place(0, 0, u(-3, 3), when);
+        body->strong(how);
+        for (Rig::Part &p : body->rig().parts) p.speed = p.speed + Vec3{u(-2, 2), 0, u(-2, 2)}, p.spin = p.spin + Vec3{u(-0.5, 0.5), u(-0.5, 0.5), u(-0.5, 0.5)};
+        l.could = std::min(static_cast<int>(8 / Whole::TICK), static_cast<int>((ends - when + (lesson.plan && lesson.ends < body->seconds() - 0.2 ? 0 : 0.7)) / Whole::TICK));
+    };
+    for (size_t k = 0; k < lives.size(); ++k) lives[k].random.seed(static_cast<uint32_t>(random())), starts(lives[k], k, true);
+
+    const size_t ALL = static_cast<size_t>(LIVES * LONG);
+    std::vector<float> xs(ALL * static_cast<size_t>(S)), as(ALL * static_cast<size_t>(M)), before(ALL), gets(ALL), hoped(ALL + static_cast<size_t>(LIVES)), gain(ALL), target(ALL);
+    std::vector<char> over(ALL);
+    float shake = static_cast<float>(env("SHAKE", 0.2)), rate = 3e-4f;
+    const auto began = std::chrono::steady_clock::now();
+    const auto passed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / 60; };
+    double lasted = 0, went = 0, tries = 0, good = 0, frames = 0, hurt = 0, came = 0, left = 0;
+    long thoughts = 0;
+    std::vector<Brain> now(static_cast<size_t>(LIVES));
+    if (std::getenv("EXAM") && REFLEX) // The same falls for everybody
+    {
+        Brain b;
+        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        const int many = 300;
+        std::vector<std::array<double, 5>> got(many);
+        crew.each(many, [&](int i)
+        {
+            std::mt19937 r{static_cast<uint32_t>(i + 5000)};
+            Whole w{LOOKS[static_cast<size_t>(i / 7) % 4], lessons[static_cast<size_t>(i) % lessons.size()].motion};
+            w.place(0, 0, 0, std::uniform_real_distribution<double>{0, w.seconds()}(r)), falls(w, r);
+            std::vector<float> x, y(static_cast<size_t>(M), 0);
+            if (!has) for (size_t k = static_cast<size_t>(M) - Whole::LIMBS; k < y.size(); ++k) y[k] = static_cast<float>(env("TENSE", 0));
+            double head = 0, trunk = 0, hands_ = 0, harm = 0;
+            for (int t = 0; t < 75; ++t)
+            {
+                w.feel(x);
+                if (has) b.think(x.data(), y.data());
+                w.act(y.data()), harm += w.harm();
+                for (size_t p = 0; p < w.hits().size(); ++p) { const std::string &n = w.name(p); double &to = n == "head" || n == "neck" || n == "nape" ? head : n == "hips" || n == "belly" || n == "spine" || n == "chest" ? trunk : hands_; to = std::max(to, w.hits()[p]); }
+            }
+            got[static_cast<size_t>(i)] = {head, trunk, hands_, harm, w.rig().parts[0].at.y > 9 ? 1.0 : 0.0};
+        });
+        std::array<double, 5> all{};
+        int hard = 0;
+        for (const auto &g : got) { for (size_t k = 0; k < 5; ++k) all[k] += g[k] / many; hard += g[0] > 15; }
+        std::printf("REFLEX: the head hits the ground at %.1f on average, and hard in %d of %d falls. Back and hips %.1f, limbs %.1f, harm %.2f. Still up %.2f\n", all[0], hard, many, all[1], all[2], all[3], all[4]);
+        return 0;
+    }
+    if (std::getenv("UP")) // Shoved to all sides in every half second: who is still on their feet three seconds later, and who has gone on to the end?
+    {
+        Brain b;
+        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        const bool reflexes = born && !std::getenv("NOREFLEX");
+        for (const double hard : {0.0, 2.0, 4.0, 8.0, 14.0, 22.0})
+        {
+            std::atomic<int> up{0}, ended{0}, all{0}, calm{0};
+            std::mutex lock;
+            double most = 0;
+            for (const Lesson &l : lessons)
+            {
+                if (!l.plan) continue;
+                const double ends = std::min(l.motion.loops ? 12.0 : l.motion.seconds, l.ends);
+                const int many = std::max(1, static_cast<int>(ends * 2)) * (hard > 0 ? 4 : 1);
+                crew.each(many, [&](int i)
+                {
+                    Whole w{who, l.motion};
+                    w.follows(l.plan);
+                    const int dirs = hard > 0 ? 4 : 1;
+                    const auto k = std::min(l.plan->does.size() - 1, static_cast<size_t>(i / dirs * 0.5 / Whole::TICK / l.plan->window));
+                    w.place(l.plan->states[k], static_cast<double>(k) * l.plan->window * Whole::TICK);
+                    if (reflexes) w.born(born);
+                    const double way = (i % dirs) * 1.5708 + 0.4;
+                    for (Rig::Part &p : w.rig().parts) p.speed = p.speed + Vec3{std::cos(way) * hard, 0, std::sin(way) * hard} * (0.6 + 0.4 * p.at.y / 13);
+                    std::vector<float> x, y(static_cast<size_t>(M), 0);
+                    double tips = 0, startled = 0;
+                    for (int t = 0; t < 150; ++t)
+                    {
+                        w.waits(w.time() >= ends - 1e-6), w.feel(x);
+                        if (has) b.think(x.data(), y.data());
+                        w.act(y.data()), tips = std::max(tips, w.time() < ends ? w.tips() : 0), startled = std::max(startled, w.surprised());
+                        if (!w.up()) break;
+                    }
+                    ++all, up += w.up(), ended += w.up() && w.surprised() < 0.1, calm += startled == 0;
+                    const std::lock_guard g{lock};
+                    most += tips;
+                });
+            }
+            std::printf("UP shoved %.0f: %d of %d on their feet, %d of them doing it again, %d never surprised. Tipped %.1f at most, on average\n", hard, up.load(), all.load(), ended.load(), calm.load(), most / all), std::fflush(stdout);
+        }
+        return 0;
+    }
+    if (std::getenv("EXAM")) // Without any shaking, from every second of each: how long it lasts and what goes wrong then
+    {
+        Brain b;
+        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        std::vector<float> x, y(static_cast<size_t>(M), 0);
+        for (const Lesson &l : lessons)
+        {
+            Whole w{who, l.motion};
+            w.follows(l.plan);
+            for (double at = 0; at < std::min(l.ends, w.seconds()) - 0.5; at += 1)
+            {
+                if (l.plan) { const auto k = static_cast<size_t>(std::lround(at / Whole::TICK / l.plan->window)); w.place(l.plan->states[k], static_cast<double>(k) * l.plan->window * Whole::TICK); }
+                else w.place(0, 0, 0, at);
+                if (const double shove = env("SHOVE", 0)) for (Rig::Part &p : w.rig().parts) p.speed.z += shove;
+                double well = 0;
+                int n = 0;
+                for (; n < 240 && w.off() < 7 && !w.ended() && w.time() < l.ends; ++n) { w.feel(x); if (has) b.think(x.data(), y.data()); w.act(y.data()); well += w.well(); }
+                std::printf("EXAM %s from %.0f: %.1f s, well %.2f, at the end %s\n", l.name.c_str(), at, n * Whole::TICK, well / n, w.why().c_str());
+            }
+        }
+        return 0;
+    }
+    double living = 0, learning = 0;
+    for (int round = 1; passed() < env("MINUTES", 5); ++round)
+    {
+        acts.mean.resize(static_cast<size_t>(S)), acts.wide.resize(static_cast<size_t>(S));
+        for (size_t i = 0; i < mean.size(); ++i) acts.mean[i] = static_cast<float>(mean[i]), acts.wide[i] = static_cast<float>(std::max(0.02, std::sqrt(square[i] / seen)));
+        const auto usual = [&](const std::vector<float> &from, float *to) { for (int i = 0; i < S; ++i) to[i] = std::clamp((from[static_cast<size_t>(i)] - acts.mean[static_cast<size_t>(i)]) / acts.wide[static_cast<size_t>(i)], -5.0f, 5.0f); };
+        std::vector<std::vector<double>> sums(static_cast<size_t>(LIVES), std::vector<double>(static_cast<size_t>(2 * S), 0));
+        const double t0 = passed();
+        crew.each(LIVES, [&](int k)
+        {
+            Life &l = lives[static_cast<size_t>(k)];
+            std::normal_distribution<float> n;
+            Net::Layers a;
+            std::vector<float> x(static_cast<size_t>(S));
+            double lasted_ = 0, went_ = 0, tries_ = 0, good_ = 0, hurt_ = 0, came_ = 0, left_ = 0;
+            for (int t = 0; t < LONG; ++t)
+            {
+                const size_t i = static_cast<size_t>(k * LONG + t);
+                Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
+                b.feel(l.senses);
+                for (int s = 0; s < S; ++s) sums[static_cast<size_t>(k)][static_cast<size_t>(s)] += l.senses[static_cast<size_t>(s)], sums[static_cast<size_t>(k)][static_cast<size_t>(S + s)] += static_cast<double>(l.senses[static_cast<size_t>(s)]) * l.senses[static_cast<size_t>(s)];
+                usual(l.senses, x.data());
+                std::copy(x.begin(), x.end(), xs.begin() + static_cast<std::ptrdiff_t>(i) * S);
+                hopes.forward(x.data(), 1, a), hoped[i] = a.back()[0];
+                acts.forward(x.data(), 1, a);
+                float p = 0;
+                std::vector<float> does(static_cast<size_t>(M));
+                for (int m = 0; m < M; ++m) { const float e = n(l.random); does[static_cast<size_t>(m)] = a.back()[static_cast<size_t>(m)] + shake * e, p -= 0.5f * e * e; }
+                std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
+                before[i] = p;
+                if (!l.waits && !REFLEX) b.waits(b.ended());
+                if (born && !REFLEX && l.random() % 75 == 0) // Something shoves them, now and then
+                {
+                    std::uniform_real_distribution<double> u{0, 1};
+                    const double way = u(l.random) * 6.283, hard = 12 * u(l.random) * u(l.random);
+                    for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way) * hard, 0, std::sin(way) * hard} * (0.6 + 0.4 * p.at.y / 13);
+                }
+                b.act(does.data());
+                float big = 0;
+                for (float d : does) big += d * d / static_cast<float>(M);
+                double well = b.well();
+                const double off = REFLEX ? 0 : b.off();
+                if (REFLEX)
+                {
+                    const Vec3 hips = b.rig().parts[0].at;
+                    size_t h = 0;
+                    while (b.name(h) != "head") ++h;
+                    double flails = 0;
+                    for (const Rig::Part &p : b.rig().parts) flails += std::min(30.0, length(p.spin)) / 30 / static_cast<double>(b.rig().parts.size());
+                    const Rig::Part &head = b.rig().parts[h];
+                    well = 0.25 * std::clamp(hips.y / 13, 0.0, 1.0) - 0.4 * b.harm() - 0.15 * std::max(0.0, 2.5 - head.at.y) - 0.1 * flails - 0.004 * std::max(0.0, -head.speed.y) * std::clamp((12 - head.at.y) / 8, 0.0, 1.0);
+                }
+                gets[i] = static_cast<float>(well - 0.02 * std::min(1.0, b.pain()) - 0.01 * std::min(3.0, b.effort()) - 0.004 * std::min(9.0f, big) - 0.03 * b.tense());
+                if (born && !REFLEX) well = b.surprised() > 0.5 ? 0.3 * b.up() : well + 0.15 * std::exp(-1.0 * b.startle()), gets[i] += static_cast<float>(0.5 * (well - b.well()));
+                good_ += well, hurt_ += b.pain();
+                bool lost = !std::isfinite(off), done = false;
+                if (l.waits)
+                {
+                    if (off < 1.6) l.waits = false, b.waits(false), ++came_;
+                    else if (++l.waited > static_cast<int>(3 / Whole::TICK)) { ++left_; over[i] = 1; b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a); gets[i] += 0.97f * a.back()[0]; const bool was = l.waits; starts(l, static_cast<size_t>(k), was); continue; } // Somebody picks them up
+                }
+                else ++l.lasts, l.well += well, lost = lost || off > 7, done = l.lasts >= l.could;
+                over[i] = lost ? 2 : done ? 1 : 0;
+                if (done && !lost) // Nothing went wrong there. It would have gone on like that.
+                {
+                    b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a);
+                    gets[i] += 0.97f * a.back()[0];
+                }
+                if (lost || done)
+                {
+                    const double share = static_cast<double>(l.lasts) / l.could;
+                    lasted_ += share, went_ += l.well / l.could, ++tries_;
+                    { const std::lock_guard lock{counts}; Lesson &x_ = lessons[l.lesson]; x_.goes += 0.02 * (l.well / l.could - x_.goes), x_.usual += 0.002 * (x_.goes - x_.usual), ++x_.tries; }
+                    starts(l, static_cast<size_t>(k));
+                }
+            }
+            Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
+            b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a), hoped[ALL + static_cast<size_t>(k)] = a.back()[0];
+            for (int t = LONG - 1; t >= 0; --t)
+            {
+                const size_t i = static_cast<size_t>(k * LONG + t);
+                const float next = over[i] ? 0 : t + 1 < LONG ? hoped[i + 1] : hoped[ALL + static_cast<size_t>(k)], later = over[i] || t + 1 == LONG ? 0 : gain[i + 1];
+                gain[i] = gets[i] + 0.97f * next - hoped[i] + 0.97f * 0.95f * later;
+                target[i] = gain[i] + hoped[i];
+            }
+            const std::lock_guard lock{counts};
+            lasted += lasted_, went += went_, tries += tries_, good += good_, hurt += hurt_, came += came_, left += left_, frames += LONG;
+        });
+        thoughts += static_cast<long>(ALL);
+        const double t1 = passed();
+        for (const auto &s : sums) // How their senses usually are
+            for (size_t i = 0; i < mean.size(); ++i)
+            {
+                const double n = LONG, m = s[i] / n, d = m - mean[i], all = seen + n;
+                square[i] += std::max(0.0, s[i + static_cast<size_t>(S)] - n * m * m) + d * d * seen * n / all, mean[i] += d * n / all;
+                if (i + 1 == mean.size()) seen = all;
+            }
+        if (seen > 3e6) { const double k = 3e6 / seen; for (double &s : square) s *= k; seen *= k; }
+        double m = 0, d = 0;
+        for (float g : gain) m += g / static_cast<double>(ALL);
+        for (float g : gain) d += (g - m) * (g - m) / static_cast<double>(ALL);
+        for (float &g : gain) g = static_cast<float>((g - m) / (std::sqrt(d) + 1e-6));
+        if (round > 2) // The first rounds are only for getting used to the senses
+        {
+            std::vector<int> order(ALL);
+            std::iota(order.begin(), order.end(), 0);
+            const int BATCH = std::max(1024, static_cast<int>(ALL / 4)) / 64 * 64;
+            constexpr int PART = 64;
+            double moved = 0;
+            int parts = 0;
+            for (int pass = 0; pass < 4; ++pass)
+            {
+                std::shuffle(order.begin(), order.end(), random);
+                for (size_t at = 0; at + static_cast<size_t>(BATCH) <= ALL; at += static_cast<size_t>(BATCH))
+                {
+                    const auto pieces = static_cast<size_t>(BATCH / PART);
+                    std::vector<std::vector<float>> ga(pieces), gh(pieces);
+                    std::vector<double> kl(pieces, 0);
+                    crew.each(BATCH / PART, [&](int c)
+                    {
+                        std::vector<float> x(static_cast<size_t>(PART * S)), da(static_cast<size_t>(PART * M)), dh(PART);
+                        for (int r = 0; r < PART; ++r) std::copy_n(xs.begin() + static_cast<std::ptrdiff_t>(order[at + static_cast<size_t>(c * PART + r)]) * S, S, x.begin() + static_cast<std::ptrdiff_t>(r) * S);
+                        Net::Layers a, h;
+                        acts.forward(x.data(), PART, a), hopes.forward(x.data(), PART, h);
+                        for (int r = 0; r < PART; ++r)
+                        {
+                            const auto i = static_cast<size_t>(order[at + static_cast<size_t>(c * PART + r)]);
+                            float p = 0;
+                            for (int k = 0; k < M; ++k) { const float e = (as[i * static_cast<size_t>(M) + static_cast<size_t>(k)] - a.back()[static_cast<size_t>(r * M + k)]) / shake; p -= 0.5f * e * e; }
+                            const float ratio = std::exp(std::clamp(p - before[i], -8.0f, 8.0f)), g = gain[i];
+                            kl[static_cast<size_t>(c)] += (ratio - 1) - (p - before[i]);
+                            const bool stays = (g > 0 && ratio > 1.2f) || (g < 0 && ratio < 0.8f);
+                            for (int k = 0; k < M; ++k)
+                            {
+                                const float mean_ = a.back()[static_cast<size_t>(r * M + k)], e = as[i * static_cast<size_t>(M) + static_cast<size_t>(k)] - mean_;
+                                da[static_cast<size_t>(r * M + k)] = ((stays ? 0 : -ratio * g * e / (shake * shake)) + 0.002f * mean_) / BATCH;
+                            }
+                            dh[static_cast<size_t>(r)] = std::clamp(h.back()[static_cast<size_t>(r)] - target[i], -5.0f, 5.0f) / BATCH;
+                        }
+                        ga[static_cast<size_t>(c)].assign(acts.weights.size(), 0), gh[static_cast<size_t>(c)].assign(hopes.weights.size(), 0);
+                        acts.backward(a, std::move(da), PART, ga[static_cast<size_t>(c)]), hopes.backward(h, std::move(dh), PART, gh[static_cast<size_t>(c)]);
+                    });
+                    for (size_t c = 1; c < ga.size(); ++c) { for (size_t i = 0; i < ga[0].size(); ++i) ga[0][i] += ga[c][i]; for (size_t i = 0; i < gh[0].size(); ++i) gh[0][i] += gh[c][i]; }
+                    for (double k : kl) moved += k / BATCH;
+                    ++parts;
+                    double far = 0;
+                    for (double k : kl) far += k / BATCH;
+                    if (round > settles && far < 0.06) acts.change(ga[0], rate); // What to hope for is learned first, and nothing is changed too much at once
+                    hopes.change(gh[0], 1e-3f);
+                }
+            }
+            const double kl = moved / std::max(1, parts);
+            rate = std::clamp(kl > 0.04 ? rate * 0.7f : kl < 0.015 ? rate * 1.3f : rate, 2e-5f, 1e-3f);
+        }
+        living += t1 - t0, learning += passed() - t1;
+        shake = std::max(static_cast<float>(env("LEAST", 0.05)), shake * 0.9997f);
+        if (round % 10 == 0)
+        {
+            std::printf("RESULT %.1f min, %ld thoughts: lasts %.3f, well %.3f of all, %.3f while it lasts, pain %.2f, rate %.5f shakes %.2f, living %.0f%%, got ready by themselves %.0f of %.0f\n", passed(), thoughts, lasted / std::max(1.0, tries), went / std::max(1.0, tries), good / frames, hurt / frames, rate, shake, 100 * living / (living + learning), came, came + left);
+            std::fflush(stdout), lasted = went = tries = good = frames = hurt = came = left = 0;
+            write(acts, args[2]);
+        }
+    }
+    write(acts, args[2]);
+    for (const Lesson &l : lessons) std::printf("LESSON %s %.1f s goes %.3f in %d tries\n", l.name.c_str(), l.motion.seconds, l.goes, l.tries);
+}

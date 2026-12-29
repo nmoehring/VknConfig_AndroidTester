@@ -1,0 +1,24 @@
+motion 四つ足・原版 / よつあし / Original four legs
+seconds 0.7
+loop
+go 260
+
+# Legs that are across from each other go together. The front ones are arms, to a skeleton.
+bone hips lean 0 2 90
+bone chest swing 0 0 0 2 0
+bone head swing 0 0 0 5 90
+bone thigh.l swing -4 26 90
+bone shin.l swing -14 26 40 8 230
+bone foot.l swing -4 16 40
+bone thigh.r swing -4 26 270
+bone shin.r swing -14 26 220 8 230
+bone foot.r swing -4 16 220
+bone upperarm.l swing 2 26 270
+bone forearm.l swing -14 28 215 8 230
+bone hand.l swing -14 30 210
+bone upperarm.r swing 2 26 90
+bone forearm.r swing -14 28 35 8 230
+bone hand.r swing -14 30 30
+bone tail1 turn 0 14 0
+bone tail2 turn 0 20 320
+bone tail3 turn 0 26 280

@@ -1,0 +1,23 @@
+name 氷と風 / こおりとかぜ / Ice and wind
+# Glass is ice here, and it blows in gusts, from another side every time.
+world 256
+hour 8
+wind 35
+grip glass 45
+grip crystal1 70
+grow drift 45
+box 0:256 0:4 0:256 crystal1
+box 0:256 3 0:256 paper if on(drift, x, z)
+repeat i 0:5
+  repeat k 0:5
+    ball 30+i*49 0 30+k*49 34 air if y>3
+    tube 30+i*49 3:4 30+k*49 36 glass
+    start 30+i*49 30+k*49
+    start 54+i*45 54+k*45
+  end
+end
+# Snow has blown together here and there
+repeat i 0:14
+  ball any(256, i, 1) 2 any(256, i, 2) 8+any(8, i, 3) paper if y>3
+end
+walk 20 20 45

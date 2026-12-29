@@ -1,0 +1,540 @@
+#include "include/VoxWhole.hpp"
+#include "include/VoxShell.hpp"
+#include "include/VoxTurns.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace voxigen
+{
+    using namespace turns;
+    size_t Brain::size() const
+    {
+        size_t n = 0;
+        for (size_t l = 1; l < sizes.size(); ++l) n += static_cast<size_t>(sizes[l]) * static_cast<size_t>(sizes[l - 1] + 1);
+        return n;
+    }
+    void Brain::think(const float *senses, float *muscles) const
+    {
+        std::vector<float> in(static_cast<size_t>(sizes[0])), out;
+        for (size_t i = 0; i < in.size(); ++i) in[i] = std::clamp((senses[i] - (mean.empty() ? 0 : mean[i])) / (wide.empty() ? 1 : wide[i]), -5.0f, 5.0f);
+        const float *w = weights.data();
+        for (size_t l = 1; l < sizes.size(); ++l)
+        {
+            const auto from = static_cast<size_t>(sizes[l - 1]), to = static_cast<size_t>(sizes[l]);
+            out.assign(to, 0);
+            const float *own = w + from * to;
+            for (size_t o = 0; o < to; ++o)
+            {
+                float sum = own[o];
+                for (size_t i = 0; i < from; ++i) sum += w[o * from + i] * in[i];
+                out[o] = l + 1 < sizes.size() ? bends(sum) : sum;
+            }
+            w = own + to;
+            in.swap(out);
+        }
+        std::copy(in.begin(), in.end(), muscles);
+    }
+
+    Whole::Whole(const Puppet &puppet, const Motion &motion, std::function<double(double, double)> ground) : m_as(puppet, motion, std::move(ground))
+    {
+        Rig &rig = m_as.m_rig;
+        m_parts = rig.parts.size();
+        m_rest.resize(m_parts), m_size.assign(m_parts, 0);
+        const Joints joints = Joints::read(motion.bends, nullptr, puppet.names().size() > 18 ? Joints::finely() : Joints::people());
+        const double weight = rig.mass() * Follower::GRAVITY;
+        double all = 0;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            m_size[p] = std::sqrt(1 / rig.parts[p].lighter), all += m_size[p];
+            if (!p) continue;
+            const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])], plain = name.substr(0, name.find('.'));
+            Rig::Joint &j = rig.joints[p];
+            // Arms can carry the body, too
+            if (plain == "upperarm") j.strong = 3 * weight, j.stiff = 18 * weight, j.drag = 0.3 * weight;
+            if (plain == "forearm") j.strong = 2.4 * weight, j.stiff = 14 * weight, j.drag = 0.2 * weight;
+            if (plain == "hand") j.strong = 0.6 * weight, j.stiff = 4 * weight, j.drag = 0.05 * weight;
+            j.home = m_as.m_facing;
+            if (const Reach *r = joints.of(name))
+            {
+                j.reaches(*r, name.ends_with(".l") ? -1 : 1, PERSON_FIRM);
+                m_rest[p] = fromVector(j.rest);
+            }
+        }
+        for (double &s : m_size) s /= all;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])], plain = name.substr(0, name.find('.'));
+            m_names.push_back(name);
+            if (plain == "foot") m_feet.push_back(p);
+            m_limb.push_back(!limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : (plain == "upperarm" || plain == "forearm" || plain == "hand" ? 3 : 1) + (name.ends_with(".r") ? 1 : 0));
+            m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
+        }
+        this->makeSoles(puppet);
+        if (motion.flies) this->fitFeet(puppet);
+        // Someone who lies lies on their back or their side, and not on the one hand that a recording has below the floor
+        if (motion.flies && !m_as.m_loops)
+        {
+            const Quat home = back(m_as.m_facing);
+            std::vector<double> lifts;
+            for (const Follower::Moment &m : m_as.m_moments)
+            {
+                double y = 1e9;
+                for (size_t p = 0; p < m_parts; ++p)
+                {
+                    const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])];
+                    const double may = !limb(name) || name.starts_with("thigh") ? 0 : 3 * m.low;
+                    if (rig.shells[p]) for (const Vec3 &c : rig.shells[p]->points) y = std::min(y, (m.at[p] + turned(m.turns[p], turned(home, c - rig.parts[p].center))).y - rig.shells[p]->round + may);
+                }
+                lifts.push_back(m.low * -y);
+            }
+            const int many = static_cast<int>(lifts.size()), wide = 6;
+            for (int k = 0; k < many; ++k)
+            {
+                double y = 0;
+                for (int d = -wide; d <= wide; ++d) y += lifts[static_cast<size_t>(std::clamp(k + d, 0, many - 1))] / (2 * wide + 1);
+                Follower::Moment &m = m_as.m_moments[static_cast<size_t>(k)];
+                for (Vec3 &v : m.at) v.y += y;
+                m.middle.y += y, m.hips += y;
+            }
+        }
+        std::vector<char> trunk(m_parts, 1);
+        for (size_t p = 0; p < m_parts; ++p) trunk[p] = !limb(puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])]);
+        rig.trusts(trunk);
+    }
+    void Whole::goesOnFrom(const Whole &other)
+    {
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const Rig::Part &o = other.rig().parts[p];
+            Rig::Part &mine = m_as.m_rig.parts[p];
+            mine.at = o.at, mine.turn = o.turn, mine.speed = o.speed, mine.spin = o.spin;
+            m_as.m_rig.joints[p].aim = other.rig().joints[p].aim;
+        }
+        this->strong(other.m_how);
+        m_pain = m_effort = 0;
+    }
+    std::vector<float> Whole::state() const
+    {
+        std::vector<float> out;
+        for (const Rig::Part &p : m_as.m_rig.parts)
+            for (double v : {p.at.x, p.at.y, p.at.z, p.turn.x, p.turn.y, p.turn.z, p.turn.w, p.speed.x, p.speed.y, p.speed.z, p.spin.x, p.spin.y, p.spin.z}) out.push_back(static_cast<float>(v));
+        for (double v : {m_from.x, m_from.y, m_from.z}) out.push_back(static_cast<float>(v));
+        return out;
+    }
+    std::vector<double> Whole::differs(const std::vector<float> &s) const
+    {
+        std::vector<double> out;
+        const auto put = [&](Vec3 v, double k) { out.push_back(v.x * k), out.push_back(v.y * k), out.push_back(v.z * k); };
+        const auto &parts = m_as.m_rig.parts;
+        const auto was = [&](size_t p) { const float *v = &s[13 * p]; Rig::Part o = parts[p]; o.at = {v[0], v[1], v[2]}, o.turn = straight({v[6], v[3], v[4], v[5]}), o.speed = {v[7], v[8], v[9]}, o.spin = {v[10], v[11], v[12]}; return o; };
+        const Rig::Part h = was(0);
+        put(parts[0].at - h.at, 0.3), put(asVector(straight(parts[0].turn * back(h.turn))), 1), put(parts[0].speed - h.speed, 0.05), put(parts[0].spin - h.spin, 0.1);
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            const auto a = static_cast<size_t>(m_as.m_rig.joints[p].above);
+            const Rig::Part mine = was(p), above = was(a);
+            const Quat now = straight(back(parts[a].turn) * parts[p].turn), then = straight(back(above.turn) * mine.turn);
+            put(asVector(straight(now * back(then))), 1), put(turned(back(parts[a].turn), parts[p].spin - parts[a].spin) - turned(back(above.turn), mine.spin - above.spin), 0.1);
+        }
+        return out;
+    }
+    void Whole::place(const std::vector<float> &s, double when)
+    {
+        this->place(0, 0, 0, 0); // Whatever else there is
+        const float *v = s.data();
+        for (Rig::Part &p : m_as.m_rig.parts) p.at = {v[0], v[1], v[2]}, p.turn = straight({v[6], v[3], v[4], v[5]}), p.speed = {v[7], v[8], v[9]}, p.spin = {v[10], v[11], v[12]}, v += 13;
+        m_from = {v[0], v[1], v[2]}, m_time = when;
+    }
+    void Whole::strong(const std::array<double, LIMBS> &how)
+    {
+        m_how = how;
+        for (size_t p = 1; p < m_parts; ++p) m_as.m_rig.joints[p].strong = m_strong[p] * how[static_cast<size_t>(m_limb[p])], m_as.m_rig.joints[p].stiff = m_stiff[p] * std::sqrt(how[static_cast<size_t>(m_limb[p])]);
+    }
+    // What a foot stands on: a heel like a ball, that it rolls over and that holds nothing up sideways, the ball of the foot, which carries inside,
+    // in the middle and outside, so that weight can go from one to the other, and toes that bend and push off, the big one apart from the small ones.
+    void Whole::makeSoles(const Puppet &puppet)
+    {
+        Rig &rig = m_as.m_rig;
+        std::vector<Rig::Corner> soles;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])];
+            Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+            Rig::Corner like;
+            for (const Rig::Corner &c : rig.feet)
+                if (c.part == static_cast<int>(p))
+                {
+                    const Vec3 at = turned(back(m_as.m_facing), c.at); // As seen by someone who faces along x
+                    lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)}, hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)}, like = c;
+                }
+            if (lo.x > hi.x) continue;
+            const auto puts = [&](double x, double z, double ball) { Rig::Corner c = like; c.at = turned(m_as.m_facing, Vec3{x, lo.y + ball, z}), c.ball = ball, soles.push_back(c); };
+            const double in = std::min(0.3, (hi.z - lo.z) / 3), mid = (lo.z + hi.z) / 2;
+            if (name.starts_with("foot"))
+            {
+                puts(lo.x + 0.55, mid, 0.55);
+                for (double z : {lo.z + in, mid, hi.z - in}) puts(hi.x - 0.1, z, 0.25);
+            }
+            else for (double z : {lo.z + in * 0.7, hi.z - in * 0.7}) puts(hi.x - 0.15, z, 0.15);
+        }
+        if (!soles.empty()) rig.feet = std::move(soles);
+    }
+    // Whoever was recorded had other feet and other shoes. Where a foot carries, its sole should be flat, and where someone only stands,
+    // their weight should be over the middle of their feet. Both are the same all through a recording, so they are put right all through it.
+    void Whole::fitFeet(const Puppet &puppet)
+    {
+        Rig &rig = m_as.m_rig;
+        auto &all = m_as.m_moments;
+        const Quat home = back(m_as.m_facing);
+        const auto many = all.size();
+        const auto arm = [&](size_t p) { return turned(home, rig.parts[p].center - rig.joints[p].self); }; // From the joint to its middle
+        const auto lowest = [&](const Follower::Moment &m) { double y = 1e9; for (size_t p = 0; p < m_parts; ++p) if (rig.shells[p]) for (const Vec3 &c : rig.shells[p]->points) y = std::min(y, (m.at[p] + turned(m.turns[p], turned(home, c - rig.parts[p].center))).y - rig.shells[p]->round); return y; };
+        const auto named = [&](size_t p) { return puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])]; };
+        std::vector<double> was;
+        for (const auto &m : all) was.push_back(lowest(m));
+        for (const char *side : {".l", ".r"})
+        {
+            size_t foot = 0, toes = 0;
+            for (size_t p = 1; p < m_parts; ++p) { if (named(p) == std::string{"foot"} + side) foot = p; if (named(p) == std::string{"toes"} + side) toes = p; }
+            if (!foot) continue;
+            Vec3 up;
+            int n = 0;
+            for (size_t k = 1; k < many; ++k)
+            {
+                const Follower::Moment &m = all[k];
+                if (m.low > 0.3 || m.at[foot].y - was[k] > 1.6 || length(m.at[foot] - all[k - 1].at[foot] + m.goes * Follower::FRAME) > 3 * Follower::FRAME) continue;
+                const Vec3 u = turned(back(m.turns[foot]), Vec3{0, 1, 0});
+                if (u.y > 0.8) up = up + u, ++n;
+            }
+            if (n < 6) continue;
+            const Quat flat = between(Vec3{0, 1, 0}, unit(up));
+            for (Follower::Moment &m : all)
+            {
+                const Vec3 ankle = m.at[foot] - turned(m.turns[foot], arm(foot));
+                m.turns[foot] = straight(m.turns[foot] * flat), m.at[foot] = ankle + turned(m.turns[foot], arm(foot));
+                if (toes) { const Vec3 ball = m.at[foot] + turned(m.turns[foot], turned(home, rig.joints[toes].on - rig.parts[foot].center)); m.turns[toes] = straight(m.turns[toes] * flat), m.at[toes] = ball + turned(m.turns[toes], arm(toes)); }
+            }
+        }
+        // And how far they lean while they only stand
+        Vec3 off;
+        int n = 0;
+        for (size_t k = 15; k + 15 < many; ++k)
+        {
+            const Follower::Moment &m = all[k];
+            if (m.low > 0.1 || length(m.goes) > 0.8 || length(all[k + 15].middle - all[k - 15].middle) > 0.35) continue;
+            Vec3 lo{1e9, 0, 1e9}, hi{-1e9, 0, -1e9};
+            for (const Rig::Corner &c : rig.feet)
+            {
+                const auto p = static_cast<size_t>(c.part);
+                const Vec3 at = m.at[p] + turned(m.turns[p], turned(home, c.at - rig.parts[p].center));
+                if (at.y - was[k] < 1.2) lo = {std::min(lo.x, at.x), 0, std::min(lo.z, at.z)}, hi = {std::max(hi.x, at.x), 0, std::max(hi.z, at.z)};
+            }
+            if (lo.x > hi.x) continue;
+            const Vec3 d = m.middle - (lo + hi) * 0.5;
+            off = off + Vec3{d.x, 0, d.z}, ++n;
+        }
+        if (n > 20)
+        {
+            off = off * (1.0 / n);
+            const double far = std::hypot(off.x, off.z), much = std::min(0.12, far / Follower::TALL);
+            const Quat lean = far > 0.05 ? about(cross(Vec3{off.x / far, 0, off.z / far}, Vec3{0, 1, 0}), much) : Quat{};
+            for (Follower::Moment &m : all)
+            {
+                Vec3 ankles;
+                int feet = 0;
+                for (size_t p = 1; p < m_parts; ++p) if (named(p).starts_with("foot")) ankles = ankles + m.at[p], ++feet;
+                ankles = ankles * (1.0 / std::max(1, feet));
+                for (size_t p = 0; p < m_parts; ++p) if (!named(p).starts_with("foot") && !named(p).starts_with("toes")) m.at[p] = ankles + turned(lean, m.at[p] - ankles), m.turns[p] = straight(lean * m.turns[p]);
+            }
+        }
+        for (size_t k = 0; k < many; ++k)
+        {
+            Follower::Moment &m = all[k];
+            const double up = was[k] - lowest(m);
+            m.middle = {};
+            double heavy = 0;
+            for (size_t p = 0; p < m_parts; ++p) m.at[p].y += up, m.middle = m.middle + m.at[p] * (1 / rig.parts[p].lighter), heavy += 1 / rig.parts[p].lighter;
+            m.middle = m.middle * (1 / heavy), m.hips = m.at[0].y;
+        }
+    }
+    Vec3 Whole::placed(double t) const
+    {
+        const Follower::Moment &m = m_as.moment(t);
+        return turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(t) - m_yaw)), Vec3{m.at[0].x, 0, m.at[0].z});
+    }
+    Whole::Want Whole::wants(size_t part, double t) const
+    {
+        const Follower::Moment &m = m_as.moment(t);
+        const Quat faces = about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(t) - m_yaw));
+        const Vec3 on = m_from + turned(faces, m_as.m_loops || t < m_as.m_seconds ? m.goes * (t - m_time) : Vec3{}); // As long as it isn't far off
+        return {straight(faces * m.turns[part]), on + turned(faces, m.at[part]) + Vec3{0, m_as.m_rig.ground(on.x, on.z), 0}};
+    }
+    Quat Whole::bend(size_t p) const
+    {
+        const Rig &r = m_as.m_rig;
+        return straight(back(m_as.m_facing) * back(r.parts[static_cast<size_t>(r.joints[p].above)].turn) * r.parts[p].turn * m_as.m_facing);
+    }
+    Quat Whole::bent(size_t p, double t) const
+    {
+        const Follower::Moment &m = m_as.moment(t);
+        return straight(back(m.turns[static_cast<size_t>(m_as.m_rig.joints[p].above)]) * m.turns[p]);
+    }
+    void Whole::place(double x, double z, double way, double when)
+    {
+        m_as.place(x, z, way, std::clamp(when / m_as.m_seconds, 0.0, 1.0));
+        m_time = when, m_way = way, m_yaw = m_as.yawAt(when), m_pain = m_effort = 0, m_surprised = 0, m_calm = 0, m_caught = false;
+        m_from = Vec3{x, 0, z} - this->placed(when);
+    }
+    void Whole::begins(double when)
+    {
+        // It turns and moves the motion to where the hips are, so that only what has to change does
+        const Rig::Part &hips = m_as.m_rig.parts[0];
+        const Quat is = straight(hips.turn * m_as.m_facing), wants_ = m_as.moment(when).turns[0];
+        const Quat off = straight(is * back(wants_));
+        m_time = when, m_yaw = m_as.yawAt(when);
+        m_way = -2 * std::atan2(off.y, off.w); // The part of that which is about up
+        m_from = {};
+        m_from = Vec3{hips.at.x, 0, hips.at.z} - this->placed(when);
+    }
+    void Whole::feel(std::vector<float> &out) const
+    {
+        const Rig &r = m_as.m_rig;
+        const Rig::Part &hips = r.parts[0];
+        const Quat home = back(straight(hips.turn * m_as.m_facing));
+        out.clear();
+        const auto put = [&](Vec3 v, double k) { out.push_back(static_cast<float>(v.x * k)), out.push_back(static_cast<float>(v.y * k)), out.push_back(static_cast<float>(v.z * k)); };
+        put(turned(home, Vec3{0, 1, 0}), 1), put(turned(home, hips.speed), 0.06), put(turned(home, hips.spin), 0.2);
+        out.push_back(static_cast<float>((hips.at.y - r.ground(hips.at.x, hips.at.z)) / Follower::TALL));
+        for (double h : m_how) out.push_back(static_cast<float>(h));
+        std::vector<double> press(m_parts, 0);
+        for (const auto *corners : {&r.feet, &r.rest})
+            for (const Rig::Corner &c : *corners) press[static_cast<size_t>(c.part)] += c.press;
+        const double weight = r.mass() * Follower::GRAVITY;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const Vec3 at = r.parts[p].at;
+            out.push_back(static_cast<float>((at.y - r.ground(at.x, at.z)) / Follower::TALL)), out.push_back(static_cast<float>(std::min(2.0, press[p] / weight)));
+        }
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            const Rig::Part &above = r.parts[static_cast<size_t>(r.joints[p].above)];
+            put(asVector(this->bend(p)), 1), put(turned(back(straight(above.turn * m_as.m_facing)), r.parts[p].spin - above.spin), 0.1);
+            const Vec3 at = turned(home, r.parts[p].at - hips.at);
+            out.push_back(static_cast<float>(at.y / Follower::TALL)), out.push_back(static_cast<float>(r.joints[p].strained));
+        }
+        if (m_alone) { out.resize(static_cast<size_t>(this->senses()), 0.0f); return; }
+        for (const double later : {TICK, 0.3})
+        {
+            const double t = m_waits ? m_time : m_as.m_loops ? m_time + later : std::min(m_time + later, m_as.m_seconds);
+            for (size_t p = 1; p < m_parts; ++p) put(asVector(straight(back(this->bend(p)) * this->bent(p, t))), 1);
+            const Want w = this->wants(0, t);
+            put(asVector(straight(home * w.turn)), 1), put(turned(home, w.at - hips.at), 0.2);
+            out.push_back(static_cast<float>(later));
+        }
+    }
+    static Vec3 flat(Vec3 v) { return {v.x, 0, v.z}; }
+    Vec3 Whole::leans() const
+    {
+        const Rig &r = m_as.m_rig;
+        Vec3 is, goes, feet;
+        double all = 0;
+        for (const Rig::Part &p : r.parts) is = is + p.at * (1 / p.lighter), goes = goes + p.speed * (1 / p.lighter), all += 1 / p.lighter;
+        for (size_t f : m_feet) feet = feet + r.parts[f].at * (1.0 / static_cast<double>(m_feet.size()));
+        return flat(turned(about(Vec3{0, 1, 0}, m_way + m_as.yawAt(m_time) - m_yaw), (is + goes * std::sqrt(Follower::TALL / Follower::GRAVITY)) * (1 / all) - feet));
+    }
+    Vec3 Whole::expects(double t) const
+    {
+        if (!m_expects.empty()) // Between two moments of the plan
+        {
+            const double at = std::clamp(t / TICK / m_plan->window, 0.0, static_cast<double>(m_expects.size() - 1));
+            const auto k = std::min(m_expects.size() - 1, static_cast<size_t>(at));
+            return m_expects[k] + (m_expects[std::min(k + 1, m_expects.size() - 1)] - m_expects[k]) * (at - static_cast<double>(k));
+        }
+        const Follower::Moment &m = m_as.moment(t);
+        Vec3 feet;
+        for (size_t f : m_feet) feet = feet + m.at[f] * (1.0 / static_cast<double>(m_feet.size()));
+        return flat(m.middle + m.goes * std::sqrt(Follower::TALL / Follower::GRAVITY) - feet);
+    }
+    double Whole::startle() const
+    {
+        const Follower::Moment &m = m_as.moment(m_time);
+        const Vec3 goes = m_waits || m_caught || this->ended() ? m.goes * std::sqrt(Follower::TALL / Follower::GRAVITY) : Vec3{};
+        return length(this->leans() - this->expects(m_time) + flat(goes));
+    }
+    void Whole::follows(std::shared_ptr<const Plan> plan)
+    {
+        m_plan = std::move(plan), m_expects.clear();
+        if (!m_plan) return;
+        const Kept now = this->keep();
+        for (size_t k = 0; k < m_plan->states.size(); ++k) this->place(m_plan->states[k], static_cast<double>(k) * m_plan->window * TICK), m_expects.push_back(this->leans());
+        this->returns(now);
+    }
+    bool Whole::up() const { const Rig::Part &h = m_as.m_rig.parts[0]; return h.at.y - m_as.m_rig.ground(h.at.x, h.at.z) > 9; }
+    // Surprise is weight that goes somewhere else than expected, whatever the reason is. It comes at once and goes slowly.
+    double Whole::fits() const
+    {
+        if (!m_plan || m_plan->states.size() < 6) return m_time;
+        const auto &parts = m_as.m_rig.parts;
+        const Vec3 leans = this->leans();
+        double least = 1e18, when = m_time;
+        for (size_t k = 0; k + 5 < m_plan->states.size(); ++k)
+        {
+            const float *v = m_plan->states[k].data();
+            const auto turn = [&](size_t p) { return straight(Quat{v[13 * p + 6], v[13 * p + 3], v[13 * p + 4], v[13 * p + 5]}); };
+            double off = 0.15 * length(leans - m_expects[k]) + 0.02 * std::abs(parts[0].at.y - v[1]);
+            for (size_t p = 1; p < m_parts; ++p)
+            {
+                const auto a = static_cast<size_t>(m_as.m_rig.joints[p].above);
+                const double w = m_limb[p] == 1 || m_limb[p] == 2 ? 1 : 0.3, d = apart(straight(back(parts[a].turn) * parts[p].turn), straight(back(turn(a)) * turn(p)));
+                off += w * m_size[p] * d * d * 4;
+            }
+            if (off < least) least = off, when = static_cast<double>(k) * m_plan->window * TICK;
+        }
+        return when;
+    }
+    void Whole::startles()
+    {
+        static const double STARTLES = std::getenv("STARTLES") ? std::atof(std::getenv("STARTLES")) : 1.5, CALMS = STARTLES * 0.45;
+        const bool low = m_as.moment(m_time).low > 0.4; // Who lies or falls anyway, on purpose, has nothing to catch
+        const double tips = low ? 0 : this->startle();
+        if (tips > STARTLES) m_caught = true, m_calm = 0;
+        else if (m_caught && tips < CALMS && ++m_calm > 6) m_caught = false, this->begins(this->fits()); // And they go on where they fit in best
+        else if (tips >= CALMS) m_calm = 0;
+        m_surprised = std::clamp(m_surprised + (m_caught ? 0.5 : -0.12), 0.0, 1.0);
+        if (m_caught) this->begins(m_time); // It goes on from wherever this ends
+    }
+    void Whole::act(const float *muscles)
+    {
+        std::vector<float> reflex;
+        if (m_born && !m_alone) this->startles();
+        if (m_born && m_surprised > 0)
+        {
+            std::vector<float> senses;
+            const bool was = m_alone;
+            m_alone = true, this->feel(senses), m_alone = was;
+            reflex.resize(static_cast<size_t>(this->muscles())), m_born->think(senses.data(), reflex.data());
+        }
+        const bool waits = m_waits || m_caught;
+        std::vector<float> all(muscles, muscles + this->muscles());
+        if (m_plan && !m_plan->does.empty())
+        {
+            const auto &d = m_plan->does[std::min(m_plan->does.size() - 1, static_cast<size_t>(m_time / TICK / m_plan->window + 0.01))];
+            for (size_t i = 0; i < all.size(); ++i) all[i] += d[i];
+        }
+        muscles = all.data();
+        Rig &r = m_as.m_rig;
+        const Quat home = m_as.m_facing, away = back(home);
+        const double t = m_as.m_loops ? m_time + TICK : std::min(m_time + TICK, m_as.m_seconds);
+        const double to = waits ? m_time : t;
+        std::array<double, LIMBS> tense; // A muscle that has nothing to do is soft, and then a back lies on whatever is under it
+        m_tense = 0;
+        for (size_t l = 0; l < tense.size(); ++l)
+        {
+            const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 - 2 * m[3 * (m_parts - 1) + l])); };
+            tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - m_surprised) + how(reflex.data()) * m_surprised, m_tense += tense[l] / LIMBS;
+        }
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            const float *m = muscles + 3 * (p - 1);
+            const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
+            const auto l = static_cast<size_t>(m_limb[p]);
+            r.joints[p].strong = m_strong[p] * m_how[l] * tense[l], r.joints[p].stiff = m_stiff[p] * std::sqrt(m_how[l]) * tense[l];
+            Quat does = straight((m_alone ? Quat{} : this->bent(p, to)) * fromVector({much(m[0]), much(m[1]), much(m[2])}));
+            if (!reflex.empty())
+            {
+                const float *q = &reflex[3 * (p - 1)];
+                const Quat own = fromVector({much(q[0]), much(q[1]), much(q[2])});
+                does = straight(does * fromVector(asVector(straight(back(does) * own)) * m_surprised));
+            }
+            r.joints[p].aim = straight(home * does * away);
+        }
+        if (m_born && !m_caught) // Where on the ground it happens doesn't matter to them, only how
+        {
+            const Vec3 off = flat(r.parts[0].at - this->wants(0, m_time).at);
+            m_from = m_from + off * 0.04;
+        }
+        if (!waits)
+        {
+            const Follower::Moment &m = m_as.moment(m_time);
+            m_from = m_from + turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw)), m.goes) * (t - m_time);
+            m_time = t;
+        }
+        double spent = 0, hurts = 0;
+        m_hits.assign(m_parts, 0);
+        std::vector<double> falls(r.rest.size() + r.feet.size());
+        for (int f = 0; f < FRAMES; ++f)
+        {
+            size_t i = 0;
+            for (const auto *corners : {&r.rest, &r.feet})
+                for (const Rig::Corner &c : *corners) { const Rig::Part &q = r.parts[static_cast<size_t>(c.part)]; falls[i++] = c.press > 0 ? 0 : -(q.speed + cross(q.spin, turned(q.turn, c.at - q.center))).y; }
+            Rig::step({&r}, {1}, {}, Follower::FRAME, 14);
+            i = 0;
+            for (const auto *corners : {&r.rest, &r.feet})
+                for (const Rig::Corner &c : *corners) { double &h = m_hits[static_cast<size_t>(c.part)]; if (c.press > 0) h = std::max(h, falls[i]); ++i; }
+            spent += r.spent;
+            for (size_t p = 1; p < m_parts; ++p) hurts += r.joints[p].strained / FRAMES;
+        }
+        m_effort = spent / FRAMES / (r.mass() * Follower::GRAVITY * Follower::TALL), m_pain = hurts;
+    }
+    double Whole::harm() const
+    {
+        double sum = 0;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const std::string plain = m_names[p].substr(0, m_names[p].find('.'));
+            double w = plain == "head" ? 3 : plain == "neck" || plain == "nape" ? 3 : plain == "chest" ? 1 : plain == "spine" || plain == "belly" ? 0.8 : plain == "hips" ? 0.6 : plain == "upperarm" ? 0.3 : plain == "thigh" ? 0.2 : plain == "forearm" || plain == "shin" ? 0.1 : 0.04;
+            if (plain == "head" && turned(straight(m_as.m_rig.parts[p].turn * m_as.m_facing), Vec3{1, 0, 0}).y < -0.5) w = 4; // Least of all on the face
+            const double hard = std::max(0.0, m_hits[p] - 3) / 30;
+            sum += w * hard * (1 + 0.3 * hard);
+        }
+        return sum;
+    }
+    double Whole::tips() const
+    {
+        const Rig &r = m_as.m_rig;
+        const Follower::Moment &m = m_as.moment(m_time);
+        const Quat faces = about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw));
+        const double soon = std::sqrt(Follower::TALL / Follower::GRAVITY);
+        Vec3 is, goes;
+        double all = 0;
+        for (const Rig::Part &p : r.parts) is = is + p.at * (1 / p.lighter), goes = goes + p.speed * (1 / p.lighter), all += 1 / p.lighter;
+        is = is * (1 / all), goes = goes * (1 / all);
+        const Vec3 off = is + goes * soon - (m_from + turned(faces, m.middle)) - (this->ended() || m_waits ? Vec3{} : turned(faces, m.goes) * soon);
+        return std::hypot(off.x, off.z);
+    }
+    double Whole::off() const
+    {
+        double sum = 0;
+        for (size_t p = 0; p < m_parts; ++p) sum += m_size[p] * length(this->wants(p, m_time).at - m_as.m_rig.parts[p].at);
+        return sum;
+    }
+    std::string Whole::why() const
+    {
+        const Rig::Part &h = m_as.m_rig.parts[0];
+        const Want w = this->wants(0, m_time);
+        double a = 0;
+        for (size_t p = 1; p < m_parts; ++p) a += m_size[p] * apart(this->bend(p), this->bent(p, m_time));
+        char out[160];
+        std::snprintf(out, sizeof out, "%.1f off: %.1f along the ground, %.1f too high, turned %.0f, bends %.0f", this->off(), std::hypot(h.at.x - w.at.x, h.at.z - w.at.z), h.at.y - w.at.y, apart(straight(h.turn * m_as.m_facing), w.turn) * 57.3, a * 57.3);
+        return out;
+    }
+    double Whole::well() const
+    {
+        const Rig &r = m_as.m_rig;
+        double turns = 0, places = 0;
+        const Want hips = this->wants(0, m_time);
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const Want w = p ? this->wants(p, m_time) : hips;
+            const double a = p ? apart(this->bend(p), this->bent(p, m_time)) : 0;
+            const Vec3 d = (w.at - hips.at) - (r.parts[p].at - r.parts[0].at);
+            turns += m_size[p] * a * a, places += m_size[p] * dot(d, d);
+        }
+        const double lies = apart(straight(r.parts[0].turn * m_as.m_facing), hips.turn), high = r.parts[0].at.y - hips.at.y, far = std::hypot(r.parts[0].at.x - hips.at.x, r.parts[0].at.z - hips.at.z);
+        const Follower::Moment &m = m_as.moment(m_time);
+        const Vec3 goes = turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw)), this->ended() ? Vec3{} : m.goes), fast = Vec3{r.speed().x, 0, r.speed().z} - goes;
+        return 0.35 * std::exp(-4 * turns) + 0.2 * std::exp(-0.12 * places) + 0.2 * std::exp(-2 * lies * lies) + 0.1 * std::exp(-0.15 * high * high) + 0.08 * std::exp(-0.03 * far * far) + 0.07 * std::exp(-0.01 * dot(fast, fast));
+    }
+}

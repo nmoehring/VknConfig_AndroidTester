@@ -1,0 +1,25 @@
+motion 踊る・原版 / おどる / Original dance
+seconds 2
+loop
+
+move side 0 9 90
+bone hips lean 0 9 90
+bone hips turn 0 14 0
+bone chest lean 0 10 270
+bone chest turn 0 16 180 0 0 0 0 6 90
+bone head lean 0 8 90
+bone head swing 0 0 0 0 0 0 0 9 0
+bone thigh.l swing 14 10 90 0 0 0 0 6 90
+bone thigh.l lean -7 9 270
+bone shin.l swing -16 12 270 0 0 0 0 9 270
+bone thigh.r swing 14 10 270 0 0 0 0 6 90
+bone thigh.r lean 7 9 270
+bone shin.r swing -16 12 90 0 0 0 0 9 270
+bone upperarm.l lean -70 45 90
+bone upperarm.l swing 20
+bone forearm.l lean -110 60 90
+bone forearm.l swing 40 0 0 0 0 0 0 14 0
+bone upperarm.r lean 70 45 90
+bone upperarm.r swing 20
+bone forearm.r lean 110 60 90
+bone forearm.r swing 40 0 0 0 0 0 0 14 0
