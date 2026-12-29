@@ -9,7 +9,7 @@
 #
 # Safe to run again: it goes on from wherever it stopped.
 set -euo pipefail
-REPO_ID=992951926 # nmoehring/VknConfig_AndroidTester. A number can't be taken over by renaming.
+REPO_ID=992951926 # nmoehring/Graphilator, once VknConfig_AndroidTester. A number can't be taken over by renaming.
 BRANCH=android-voxel
 KEPT="$HOME/chaoscake-play-project"
 

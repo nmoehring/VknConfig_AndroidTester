@@ -283,7 +283,7 @@ TEST(Ruin, WhatLandsHardGoesToPieces)
 TEST(GuidesTest, EveryExampleInThemGrows)
 {
     const std::string here = __FILE__;
-    std::ifstream in{here.substr(0, here.find_last_of("/\\") + 1) + "../docs/GUIDES.md"};
+    std::ifstream in{here.substr(0, here.find_last_of("/\\") + 1) + "../../docs/GUIDES.md"};
     std::stringstream all;
     all << in.rdbuf();
     const std::string s = all.str();

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds look, if it isn't there yet or the engine changed, and runs it: tools/look.sh place.txt picture.ppm
-# It needs only a C++20 compiler. See docs/FOR_AIS.md.
+# It needs only a C++20 compiler. See docs/FOR_AIS.md at the top.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"; O="${TMPDIR:-/tmp}/voxigen-look"; mkdir -p "$O"
 if [ ! -x "$O/look" ] || [ -n "$(find "$HERE/.." -name 'Vox*.[ch]pp' -newer "$O/look" | head -1)" ] || [ "$HERE/look.cpp" -nt "$O/look" ]; then

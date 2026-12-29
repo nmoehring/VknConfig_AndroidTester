@@ -8,7 +8,7 @@ Chaos Cake. Everything in it is made with the same tools that anyone who has it 
 | [CAPABILITIES.md](CAPABILITIES.md) | what it can do today, what is being built, and where the limits are |
 | [GUIDES.md](GUIDES.md) | making something, step by step: a program, a world, a model, a motion, a character |
 | [HISTORY.md](HISTORY.md) | how it came to be, and what was learned on the way |
-| [../Voxigen/recipes/LANGUAGE.md](../Voxigen/recipes/LANGUAGE.md) | every word of the language that places, programs and motions are written in |
+| [LANGUAGE.md](../engine/Voxigen/recipes/LANGUAGE.md) | every word of the language that places, programs and motions are written in |
 | [FOR_AIS.md](FOR_AIS.md) | if you are an AI: the direct way, without the app |
 | [HOW_IT_WORKS.md](HOW_IT_WORKS.md) | the ideas behind it, and why it is done like that |
 

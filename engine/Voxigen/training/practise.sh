@@ -95,11 +95,11 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-stumble) IDS="91_59 91_09";;
         lesson-reflex*) IDS="77_02 07_01 35_01 69_18 104_19 140_01 111_03"; REFLEX=1; export REFLEX;;
     esac
-    git clone -q --depth 1 -b android-voxel https://github.com/nmoehring/VknConfig_AndroidTester /tmp/app
+    APP=$(cd -P ../../.. && pwd -P) # The recordings are with the app
     mkdir -p /tmp/bvh /tmp/o /tmp/plans
-    for i in $IDS; do case $i in *.txt) echo "$(cd .. && pwd)/recipes/motions/$i" >> /tmp/list; continue;; esac; if node unpack.mjs /tmp/app/web /tmp/bvh "$i"; then
+    for i in $IDS; do case $i in *.txt) echo "$(cd .. && pwd)/recipes/motions/$i" >> /tmp/list; continue;; esac; if node unpack.mjs "$APP"/web /tmp/bvh "$i"; then
         # Only the longest stretch without a jump in it
-        echo "/tmp/bvh/$i.bvh $(awk -v i="$i" '$1 == i { for (k = 2; k <= NF; ++k) { split($k, a, "-"); if (a[2] - a[1] > most) { most = a[2] - a[1]; best = a[1] " " a[2] } } print best }' /tmp/app/web/cmu/clean.txt)" >> /tmp/list; fi; done
+        echo "/tmp/bvh/$i.bvh $(awk -v i="$i" '$1 == i { for (k = 2; k <= NF; ++k) { split($k, a, "-"); if (a[2] - a[1] > most) { most = a[2] - a[1]; best = a[1] " " a[2] } } print best }' "$APP"/web/cmu/clean.txt)" >> /tmp/list; fi; done
     cat /tmp/list
     cd ..
     for f in *.cpp; do [ $f = VoxRenderer.cpp ] || echo "$f"; done | xargs -P4 -I{} sh -c 'g++ -std=c++20 -O3 -march=native -Iinclude -include algorithm -include cstdint -w -c {} -o /tmp/o/{}.o'

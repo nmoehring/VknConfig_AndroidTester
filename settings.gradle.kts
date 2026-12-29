@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VknConfig"
+rootProject.name = "Graphilator"
 include(":app")
  

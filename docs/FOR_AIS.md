@@ -7,10 +7,10 @@ only short, and says things that they would see on the screen.
 
 Everything is text: places, programs, models and motions. You don't need the app, or to press anything in it.
 
-    Voxigen/tools/look.sh place.txt picture.ppm               # grows it, says what is wrong, and draws it
-    Voxigen/tools/look.sh place.txt inside.ppm --cut y 34 --from 40 50      # without what is above y 34, from higher up
-    Voxigen/tools/look.sh program.txt after.ppm --press f1 3 --set steps 12     # after three presses, with a slider changed
-    Voxigen/tools/look.sh motion.txt                          # motions are read, and not drawn yet
+    engine/Voxigen/tools/look.sh place.txt picture.ppm               # grows it, says what is wrong, and draws it
+    engine/Voxigen/tools/look.sh place.txt inside.ppm --cut y 34 --from 40 50      # without what is above y 34, from higher up
+    engine/Voxigen/tools/look.sh program.txt after.ppm --press f1 3 --set steps 12     # after three presses, with a slider changed
+    engine/Voxigen/tools/look.sh motion.txt                          # motions are read, and not drawn yet
 
 It needs a C++20 compiler and nothing else. The first time takes half a minute, to build. It writes one line of JSON:
 
@@ -22,8 +22,8 @@ that it is done, from two sides and from inside. That a text is `good` only mean
 
 ## What to read
 
-1. [LANGUAGE.md](../Voxigen/recipes/LANGUAGE.md). All of it: it is the whole language.
-2. The recipe in `Voxigen/recipes/` that is most like what you were asked for.
+1. [LANGUAGE.md](../engine/Voxigen/recipes/LANGUAGE.md). All of it: it is the whole language.
+2. The recipe in `engine/Voxigen/recipes/` that is most like what you were asked for.
 3. [CAPABILITIES.md](CAPABILITIES.md), for what isn't there yet. Don't promise that.
 
 ## What goes wrong most
@@ -53,6 +53,6 @@ each of them, that can be shown, copied and pasted next to the setting itself, s
 
 ## In the code
 
-Engine in `Voxigen/`, tests in `tests/`, how the nerves are taught in `Voxigen/training/`. The app's screens are in the repository
-VknConfig_AndroidTester, in `web/`. The examples in GUIDES.md are run by the tests. If you add a word to the language, add it to LANGUAGE.md in the
+Engine in `engine/Voxigen/`, tests in `engine/tests/`, how the nerves are taught in `engine/Voxigen/training/`. The app's screens are in
+`web/`, and the thin Android app around them in `app/`. The examples in GUIDES.md are run by the tests. If you add a word to the language, add it to LANGUAGE.md in the
 same change.

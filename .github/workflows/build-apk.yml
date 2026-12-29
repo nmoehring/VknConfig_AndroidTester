@@ -8,6 +8,8 @@ name: Build app
 
 on:
   push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md", "engine/**"] # The page brings the engine along, already compiled
   workflow_dispatch:
     inputs:
       release:
@@ -116,7 +118,7 @@ jobs:
           name: screenshots
           path: shots
 
-  # Only when asked to, only from this branch, and only what has just passed.
+  # Only when asked to, only from this branch (it is the one that Google lets in, and follows main), and only what has just passed.
   release:
     needs: try-it
     if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/android-voxel'

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Compiles Voxigen for the browser. Needs Emscripten, and the engine's folder as the argument.
+# Compiles Voxigen for the browser. Needs Emscripten. The engine is in ../engine, unless another folder is given.
 set -euo pipefail
-ENGINE=$(realpath "${1:-../app/src/main/cpp/VknConfig_SubModule}")
+ENGINE=$(realpath "${1:-$(dirname "$0")/../engine}")
 cd "$(dirname "$0")"
 em++ -std=c++20 -O3 -fwasm-exceptions -I"$ENGINE" voxigen_web.cpp "$ENGINE"/Voxigen/VoxDag.cpp "$ENGINE"/Voxigen/VoxGrowth.cpp \
     "$ENGINE"/Voxigen/VoxMesh.cpp "$ENGINE"/Voxigen/VoxLand.cpp "$ENGINE"/Voxigen/VoxSculpt.cpp "$ENGINE"/Voxigen/VoxAlgebra.cpp "$ENGINE"/Voxigen/VoxWalker.cpp \

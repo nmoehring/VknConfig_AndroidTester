@@ -43,6 +43,12 @@ with no resets, and curiosity to decide what is next. For that the body got 21 j
 nerves for all of it. All 2,548 recordings from Carnegie Mellon came with the app. People got faces and fingers. How a place looks became part
 of its own text, and the last of the Vulkan code left the app. It is still in the engine, for when it is needed.
 
+## 29 December: one project
+
+Engine and app had a repository each. Now they are one, Graphilator, with Voxigen in `engine/` and all of its history since the first commit
+in November 2024. Bodies got reflexes of their own underneath everything they learn, and a surprise that lets the rest wait. For a while they were
+startled by their own steps, because surprise had been about where they stood, and not about what they expected to feel.
+
 ## Who made it
 
 The ideas, the direction and the taste are Nathan Moehring's. Most of the code since December 2026 was written by Claude, an AI by
