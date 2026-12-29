@@ -21,13 +21,28 @@ int main(int count, char **args)
     for (auto &b : bodies) b.resize(lessons.size());
     std::vector<Life> lives(static_cast<size_t>(LIVES));
     const Whole sample{who, lessons[0].motion};
-    const int S = sample.senses(), M = sample.muscles(), wide = static_cast<int>(env("WIDE", 256));
+    const int S = sample.senses(), CHORDED = env("CHORDS", 0) > 0, M = sample.muscles() + (CHORDED ? Whole::chords() : 0), wide = static_cast<int>(env("WIDE", 256));
     Net acts, hopes;
     acts.begin({S, wide, wide, M}, random, 0.01f), hopes.begin({S, wide, wide, 1}, random, 0.1f);
     double seen = 1e-3;
     int settles = 0;
     std::vector<double> mean(static_cast<size_t>(S), 0), square(static_cast<size_t>(S), 1e-3);
-    if (Brain old; count > 3 && read(old, args[3]) && old.sizes == acts.sizes)
+    const auto fits = [&](Brain &b) // Who knew no chords says the same as before, only louder, and is silent on them
+    {
+        if (CHORDED && b.sizes.back() == sample.muscles())
+        {
+            const auto from = static_cast<size_t>(b.sizes[b.sizes.size() - 2]), to = static_cast<size_t>(b.sizes.back()), more = static_cast<size_t>(Whole::chords());
+            const size_t at = b.weights.size() - to * (from + 1), joints = to - Whole::LIMBS;
+            std::vector<float> own(b.weights.end() - static_cast<std::ptrdiff_t>(to), b.weights.end());
+            for (size_t i = 0; i < joints; ++i) { own[i] /= 0.35f; for (size_t k = 0; k < from; ++k) b.weights[at + i * from + k] /= 0.35f; }
+            b.weights.resize(at + to * from), b.weights.resize(at + (to + more) * from, 0.0f);
+            b.weights.insert(b.weights.end(), own.begin(), own.end()), b.weights.resize(b.weights.size() + more, 0.0f);
+            b.sizes.back() = M;
+        }
+        return b.sizes == acts.sizes;
+    };
+    Brain old;
+    if (count > 3 && read(old, args[3]) && fits(old))
     {
         acts.weights = old.weights, seen = 2e5, settles = static_cast<int>(1e5 / (LIVES * LONG)) + 2;
         for (int i = 0; i < S; ++i) mean[static_cast<size_t>(i)] = old.mean[static_cast<size_t>(i)], square[static_cast<size_t>(i)] = seen * old.wide[static_cast<size_t>(i)] * old.wide[static_cast<size_t>(i)];
@@ -79,7 +94,7 @@ int main(int count, char **args)
             double at = std::uniform_real_distribution<double>{0, all}(l.random);
             for (l.lesson = 0; l.lesson + 1 < lessons.size() && (at -= lessons[l.lesson].tempts()) > 0;) ++l.lesson;
         };
-        const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
+        const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->chorded(CHORDED), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
         l.lasts = l.waited = 0, l.well = 0, l.waits = false;
         if (was && u(0, 1) < ON && std::isfinite(was->off()))
         {
@@ -136,16 +151,17 @@ int main(int count, char **args)
     if (std::getenv("EXAM") && REFLEX) // The same falls for everybody
     {
         Brain b;
-        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        const bool has = read(b, args[2]) && fits(b);
         const int many = 300;
         std::vector<std::array<double, 5>> got(many);
         crew.each(many, [&](int i)
         {
             std::mt19937 r{static_cast<uint32_t>(i + 5000)};
             Whole w{LOOKS[static_cast<size_t>(i / 7) % 4], lessons[static_cast<size_t>(i) % lessons.size()].motion};
+            w.chorded(CHORDED);
             w.place(0, 0, 0, std::uniform_real_distribution<double>{0, w.seconds()}(r)), falls(w, r);
             std::vector<float> x, y(static_cast<size_t>(M), 0);
-            if (!has) for (size_t k = static_cast<size_t>(M) - Whole::LIMBS; k < y.size(); ++k) y[k] = static_cast<float>(env("TENSE", 0));
+            if (!has) for (size_t k = static_cast<size_t>(sample.muscles()) - Whole::LIMBS; k < static_cast<size_t>(sample.muscles()); ++k) y[k] = static_cast<float>(env("TENSE", 0));
             double head = 0, trunk = 0, hands_ = 0, harm = 0;
             for (int t = 0; t < 75; ++t)
             {
@@ -165,7 +181,7 @@ int main(int count, char **args)
     if (std::getenv("UP")) // Shoved to all sides in every half second: who is still on their feet three seconds later, and who has gone on to the end?
     {
         Brain b;
-        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        const bool has = read(b, args[2]) && fits(b);
         const bool reflexes = born && !std::getenv("NOREFLEX");
         for (const double hard : {0.0, 2.0, 4.0, 8.0, 14.0, 22.0})
         {
@@ -180,7 +196,8 @@ int main(int count, char **args)
                 crew.each(many, [&](int i)
                 {
                     Whole w{who, l.motion};
-                    w.follows(l.plan);
+            w.chorded(CHORDED);
+                    w.chorded(CHORDED), w.follows(l.plan);
                     const int dirs = hard > 0 ? 4 : 1;
                     const auto k = std::min(l.plan->does.size() - 1, static_cast<size_t>(i / dirs * 0.5 / Whole::TICK / l.plan->window));
                     w.place(l.plan->states[k], static_cast<double>(k) * l.plan->window * Whole::TICK);
@@ -208,11 +225,12 @@ int main(int count, char **args)
     if (std::getenv("EXAM")) // Without any shaking, from every second of each: how long it lasts and what goes wrong then
     {
         Brain b;
-        const bool has = read(b, args[2]) && b.sizes == acts.sizes;
+        const bool has = read(b, args[2]) && fits(b);
         std::vector<float> x, y(static_cast<size_t>(M), 0);
         for (const Lesson &l : lessons)
         {
             Whole w{who, l.motion};
+            w.chorded(CHORDED);
             w.follows(l.plan);
             for (double at = 0; at < std::min(l.ends, w.seconds()) - 0.5; at += 1)
             {

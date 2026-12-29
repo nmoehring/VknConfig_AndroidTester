@@ -1,88 +1,88 @@
 {
-  "about": "Surprise is about what they expect to feel. How much should somebody trust a movement while they practise it? And the first jumps, marches and rolls.",
+  "about": "Do chords, joints that move together, make learning faster? Each with and without them, from what they know and from nothing.",
   "tasks": [
     {
       "name": "walk",
-      "what": "lesson-born-walk-many",
-      "soft": 0.08,
-      "seed": 60,
-      "minutes": 68
-    },
-    {
-      "name": "walk-3",
-      "what": "lesson-born-walk-trust3-many",
-      "soft": 0.08,
-      "seed": 61,
-      "minutes": 68
-    },
-    {
-      "name": "walk-5",
       "what": "lesson-born-walk-trust5-many",
       "soft": 0.08,
-      "seed": 62,
+      "seed": 72,
       "minutes": 68
     },
     {
-      "name": "loop-3",
-      "what": "lesson-born-loop-trust3-many",
+      "name": "walk-chords",
+      "what": "lesson-born-walk-chords-trust5-many",
       "soft": 0.08,
-      "seed": 63,
+      "seed": 72,
       "minutes": 68
     },
     {
-      "name": "loop-5",
-      "what": "lesson-born-loop-trust5-many",
-      "soft": 0.08,
-      "seed": 64,
-      "minutes": 68
-    },
-    {
-      "name": "stand-3",
-      "what": "lesson-born-stand-trust3-many",
-      "soft": 0.08,
-      "seed": 65,
-      "minutes": 68
-    },
-    {
-      "name": "turn-3",
-      "what": "lesson-born-turn-trust3-many",
-      "soft": 0.08,
-      "seed": 66,
-      "minutes": 68
-    },
-    {
-      "name": "march-3",
-      "what": "lesson-born-march-trust3-many",
-      "soft": 0.08,
-      "seed": 67,
-      "minutes": 68
-    },
-    {
-      "name": "jump-5",
-      "what": "lesson-born-jump-trust5-many",
-      "soft": 0.08,
-      "seed": 68,
-      "minutes": 68
-    },
-    {
-      "name": "floor-3",
-      "what": "lesson-born-floor-trust3-many",
-      "soft": 0.08,
-      "seed": 69,
-      "minutes": 68
-    },
-    {
-      "name": "stumble-3",
-      "what": "lesson-born-stumble-trust3-many",
-      "soft": 0.08,
-      "seed": 70,
-      "minutes": 68
-    },
-    {
-      "name": "all-3",
-      "what": "lesson-born-all-trust3-many",
+      "name": "walk-fresh",
+      "what": "lesson-born-walk-fresh-trust5-many",
       "soft": 0.08,
       "seed": 71,
+      "minutes": 68
+    },
+    {
+      "name": "walk-fresh-chords",
+      "what": "lesson-born-walk-fresh-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 71,
+      "minutes": 68
+    },
+    {
+      "name": "loop",
+      "what": "lesson-born-loop-trust5-many",
+      "soft": 0.08,
+      "seed": 72,
+      "minutes": 68
+    },
+    {
+      "name": "loop-chords",
+      "what": "lesson-born-loop-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 72,
+      "minutes": 68
+    },
+    {
+      "name": "stand-chords",
+      "what": "lesson-born-stand-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 86,
+      "minutes": 68
+    },
+    {
+      "name": "turn-chords",
+      "what": "lesson-born-turn-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 87,
+      "minutes": 68
+    },
+    {
+      "name": "jump-chords",
+      "what": "lesson-born-jump-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 88,
+      "minutes": 68
+    },
+    {
+      "name": "march-chords",
+      "what": "lesson-born-march-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 89,
+      "minutes": 68
+    },
+    {
+      "name": "sit-chords",
+      "what": "lesson-born-sit-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 90,
+      "minutes": 68
+    },
+    {
+      "name": "floor-chords",
+      "what": "lesson-born-floor-chords-trust5-many",
+      "soft": 0.08,
+      "seed": 91,
       "minutes": 68
     }
   ]

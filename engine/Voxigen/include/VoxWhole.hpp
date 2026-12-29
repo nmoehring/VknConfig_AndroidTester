@@ -59,6 +59,11 @@ namespace voxigen
         void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
         void feel(std::vector<float> &out) const;
         void act(const float *muscles);
+        /// Joints that move together. With chords there are as many more things to say after the muscles: how loud each chord is.
+        /// What is said to single muscles counts less then, as a correction.
+        void chorded(bool on) { m_chorded = on; }
+        static int chords();
+        std::vector<double> shape(double t) const; ///< How every joint is bent in the motion, in one row
         double well() const;    ///< How much it is like it should be, from 0 to 1
         double tips() const;    ///< How far its weight will soon be from where the motion has it: where it is, and where that is going
         double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
@@ -88,7 +93,7 @@ namespace voxigen
         std::vector<double> m_size, m_strong, m_stiff;
         std::vector<int> m_limb;
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
-        bool m_waits{false}, m_alone{false};
+        bool m_waits{false}, m_alone{false}, m_chorded{false};
         std::shared_ptr<const Brain> m_born;
         double m_surprised{0};
         int m_calm{0};

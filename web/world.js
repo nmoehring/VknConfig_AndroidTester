@@ -1495,7 +1495,7 @@ void main() {
       gl.uniform1i(retro.at.picture, 0); gl.uniform1i(retro.at.depth, 1);
       gl.uniform4f(retro.at.size, w, h, W, H);
       gl.uniform2f(retro.at.range, near, far);
-      gl.uniform4f(retro.at.rim, ...(globalThis.RIM ?? [0.10, 0.05, 0.13, 0.3]));
+      gl.uniform4f(retro.at.rim, ...[0.10, 0.05, 0.13, 0.3]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.activeTexture(gl.TEXTURE0);
       gl.enable(gl.DEPTH_TEST);

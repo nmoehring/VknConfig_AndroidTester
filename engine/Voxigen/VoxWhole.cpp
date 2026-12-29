@@ -1,4 +1,5 @@
 #include "include/VoxWhole.hpp"
+#include "include/VoxChords.hpp"
 #include "include/VoxShell.hpp"
 #include "include/VoxTurns.hpp"
 
@@ -394,6 +395,13 @@ namespace voxigen
         }
         return when;
     }
+    int Whole::chords() { return static_cast<int>(CHORDS.size()); }
+    std::vector<double> Whole::shape(double t) const
+    {
+        std::vector<double> all;
+        for (size_t p = 1; p < m_parts; ++p) { const Vec3 v = asVector(this->bent(p, t)); all.insert(all.end(), {v.x, v.y, v.z}); }
+        return all;
+    }
     void Whole::startles()
     {
         static const double STARTLES = std::getenv("STARTLES") ? std::atof(std::getenv("STARTLES")) : 1.5, CALMS = STARTLES * 0.45;
@@ -418,6 +426,13 @@ namespace voxigen
         }
         const bool waits = m_waits || m_caught;
         std::vector<float> all(muscles, muscles + this->muscles());
+        if (m_chorded)
+        {
+            const size_t joints = 3 * (m_parts - 1);
+            for (size_t i = 0; i < joints; ++i) all[i] *= 0.35f;
+            for (size_t k = 0; k < CHORDS.size(); ++k)
+                if (const float loud = muscles[static_cast<size_t>(this->muscles()) + k]; loud != 0) for (size_t i = 0; i < joints; ++i) all[i] += loud * CHORDS[k][i];
+        }
         if (m_plan && !m_plan->does.empty())
         {
             const auto &d = m_plan->does[std::min(m_plan->does.size() - 1, static_cast<size_t>(m_time / TICK / m_plan->window + 0.01))];

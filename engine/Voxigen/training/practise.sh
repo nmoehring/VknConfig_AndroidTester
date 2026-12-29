@@ -70,11 +70,14 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in
         *-born*) BORN=training/brains/reflex.brain; export BORN;; # With the reflexes underneath, and shoves now and then
     esac
+    case $1 in *-chords*) CHORDS=1; export CHORDS;; esac # Joints that move together, and small corrections
+    case $1 in *-fresh*) FRESH=1;; esac # From nothing
     case $1 in *-trust*) TRUST=$(echo "$1" | sed 's/.*-trust\([0-9]*\).*/\1/');; esac # How much they let happen while they practise, before reflexes take over
     case $1 in *-many*) LIVES=256; export LIVES;; esac
     case $1 in
         lesson-map-*) IDS=$(awk -v n="${1#lesson-map-}" 'NR % 3 == n' tries.txt);;
-        lesson-born-jump*) IDS="118_05 105_41 83_49 118_01"; FROM=training/brains/stand.brain;;
+        lesson-born-sit*) IDS="114_16 14_31 23_02"; FROM=training/brains/stand.brain;;
+        lesson-born-jump*) IDS="118_05 105_41 83_49 118_01"; FROM=training/brains/jump.brain;;
         lesson-born-floor*) IDS="113_08 111_21 140_03 111_07"; FROM=training/brains/up.brain;;
         lesson-born-march*) IDS="113_09 20_06 142_22 105_07"; FROM=training/brains/walk.brain;;
         lesson-born-walk*) IDS="stroll.txt 35_01 104_19 07_01"; FROM=training/brains/walk.brain;;
@@ -95,6 +98,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-stumble) IDS="91_59 91_09";;
         lesson-reflex*) IDS="77_02 07_01 35_01 69_18 104_19 140_01 111_03"; REFLEX=1; export REFLEX;;
     esac
+    [ -z "$FRESH" ] || FROM=
     APP=$(cd -P ../../.. && pwd -P) # The recordings are with the app
     mkdir -p /tmp/bvh /tmp/o /tmp/plans
     for i in $IDS; do case $i in *.txt) echo "$(cd .. && pwd)/recipes/motions/$i" >> /tmp/list; continue;; esac; if node unpack.mjs "$APP"/web /tmp/bvh "$i"; then
