@@ -62,6 +62,11 @@ namespace voxigen
         /// Joints that move together. With chords there are as many more things to say after the muscles: how loud each chord is.
         /// What is said to single muscles counts less then, as a correction.
         void chorded(bool on) { m_chorded = on; }
+        /// And how loud a single joint's own correction is next to chords: hips, shoulders, neck and belly go every way, and keep all of theirs
+        float alone(size_t joint) const;
+        /// Reflexes always say what they would do, and the last things that nerves say are how much each limb should listen to them. Without
+        /// anything learned, that is as much as they are startled. So what protects them becomes a part of what they can do, or is held back.
+        void listens(bool on) { m_listens = on; }
         static int chords();
         std::vector<double> shape(double t) const; ///< How every joint is bent in the motion, in one row
         double well() const;    ///< How much it is like it should be, from 0 to 1
@@ -93,7 +98,7 @@ namespace voxigen
         std::vector<double> m_size, m_strong, m_stiff;
         std::vector<int> m_limb;
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
-        bool m_waits{false}, m_alone{false}, m_chorded{false};
+        bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false};
         std::shared_ptr<const Brain> m_born;
         double m_surprised{0};
         int m_calm{0};

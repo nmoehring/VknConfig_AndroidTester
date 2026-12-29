@@ -395,6 +395,11 @@ namespace voxigen
         }
         return when;
     }
+    float Whole::alone(size_t joint) const
+    {
+        const std::string p = turns::plain(m_names[joint]);
+        return p == "thigh" || p == "upperarm" || p == "neck" || p == "nape" || p == "belly" ? 1.0f : 0.35f;
+    }
     int Whole::chords() { return static_cast<int>(CHORDS.size()); }
     std::vector<double> Whole::shape(double t) const
     {
@@ -416,8 +421,23 @@ namespace voxigen
     void Whole::act(const float *muscles)
     {
         std::vector<float> reflex;
-        if (m_born && !m_alone) this->startles();
-        if (m_born && m_surprised > 0)
+        const bool listens = m_listens && m_born && !m_alone;
+        std::array<double, LIMBS> hears{};
+        if (listens)
+        {
+            const bool low = m_as.moment(m_time).low > 0.4;
+            const double startled = std::clamp(3 * ((low ? 0 : this->startle()) - 1.5), -4.0, 4.0);
+            double sum = 0;
+            for (size_t l = 0; l < LIMBS; ++l) hears[l] = 1 / (1 + std::exp(-startled - 2 * muscles[this->muscles() + (m_chorded ? chords() : 0) + static_cast<int>(l)])), sum += hears[l] / LIMBS;
+            m_surprised = sum;
+            const bool was = m_caught;
+            m_caught = was ? sum > 0.35 : sum > 0.6;
+            if (was && !m_caught) this->begins(this->fits());
+            else if (m_caught) this->begins(m_time);
+        }
+        else if (m_born && !m_alone) this->startles();
+        if (!listens) hears.fill(m_surprised);
+        if (m_born && (listens || m_surprised > 0))
         {
             std::vector<float> senses;
             const bool was = m_alone;
@@ -429,7 +449,7 @@ namespace voxigen
         if (m_chorded)
         {
             const size_t joints = 3 * (m_parts - 1);
-            for (size_t i = 0; i < joints; ++i) all[i] *= 0.35f;
+            for (size_t i = 0; i < joints; ++i) all[i] *= this->alone(i / 3 + 1);
             for (size_t k = 0; k < CHORDS.size(); ++k)
                 if (const float loud = muscles[static_cast<size_t>(this->muscles()) + k]; loud != 0) for (size_t i = 0; i < joints; ++i) all[i] += loud * CHORDS[k][i];
         }
@@ -448,7 +468,7 @@ namespace voxigen
         for (size_t l = 0; l < tense.size(); ++l)
         {
             const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 - 2 * m[3 * (m_parts - 1) + l])); };
-            tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - m_surprised) + how(reflex.data()) * m_surprised, m_tense += tense[l] / LIMBS;
+            tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - hears[l]) + how(reflex.data()) * hears[l], m_tense += tense[l] / LIMBS;
         }
         for (size_t p = 1; p < m_parts; ++p)
         {
@@ -461,7 +481,7 @@ namespace voxigen
             {
                 const float *q = &reflex[3 * (p - 1)];
                 const Quat own = fromVector({much(q[0]), much(q[1]), much(q[2])});
-                does = straight(does * fromVector(asVector(straight(back(does) * own)) * m_surprised));
+                does = straight(does * fromVector(asVector(straight(back(does) * own)) * hears[l]));
             }
             r.joints[p].aim = straight(home * does * away);
         }

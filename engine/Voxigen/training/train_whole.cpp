@@ -21,7 +21,7 @@ int main(int count, char **args)
     for (auto &b : bodies) b.resize(lessons.size());
     std::vector<Life> lives(static_cast<size_t>(LIVES));
     const Whole sample{who, lessons[0].motion};
-    const int S = sample.senses(), CHORDED = env("CHORDS", 0) > 0, M = sample.muscles() + (CHORDED ? Whole::chords() : 0), wide = static_cast<int>(env("WIDE", 256));
+    const int S = sample.senses(), CHORDED = env("CHORDS", 0) > 0, LISTENS = env("LISTENS", 0) > 0, M = sample.muscles() + (CHORDED ? Whole::chords() : 0) + (LISTENS ? Whole::LIMBS : 0), wide = static_cast<int>(env("WIDE", 256));
     Net acts, hopes;
     acts.begin({S, wide, wide, M}, random, 0.01f), hopes.begin({S, wide, wide, 1}, random, 0.1f);
     double seen = 1e-3;
@@ -29,12 +29,12 @@ int main(int count, char **args)
     std::vector<double> mean(static_cast<size_t>(S), 0), square(static_cast<size_t>(S), 1e-3);
     const auto fits = [&](Brain &b) // Who knew no chords says the same as before, only louder, and is silent on them
     {
-        if (CHORDED && b.sizes.back() == sample.muscles())
+        if (b.sizes.back() < M && (b.sizes.back() == sample.muscles() || (CHORDED && b.sizes.back() == sample.muscles() + Whole::chords())))
         {
-            const auto from = static_cast<size_t>(b.sizes[b.sizes.size() - 2]), to = static_cast<size_t>(b.sizes.back()), more = static_cast<size_t>(Whole::chords());
-            const size_t at = b.weights.size() - to * (from + 1), joints = to - Whole::LIMBS;
+            const auto from = static_cast<size_t>(b.sizes[b.sizes.size() - 2]), to = static_cast<size_t>(b.sizes.back()), more = static_cast<size_t>(M) - to;
+            const size_t at = b.weights.size() - to * (from + 1), joints = CHORDED && b.sizes.back() == sample.muscles() ? to - Whole::LIMBS : 0;
             std::vector<float> own(b.weights.end() - static_cast<std::ptrdiff_t>(to), b.weights.end());
-            for (size_t i = 0; i < joints; ++i) { own[i] /= 0.35f; for (size_t k = 0; k < from; ++k) b.weights[at + i * from + k] /= 0.35f; }
+            for (size_t i = 0; i < joints; ++i) { const float a = sample.alone(i / 3 + 1); own[i] /= a; for (size_t k = 0; k < from; ++k) b.weights[at + i * from + k] /= a; }
             b.weights.resize(at + to * from), b.weights.resize(at + (to + more) * from, 0.0f);
             b.weights.insert(b.weights.end(), own.begin(), own.end()), b.weights.resize(b.weights.size() + more, 0.0f);
             b.sizes.back() = M;
@@ -94,7 +94,7 @@ int main(int count, char **args)
             double at = std::uniform_real_distribution<double>{0, all}(l.random);
             for (l.lesson = 0; l.lesson + 1 < lessons.size() && (at -= lessons[l.lesson].tempts()) > 0;) ++l.lesson;
         };
-        const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->chorded(CHORDED), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
+        const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->chorded(CHORDED), b->listens(LISTENS), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
         l.lasts = l.waited = 0, l.well = 0, l.waits = false;
         if (was && u(0, 1) < ON && std::isfinite(was->off()))
         {
@@ -158,7 +158,7 @@ int main(int count, char **args)
         {
             std::mt19937 r{static_cast<uint32_t>(i + 5000)};
             Whole w{LOOKS[static_cast<size_t>(i / 7) % 4], lessons[static_cast<size_t>(i) % lessons.size()].motion};
-            w.chorded(CHORDED);
+            w.chorded(CHORDED), w.listens(LISTENS);
             w.place(0, 0, 0, std::uniform_real_distribution<double>{0, w.seconds()}(r)), falls(w, r);
             std::vector<float> x, y(static_cast<size_t>(M), 0);
             if (!has) for (size_t k = static_cast<size_t>(sample.muscles()) - Whole::LIMBS; k < static_cast<size_t>(sample.muscles()); ++k) y[k] = static_cast<float>(env("TENSE", 0));
@@ -196,8 +196,8 @@ int main(int count, char **args)
                 crew.each(many, [&](int i)
                 {
                     Whole w{who, l.motion};
-            w.chorded(CHORDED);
-                    w.chorded(CHORDED), w.follows(l.plan);
+            w.chorded(CHORDED), w.listens(LISTENS);
+                    w.chorded(CHORDED), w.listens(LISTENS), w.follows(l.plan);
                     const int dirs = hard > 0 ? 4 : 1;
                     const auto k = std::min(l.plan->does.size() - 1, static_cast<size_t>(i / dirs * 0.5 / Whole::TICK / l.plan->window));
                     w.place(l.plan->states[k], static_cast<double>(k) * l.plan->window * Whole::TICK);
@@ -230,7 +230,7 @@ int main(int count, char **args)
         for (const Lesson &l : lessons)
         {
             Whole w{who, l.motion};
-            w.chorded(CHORDED);
+            w.chorded(CHORDED), w.listens(LISTENS);
             w.follows(l.plan);
             for (double at = 0; at < std::min(l.ends, w.seconds()) - 0.5; at += 1)
             {
@@ -298,7 +298,7 @@ int main(int count, char **args)
                     well = 0.25 * std::clamp(hips.y / 13, 0.0, 1.0) - 0.4 * b.harm() - 0.15 * std::max(0.0, 2.5 - head.at.y) - 0.1 * flails - 0.004 * std::max(0.0, -head.speed.y) * std::clamp((12 - head.at.y) / 8, 0.0, 1.0);
                 }
                 gets[i] = static_cast<float>(well - 0.02 * std::min(1.0, b.pain()) - 0.01 * std::min(3.0, b.effort()) - 0.004 * std::min(9.0f, big) - 0.03 * b.tense());
-                if (born && !REFLEX) well = b.surprised() > 0.5 ? 0.3 * b.up() : well + 0.15 * std::exp(-1.0 * b.startle()), gets[i] += static_cast<float>(0.5 * (well - b.well()));
+                if (born && !REFLEX) well = !LISTENS && b.surprised() > 0.5 ? 0.3 * b.up() : well + 0.15 * std::exp(-1.0 * b.startle()), gets[i] += static_cast<float>(0.5 * (well - b.well()));
                 good_ += well, hurt_ += b.pain();
                 bool lost = !std::isfinite(off), done = false;
                 if (l.waits)
