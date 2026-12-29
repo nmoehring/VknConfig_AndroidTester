@@ -1118,6 +1118,22 @@ extern "C"
     }
     EMSCRIPTEN_KEEPALIVE float vox_puppet_hips() { return static_cast<float>(g_puppet.hips()); }
 
+    /// The lamps of the place: how many, and for each its middle (3, in the world), its colour (3), how far it reaches, whether it is a flame, and whether it can shine now
+    EMSCRIPTEN_KEEPALIVE const float *vox_place_lamps(float lift)
+    {
+        static std::vector<float> out;
+        out.assign(1, static_cast<float>(g_place->lamps().size()));
+        const auto on = g_place->shining();
+        for (size_t i = 0; i < on.size(); ++i)
+        {
+            const auto &l = g_place->lamps()[i];
+            const auto fine = static_cast<float>(g_place->fine());
+            const int c = vox_color(l.material);
+            for (float v : {(static_cast<float>(l.at[0]) + 0.5f) / fine, (static_cast<float>(l.at[1]) + 0.5f) / fine + lift, (static_cast<float>(l.at[2]) + 0.5f) / fine,
+                            static_cast<float>(c >> 16 & 255) / 255, static_cast<float>(c >> 8 & 255) / 255, static_cast<float>(c & 255) / 255, static_cast<float>(l.reach) / fine, l.flame ? 1.0f : 0.0f, on[i] ? 1.0f : 0.0f}) out.push_back(v);
+        }
+        return out.data();
+    }
     /// The people of the place that was read last
     EMSCRIPTEN_KEEPALIVE void vox_people()
     {

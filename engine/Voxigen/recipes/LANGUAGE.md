@@ -121,6 +121,13 @@ Air with nothing around it stays air, so start from something: a line of wood on
     spot 1 60 40              somewhere they may want to be, at x z: 1 has water, 2 is worth a look, and 0 is a
                               trough that is dry. They have to find out which is which. With spots, people decide
                               for themselves where to go.
+    lamp 40 30 8 butter 60    a voxel that shines when it gets dark, in the colour of that material, and how far its light
+                              reaches. 40 if you don't say. It is a flame, and flickers a little.
+    lamp 40 30 8 cream 60 bulb    a bulb is steady, but it needs power
+    power 10 4 90             power comes from the voxel here. Paint something around it that looks like it.
+    wire 10 4 90  40 30 8 12  a wire from there to there, that hangs down 12 in the middle. What is within 2 voxels of its
+                              ends is joined to it: bulbs, power, other wires. A wire that is broken carries nothing,
+                              and whatever hangs on it goes dark. Up to 64 lamps and 96 wires.
     grill 23 15 65            a hot plate with patties on it, on top of what is at x y z
     model cat 60 0 40 turn 1  a model of yours from the library, its middle at x z and its foot at y, a quarter turn
                               round. Its name is written with a to z, 0 to 9 and _ only. A model isn't part of
@@ -199,7 +206,7 @@ for names, sliders and keys.
 
 ## Limits
 
-24,000 characters, 20,000 steps, 32 maps, 64 automata, 64 things that can happen, 400 plants, 8 people, and an end to how
+24,000 characters, 20,000 steps, 32 maps, 64 automata, 64 things that can happen, 400 plants, 8 people, 64 lamps, and an end to how
 much work a recipe, or each thing that happens in it, can ask for. It can't do anything but fill its own cube.
 
 ## Models

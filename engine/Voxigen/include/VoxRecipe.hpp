@@ -148,6 +148,13 @@ namespace voxigen
         size_t steps() const { return m_steps.size(); }
         const std::vector<Person> &people() const { return m_people; }
         const std::vector<Spot> &spots() const { return m_spots; }
+        /// Something that shines once it gets dark, how far, and in the colour of which material. A flame needs nothing. A bulb needs power.
+        struct Lamp { std::array<int, 3> at{}; int material{1}, reach{40}; bool flame{true}; };
+        struct Wire { std::vector<std::array<int, 3>> along; }; ///< Every voxel of it, from one end to the other
+        static constexpr size_t MOST_LAMPS = 64, MOST_WIRES = 96;
+        const std::vector<Lamp> &lamps() const { return m_lamps; }
+        /// Whether each lamp can shine as things are now: it is still there, and, for a bulb, wires that are whole lead from it to where power comes from
+        std::vector<char> shining() const;
         /// Where you are: x, y, z of your eyes, the way you face in degrees, and whether you can walk
         const std::array<int, 5> &view() const { return m_view; }
         const std::optional<std::array<int, 3>> &grill() const { return m_grill; }
@@ -313,6 +320,9 @@ namespace voxigen
         Blocks m_seen;               // The same, by place
         std::vector<Person> m_people;
         std::vector<Spot> m_spots;
+        std::vector<Lamp> m_lamps;
+        std::vector<Wire> m_wires;
+        std::vector<std::array<int, 3>> m_powers;
         std::array<int, 5> m_view{-1, 0, 0, 0, 1};
         std::optional<std::array<int, 3>> m_grill;
         size_t m_done{0};

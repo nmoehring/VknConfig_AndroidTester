@@ -310,3 +310,12 @@ TEST(GuidesTest, EveryExampleInThemGrows)
     EXPECT_GE(recipes, 3);
     EXPECT_GE(motions, 1);
 }
+
+TEST(ProgramTest, LampsNeedWiresThatAreWhole)
+{
+    const auto on = [](const std::string &more) { Recipe r("name Lamps\nworld 128\nbox 0:128 0:2 0:128 stone\nbox 10:12 0:20 10:12 iron\npower 11 19 11\nwire 11 20 11  60 30 11 6\nwire 60 30 11  90 30 11\nlamp 90 28 11 cream 60 bulb\nlamp 20 10 90 butter 40\nlamp 5 10 90 cream 40 bulb\n" + more, 1); EXPECT_TRUE(r.good()) << r.error(); r.grow(100000); return r.shining(); };
+    EXPECT_EQ(on(""), (std::vector<char>{1, 1, 0})); // By two wires, by itself, and by nothing
+    EXPECT_EQ(on("carve 70:72 0:60 0:30"), (std::vector<char>{0, 1, 0}));
+    EXPECT_EQ(on("carve 8:14 0:20 8:14"), (std::vector<char>{0, 1, 0}));
+    EXPECT_EQ(on("carve 0:128 5:12 80:100"), (std::vector<char>{1, 0, 0}));
+}

@@ -52,6 +52,30 @@ make shelf n s          # Boards against a wall, with goods on them
   box 2:n-2 0:50 1:6 pick(any(8,x/4,y/13,s), berry, teal, amber, mint, cream, red, 0, 0) if y%13>1 & y%13<5+any(7,x/4,y/13,s,1) & x%4<3
 end
 
+make lantern reach      # Hung from what is above, with a flame in it
+  box 0 5:12 0 iron
+  box -2:3 4 -2:3 brass
+  box -2:3 -3:4 -2:3 glass if (abs(x)==2) + (abs(z)==2) == 1
+  box -2:3 -4 -2:3 brass
+  box -1:2 -3:3 -1:2 butter
+  lamp 0 0 0 butter reach
+end
+make bulb                # A shade of iron, and what hangs under it
+  tube 0 6 0 6 iron
+  tube 0 4:6 0 14 iron
+  tube 0 3 0 8 0
+  ball 0 1 0 5 cream
+  lamp 0 1 0 cream 190 bulb
+  box 0 7:11 0 ink
+end
+make pole                # With arms, and white glass that the wires are tied to
+  box -2:3 0:146 -2:3 timber
+  box -1:2 136:140 -14:15 plank
+  repeat i 0:3
+    box 0 140:144 -13+i*13 white
+  end
+end
+
 # --- a house: how wide, whose, in which colour, and with how many floors
 # k is 0 a saloon, 1 a store, 2 a bank, 3 a home, 4 a hotel, 5 a stable
 make wall a b l m n o s   # Boards on end, l long, between two heights
@@ -191,6 +215,13 @@ make house w d k m f
   let v 6+(f-1)*h                          # What covers the topmost of them
   box -5:w+5 v+h-12:v+h -31:0 pick((x%8==0) + 2*(any(9,x/8,z/6,k)==0), shingle, iron, timber, iron) if abs(y-v-h+2-z/4)<1
   box -5:w+5 v+h-11:v+h-8 -31 white
+  put lantern c-20 6+h-26 -12 pick(k==3, 90, 60)
+  if k==0 | k==4
+    put lantern c+20 6+h-26 -12 90
+  end
+  if k!=5
+    put lantern c 6+h-20 40 110                # And one inside, that shines out through the windows
+  end
   repeat s 0:3
     box c-20:c+20 0:6-s*2 -28-s*4:-24-s*4 pick(y%2, timber, plank)
   end
@@ -364,6 +395,35 @@ tube 948 120:123 516 64 plank
 tube 948 123:176 516 58 pick((y%14==3) + 2*((x*3+z*5)%11==0), wood, iron, timber, iron)
 repeat s 0:9
   tube 948 176+s*3:179+s*3 516 64-s*7 shingle
+end
+
+# --- electric light, since last year. An engine makes it, and wires bring it over the street
+let line 404
+box 912:960 0:6 346:392 brick              # Its bed, a boiler, and a wheel that never stops
+tube 924 6:40 368 22 pick(y%9==2, iron, brass)
+tube 924 40:74 368 8 iron
+box 938:954 6:26 354:384 iron
+box 936:956 26:28 352:386 brass
+box 942:950 6:34 341:345 wood if (x-945)*(x-945)+(y-20)*(y-20)<200
+box 946 28:36 369 white
+power 946 34 369
+put pole 893 0 line
+wire 946 35 369  893 142 line 14
+repeat i 0:4
+  let a pick(i, 893, 696, 441, 246)
+  let b pick(i, 696, 441, 246, 30)
+  put pole b 0 line
+  wire a 142 line  b 142 line 12
+end
+repeat i 0:3                              # And a bulb over the middle of the street, three times
+  let a pick(i, 696, 441, 246)
+  let b pick(i, 674, 455, 217)
+  let c a/2+b/2
+  put pole b 0 632 turn 2
+  put bulb c 104 518
+  wire a 142 line  c 114 518 4
+  wire c 114 518  b 142 632 4
+  wire c 114 518  c 106 518
 end
 
 # --- what grows by itself

@@ -15,6 +15,9 @@ As of December 2026. *Being built* means that parts of it are in the code, and t
 - Growing: noise that settles, one-dimensional automata, automata in space, ground plans for rooms, plants that compete for light.
 - Sun and moon, day and night, fog, clouds, shadows, wind, swaying, slippery ground, gravity from 5 to 300 percent.
 - How a place looks is part of its text: fog, light, pixels, how people move.
+- Lamps with a flame, and bulbs that need power: it comes through wires, and a wire that is cut takes the light with it.
+- Shade where things meet, shadows of clouds, and smooth outlines around whoever moves, over square pixels.
+- People have eyes that look about, rest on things, and blink.
 - Buildings carry their own weight. What is hit breaks, falls, and becomes part of the place again.
 - Up to 8 people who walk around things, remember what they found where, bump into each other, fall and get up.
 - *Develop* makes and changes worlds by looking and tapping, and writes the text for you.

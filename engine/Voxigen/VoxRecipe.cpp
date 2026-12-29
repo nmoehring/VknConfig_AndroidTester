@@ -144,6 +144,7 @@ namespace voxigen
             return out;
         }
 
+        // Words that came later (lamp, wire, power) are not in here, as texts that are older may have given them another meaning
         const std::vector<std::string> VERBS{"kind", "map", "sprout", "live", "become", "rooms", "here", "step", "world", "turn", "let", "grow", "rule", "origin", "box", "ball", "tube", "carve", "repeat", "make", "put", "write", "end", "person", "stand", "walk", "grill", "spot", "slider", "gravity", "hour", "day", "model", "wind", "sway", "grip", "start", "look"};
     }
 
@@ -749,6 +750,29 @@ namespace voxigen
                 fail("This has too many steps.");
             r.m_steps.push_back(std::move(step));
         }
+        static constexpr int INK = 11;
+        static int rest_(int a, int b) { return (2 * a + (a < 0 ? -b : b)) / (2 * b); } // The nearest whole one
+        std::array<int, 3> spot()
+        {
+            std::array<int, 3> at{};
+            for (int &v : at) v = std::clamp(number(), -9999, 9999);
+            return at;
+        }
+        void dab(std::array<int, 3> a, std::array<int, 3> b, int material) // Voxels from one to the other, both of them too
+        {
+            Recipe::Step step{};
+            step.paint = Code{{Number, material}};
+            for (size_t k = 0; k < 3; ++k)
+            {
+                const int most = static_cast<int>(k == 1 ? r.m_tall : r.m_size);
+                step.from[k] = std::clamp(std::min(a[k], b[k]), 0, most), step.to[k] = std::clamp(std::max(a[k], b[k]) + 1, 0, most);
+                if (step.from[k] >= step.to[k]) return;
+            }
+            closeGrove();
+            work(8);
+            if (r.m_steps.size() >= Recipe::MOST_STEPS) fail("This has too many steps.");
+            r.m_steps.push_back(std::move(step));
+        }
         // Plants that are sown one after the other grow together
         void closeGrove()
         {
@@ -979,7 +1003,7 @@ namespace voxigen
                     r.m_line = static_cast<int>(i) + 1;
                     continue;
                 }
-                if (m_out && (verb == "world" || verb == "person" || verb == "walk" || verb == "stand" || verb == "spot" || verb == "grill" || verb == "gravity" || verb == "wind" || verb == "sway" || verb == "grip" || verb == "start" || verb == "hour" || verb == "day" || verb == "look" || verb == "slider" || verb == "value"))
+                if (m_out && (verb == "world" || verb == "person" || verb == "walk" || verb == "stand" || verb == "spot" || verb == "lamp" || verb == "wire" || verb == "power" || verb == "grill" || verb == "gravity" || verb == "wind" || verb == "sway" || verb == "grip" || verb == "start" || verb == "hour" || verb == "day" || verb == "look" || verb == "slider" || verb == "value"))
                     fail("It is too late for " + verb + " once it has grown. That belongs outside of key and when.");
                 if (verb == "set" || verb == "say" || verb == "buzz" || verb == "go" || verb == "again" || verb == "open")
                     does(verb, scope);
@@ -1431,6 +1455,53 @@ namespace voxigen
                     fail("That is more than 32 spots.");
                 r.m_spots.push_back(spot);
             }
+            else if (verb == "lamp") // lamp x y z colour [reach] [flame or bulb]
+            {
+                Recipe::Lamp lamp;
+                const auto own = spot();
+                lamp.at = scope.origin.voxel(own[0], own[1], own[2]);
+                lamp.material = std::clamp(number(), 1, static_cast<int>(Recipe::materials().size()) - 1);
+                if ((*m_line)[m_at].kind != 'e' && (*m_line)[m_at].text != "flame" && (*m_line)[m_at].text != "bulb") lamp.reach = std::clamp(number(), 4, 200);
+                if (eat("bulb")) lamp.flame = false;
+                else eat("flame");
+                if (r.m_lamps.size() >= Recipe::MOST_LAMPS) fail("That is more than 64 lamps.");
+                r.m_lamps.push_back(lamp);
+                dab(lamp.at, lamp.at, lamp.material);
+            }
+            else if (verb == "wire") // wire x y z x y z [how far it hangs down]
+            {
+                const auto a = spot(), b = spot();
+                const int sag = (*m_line)[m_at].kind == 'e' ? 0 : std::clamp(number(), 0, 200);
+                if (r.m_wires.size() >= Recipe::MOST_WIRES) fail("That is more than 96 wires.");
+                const auto p = scope.origin.voxel(a[0], a[1], a[2]), q = scope.origin.voxel(b[0], b[1], b[2]);
+                const int long_ = std::min(2000, std::max({std::abs(q[0] - p[0]), std::abs(q[1] - p[1]) + 4 * sag, std::abs(q[2] - p[2]), 1}));
+                Recipe::Wire wire;
+                for (int i = 0; i <= long_; ++i)
+                {
+                    const auto between = [&](int from, int to) { return from + rest_((to - from) * i, long_); };
+                    const std::array<int, 3> at{between(p[0], q[0]), between(p[1], q[1]) - rest_(4 * sag * i / long_ * (long_ - i), long_), between(p[2], q[2])};
+                    if (wire.along.empty() || wire.along.back() != at) wire.along.push_back(at);
+                }
+                for (size_t i = 0, j; i < wire.along.size(); i = j) // As long pieces as go straight on
+                {
+                    int along = -1;
+                    for (j = i + 1; j < wire.along.size(); ++j)
+                    {
+                        int changes = 0, which = 0;
+                        for (int k = 0; k < 3; ++k) if (wire.along[j][static_cast<size_t>(k)] != wire.along[j - 1][static_cast<size_t>(k)]) ++changes, which = k;
+                        if (changes != 1 || (along >= 0 && which != along)) break;
+                        along = which;
+                    }
+                    dab(wire.along[i], wire.along[j - 1], INK);
+                }
+                r.m_wires.push_back(std::move(wire));
+            }
+            else if (verb == "power") // power x y z: what touches this has it
+            {
+                const auto own = spot();
+                if (r.m_powers.size() >= 16) fail("That is more than 16 places where power comes from.");
+                r.m_powers.push_back(scope.origin.voxel(own[0], own[1], own[2]));
+            }
             else if (verb == "grill")
             {
                 std::array<int, 3> at;
@@ -1499,6 +1570,7 @@ namespace voxigen
             m_steps.clear();
             m_people.clear();
             m_spots.clear();
+            m_lamps.clear(), m_wires.clear(), m_powers.clear();
             m_keys.clear();
         }
         if (m_error.empty())
@@ -1506,6 +1578,32 @@ namespace voxigen
         m_voxels.clear(static_cast<int>(m_size), static_cast<int>(m_tall));
     }
 
+    std::vector<char> Recipe::shining() const
+    {
+        const auto there = [&](const std::array<int, 3> &p) { return p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && static_cast<uint32_t>(std::max(p[0], p[2])) < m_size && static_cast<uint32_t>(p[1]) < m_tall && this->get(static_cast<uint32_t>(p[0]), static_cast<uint32_t>(p[1]), static_cast<uint32_t>(p[2])) != 0; };
+        const auto touch = [](const std::array<int, 3> &a, const std::array<int, 3> &b) { return std::abs(a[0] - b[0]) <= 2 && std::abs(a[1] - b[1]) <= 2 && std::abs(a[2] - b[2]) <= 2; };
+        std::vector<char> whole(m_wires.size(), 1), live(m_wires.size(), 0), out(m_lamps.size(), 0);
+        for (size_t i = 0; i < m_wires.size(); ++i)
+            for (const auto &p : m_wires[i].along)
+                if (!there(p)) { whole[i] = 0; break; }
+        std::vector<size_t> next;
+        const auto reach = [&](const std::array<int, 3> &at) { for (size_t i = 0; i < m_wires.size(); ++i) if (whole[i] && !live[i] && (touch(at, m_wires[i].along.front()) || touch(at, m_wires[i].along.back()))) live[i] = 1, next.push_back(i); };
+        for (const auto &p : m_powers) if (there(p)) reach(p);
+        while (!next.empty())
+        {
+            const Wire &w = m_wires[next.back()];
+            next.pop_back();
+            reach(w.along.front()), reach(w.along.back());
+        }
+        for (size_t i = 0; i < m_lamps.size(); ++i)
+        {
+            const Lamp &l = m_lamps[i];
+            if (!there(l.at)) continue;
+            out[i] = l.flame || std::any_of(m_powers.begin(), m_powers.end(), [&](const auto &p) { return there(p) && touch(p, l.at); });
+            for (size_t w = 0; !out[i] && w < m_wires.size(); ++w) out[i] = live[w] && (touch(l.at, m_wires[w].along.front()) || touch(l.at, m_wires[w].along.back()));
+        }
+        return out;
+    }
     bool Recipe::lively() const { return m_memory && !m_memory->events.empty(); }
 
     bool Recipe::timed() const

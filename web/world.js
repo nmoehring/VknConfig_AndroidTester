@@ -140,6 +140,21 @@ float pattern() { // Bayer's, four by four
   int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1);
   return (float(v) + 0.5) / 16.0;
 }
+// Lamps. Each has a place and how far it reaches, and a colour
+uniform vec4 lamps[10];
+uniform vec3 glows[10];
+uniform int burning;
+vec3 lampLight(vec3 at, vec3 n) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < burning; ++i) {
+    vec3 to = lamps[i].xyz - at;
+    float far = length(to), left = max(1.0 - far / lamps[i].w, 0.0);
+    // Close by it is as bright as can be, and light comes round corners a little, or a wall beside a lamp would be black
+    sum += glows[i] * left * left * (1.0 + 3.0 / (1.0 + 0.15 * far * far)) * (0.28 + 0.72 * max(dot(n, to / max(far, 0.01)), 0.0));
+    if (far < 1.1) sum += glows[i] * 4.0;
+  }
+  return sum;
+}
 // How something of that colour looks there, in all the light and through all the air
 vec3 seen(vec3 base, vec3 at, vec3 n) {
   float facing = max(dot(n, sun), 0.0);
@@ -150,6 +165,9 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
   float far = length(toEye);
   float near_ = max(dot(n, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
   light += lamp.rgb * near_;
+  vec3 lamplight = burning > 0 ? lampLight(at, n) : vec3(0.0);
+  if (retro > 0.5) lamplight = floor(lamplight * 7.0 + pattern()) / 7.0;
+  float lamped = max(lamplight.r, max(lamplight.g, lamplight.b));
   // In coloured light, things of other colours would turn black. They keep their brightness instead.
   vec3 color;
   if (coloured) {
@@ -157,11 +175,15 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
     d /= mix(1.0, 0.80, smoothstep(0.3, 0.8, n.y)); // The ground under something gets darkest of all
     // By day, shade stops at red and purple. Blue is for the night.
     d *= mix(0.62, 1.0, smoothstep(0.0, 0.28, dark.x));
-    d = mix(dark.x, 1.0, d) - 1.5 * lamp.r * near_ * step(0.01, lamp.r);
+    d = mix(dark.x, 1.0, d) - 1.5 * lamp.r * near_ * step(0.01, lamp.r) - 0.25 * min(lamped, 1.0);
     d = clamp(d, 0.0, 1.0);
     if (retro > 0.5) d = min(1.0, floor(d * 5.0 + 0.30 + 0.4 * pattern()) / 5.0);
     color = mix(darken(base, d), darken(vec3(0.02), 0.95), dot_);
+    // By lamplight things have their own colours again, only warmer
+    color = mix(color, base * (0.30 + 0.85 * lamplight / max(lamped, 0.01)) * min(1.15, 0.30 + lamped), smoothstep(0.02, 0.55, lamped) * 0.92);
+    if (lamped > 6.0) color = lamplight / lamped * 1.2;
   } else {
+    light += lamplight;
     base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
     if (retro > 0.5) light = floor(light * 5.0 + 0.30 + 0.4 * pattern()) / 5.0;
     color = mix(base * light + dim * 0.05 * tint.a, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
@@ -905,6 +927,7 @@ void main() {
     const clock = place.about.hour, about = JSON.parse(said());
     about.people = Array.from(all.subarray(12, 12 + view[11] * 7));
     if (!goesOn) for (const step of [1, 4]) { const name = 'place around' + step; drop(shapes.get(name)); shapes.delete(name); }
+    place.lamps = null;
     Object.assign(place, { text, about, steps, done: goesOn ? place.done : 0, next: 0, waits: goesOn ? place.waits : [], ready: false, quick: true, anew: !goesOn, all, moved: JSON.stringify(about.people) !== who || !goesOn });
     if (about.hour !== clock) place.clock = Math.max(0, about.hour);
     if (steps === place.done) place.done = Math.max(0, steps - 1); // Even if nothing is new to paint, it has to be gone through
@@ -1032,6 +1055,7 @@ void main() {
     const h = JSON.parse(said());
     if (h.painted) {
       place.footing = null; // What stood there may be gone
+      place.lampsOld = true;
       const at = engine._vox_place_grow(0) >> 2, many = engine.HEAPU32[at];
       place.waits = [...new Set([...place.waits, ...engine.HEAPU32.subarray(at + 3, at + 3 + many)])];
       engine._vox_place_ground(LIFT);
@@ -1270,7 +1294,7 @@ void main() {
       if (steps) {
         const at = engine._vox_ruin_step(Math.min(steps, 4), walker.x, walker.feet || 0, walker.z, ...speed, place.walks ? TALL_AS : 0) >> 2, many = engine.HEAPF32[at + 1], different = engine.HEAPF32[at];
         place.ruin = engine.HEAPF32.slice(at + 2, at + 2 + many * 12);
-        if (different) { const c = engine._vox_place_grow(0) >> 2, n = engine.HEAPU32[c]; place.waits = [...new Set([...engine.HEAPU32.subarray(c + 3, c + 3 + n), ...place.waits])]; changed = true; }
+        if (different) { const c = engine._vox_place_grow(0) >> 2, n = engine.HEAPU32[c]; place.waits = [...new Set([...engine.HEAPU32.subarray(c + 3, c + 3 + n), ...place.waits])]; changed = true; place.lampsOld = true; }
         const here = new Set(Array.from({ length: many }, (_, i) => place.ruin[i * 12]));
         for (const [name, mesh] of shapes) if (name.startsWith('ruin') && !here.has(+name.slice(4, name.indexOf(',')))) { drop(mesh); shapes.delete(name); }
         if (many) stirred = true;
@@ -1604,6 +1628,26 @@ void main() {
       const l = [0.85, 0.68, 0.48, 85];
       lamp = light.lamp.map((v, i) => i < 3 ? Math.max(v, l[i] * lantern) : Math.max(v, lantern > 0.02 ? l[3] : v));
     }
+    // The lamps that matter most from here. They come on one after the other as it gets dark, and flames are never quite still
+    const burn = [];
+    if (indoors && place.solid && (light.dark ?? 0) > 0.12) {
+      if (!place.lamps || place.lampsOld) {
+        const at = engine._vox_place_lamps(LIFT) >> 2, many = engine.HEAPF32[at];
+        place.lamps = Array.from({ length: many }, (_, i) => { const v = engine.HEAPF32.slice(at + 1 + i * 9, at + 10 + i * 9); return { at: v.slice(0, 3), glow: v.slice(3, 6), reach: v[6], flame: v[7] > 0, on: v[8] > 0, warm: place.lamps?.[i]?.warm ?? 0, late: 0.14 + 0.16 * ((i * 0.618) % 1), i }; });
+        place.lampsOld = false;
+      }
+      for (const l of place.lamps) {
+        l.warm += ((l.on && light.dark > l.late ? 1 : 0) - l.warm) * (l.flame ? 0.05 : 0.35);
+        if (l.warm < 0.02) continue;
+        const x = l.at[0] - eye[0], y = l.at[1] - eye[1], z = l.at[2] - eye[2], far = Math.hypot(x, y, z), ahead = x * on[0] + y * on[1] + z * on[2];
+        if (far > fog[0] || ahead < -l.reach) continue;
+        const t = now + l.i * 7.3, live = l.warm * (l.flame ? 0.90 + 0.06 * Math.sin(t * 7.1) * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 13.7 + Math.sin(t * 3.1) * 2) : 1);
+        burn.push({ l, live, cost: far - l.reach * 1.5 });
+      }
+      burn.sort((p, q) => p.cost - q.cost);
+      burn.length = Math.min(burn.length, 10);
+    }
+    const lampsAt = burn.flatMap(b => [...b.l.at, b.l.reach]), glowsAt = burn.flatMap(b => [...b.l.glow].map(v => v * v * 2.6 * b.live));
     const lights = of => { // All that decides how something looks
       gl.useProgram(of.p);
       air(of.at, light, fog);
@@ -1617,6 +1661,8 @@ void main() {
       gl.uniform2f(of.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
       gl.uniform1i(of.at.shadows, 0);
       gl.uniform1f(of.at.retro, world.retro ? 1 : 0);
+      gl.uniform1i(of.at.burning, burn.length);
+      if (burn.length) { gl.uniform4fv(of.at.lamps, lampsAt); gl.uniform3fv(of.at.glows, glowsAt); }
       gl.uniform2f(of.at.clouds, now % 100000 * 0.022, (indoors && !place.walks ? 0 : 1 - (light.dark ?? 0)));
       gl.uniform1f(of.at.grow, 0.0007 / world.zoom);
     };
