@@ -140,28 +140,21 @@ float pattern() { // Bayer's, four by four
   int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1);
   return (float(v) + 0.5) / 16.0;
 }
-void main() {
-  vec3 base = palette[kind & 63u];
-  base *= base;
-  // Faint seams between voxels, while they are big enough on screen to see
-  vec3 wide = fwidth(local);
-  vec3 near = abs(fract(local) - 0.5);
-  vec3 seam = smoothstep(0.5 - 1.5 * wide, vec3(0.5), near) * step(1e-5, wide) * smoothstep(0.3, 0.08, wide);
-  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z)) * (1.0 - retro);
-
-  float facing = max(dot(normal, sun), 0.0);
+// How something of that colour looks there, in all the light and through all the air
+vec3 seen(vec3 base, vec3 at, vec3 n) {
+  float facing = max(dot(n, sun), 0.0);
   bool coloured = dark.y > 0.5;
   float lit = facing > 0.0 ? facing * (coloured ? softSunlight() : sunlight()) : 0.0;
-  vec3 light = dim * (0.72 + 0.28 * normal.y + 0.08 * abs(normal.x)) + sunColor * lit;
-  vec3 toEye = eye - world;
+  vec3 light = dim * (0.72 + 0.28 * n.y + 0.08 * abs(n.x)) + sunColor * lit;
+  vec3 toEye = eye - at;
   float far = length(toEye);
-  float near_ = max(dot(normal, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
+  float near_ = max(dot(n, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
   light += lamp.rgb * near_;
   // In coloured light, things of other colours would turn black. They keep their brightness instead.
   vec3 color;
   if (coloured) {
-    float d = (1.0 - min(lit / clamp(sun.y * 0.95, 0.2, 0.38), 1.0)) * (0.90 - 0.10 * normal.y);
-    d /= mix(1.0, 0.80, smoothstep(0.3, 0.8, normal.y)); // The ground under something gets darkest of all
+    float d = (1.0 - min(lit / clamp(sun.y * 0.95, 0.2, 0.38), 1.0)) * (0.90 - 0.10 * n.y);
+    d /= mix(1.0, 0.80, smoothstep(0.3, 0.8, n.y)); // The ground under something gets darkest of all
     // By day, shade stops at red and purple. Blue is for the night.
     d *= mix(0.62, 1.0, smoothstep(0.0, 0.28, dark.x));
     d = mix(dark.x, 1.0, d) - 1.5 * lamp.r * near_ * step(0.01, lamp.r);
@@ -181,14 +174,86 @@ void main() {
   }
 
   // 3. Water is one more fog, with a flat top. It eats red light first.
-  if (world.y < water) {
-    float under = (water - world.y) * far / max(eye.y - world.y, 0.01);
+  if (at.y < water) {
+    float under = (water - at.y) * far / max(eye.y - at.y, 0.01);
     vec3 left = exp(-under * vec3(0.22, 0.075, 0.06));
     color = color * left + (1.0 - left) * vec3(0.015, 0.16, 0.19) * (dim + sunColor * 0.5);
   }
-  outColor = vec4(sqrt(max(throughAir(color, world), 0.0)), solid);
+  return sqrt(max(throughAir(color, at), 0.0));
+}
+void main() {
+  vec3 base = palette[kind & 63u];
+  base *= base;
+  // Faint seams between voxels, while they are big enough on screen to see
+  vec3 wide = fwidth(local);
+  vec3 near = abs(fract(local) - 0.5);
+  vec3 seam = smoothstep(0.5 - 1.5 * wide, vec3(0.5), near) * step(1e-5, wide) * smoothstep(0.3, 0.08, wide);
+  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z)) * (1.0 - retro);
+
+  outColor = vec4(seen(base, world, normal), solid);
 }`;
 
+  // An eye is a ball in a hole in the face. It is worked out for every pixel, so it is as round as the screen allows.
+  const EYE_AT = `#version 300 es
+precision highp float;
+uniform mat4 camera;
+uniform vec3 eye;
+uniform vec4 ball;   // Its middle and how large it is
+uniform vec4 head;   // How the head is turned
+uniform vec4 blind;  // A colour for the lids, and how far they are closed
+out vec3 world, local;
+flat out vec3 normal;
+flat out uint kind;
+vec3 spin(vec3 p) { return p + 2.0 * cross(head.xyz, cross(head.xyz, p) + head.w * p); }
+void main() {
+  vec2 c = vec2(gl_VertexID == 1 || gl_VertexID == 2, gl_VertexID > 1) * 2.0 - 1.0;
+  vec3 to = normalize(eye - ball.xyz), a = normalize(cross(to, vec3(0.03, 1.0, 0.02))), b = cross(a, to);
+  world = ball.xyz + (a * c.x + b * c.y) * ball.w * 1.12 + to * ball.w;
+  local = vec3(0.0); kind = 0u;
+  normal = spin(vec3(1.0, 0.0, 0.0));
+  gl_Position = camera * vec4(world, 1.0);
+}`;
+  const EYEBALL = FRAGMENT.slice(0, FRAGMENT.indexOf('void main() {')) + `
+uniform mat4 camera;
+uniform vec4 ball, head, blind;
+uniform vec3 gaze, iris; // Which way it looks, as the head feels it, and its colour
+vec3 spin(vec3 p) { return p + 2.0 * cross(head.xyz, cross(head.xyz, p) + head.w * p); }
+vec3 unspin(vec3 p) { return p + 2.0 * cross(-head.xyz, cross(-head.xyz, p) + head.w * p); }
+void main() {
+  vec3 way = normalize(world - eye), from = eye - ball.xyz;
+  float b = dot(from, way), c = dot(from, from) - ball.w * ball.w, d = b * b - c;
+  if (d < 0.0) discard;
+  vec3 at = eye + way * (-b - sqrt(d)), n = (at - ball.xyz) / ball.w, own = unspin(n);
+  if (own.x < 0.15) discard;
+  float off = acos(clamp(dot(own, gaze), -1.0, 1.0)), soft = 0.7 * fwidth(off);
+  vec3 base = mix(vec3(0.80, 0.77, 0.74), vec3(0.62, 0.36, 0.34), smoothstep(0.55, 1.25, off) * 0.6); // Warmer towards the corners
+  float ring = 0.60, in_ = 1.0 - smoothstep(ring - soft, ring + soft, off);
+  float up = clamp(own.y - gaze.y, -0.5, 0.5);
+  vec3 coloured_ = iris * iris * (0.75 - 1.1 * up) * (1.0 - 0.55 * smoothstep(ring * 0.72, ring, off)); // Lit from above, it is the lower half that glows
+  base = mix(base, coloured_, in_);
+  base = mix(base, vec3(0.012, 0.008, 0.02), 1.0 - smoothstep(0.31 - soft, 0.31 + soft, off));
+  // The upper lid, and its shade on the ball
+  float lid = mix(0.60, -0.85, blind.w) + 0.10 * gaze.y - 0.16 * own.z * own.z, low = -0.72 + 0.10 * blind.w;
+  float edge = fwidth(own.y);
+  base *= mix(0.42, 1.0, smoothstep(0.0, 0.42, lid - own.y)) * mix(0.62, 1.0, smoothstep(0.0, 0.25, own.y - low));
+  float closed = max(smoothstep(lid - edge, lid + edge, own.y), smoothstep(low + edge, low - edge, own.y));
+  vec3 skin = blind.rgb * blind.rgb;
+  float lash = (1.0 - smoothstep(0.0, 0.16, own.y - lid)) * step(lid - edge, own.y);
+  skin = mix(skin * 0.86, vec3(0.02, 0.012, 0.02), lash);
+  vec3 shown = seen(mix(base, skin, closed), at, n);
+  // What makes an eye alive is that it is wet: the sky is in it, and the sun
+  vec3 bounce = reflect(way, n);
+  float wet = 1.0 - closed, facing = 0.04 + 0.5 * pow(1.0 - max(dot(-way, n), 0.0), 4.0);
+  shown += sqrt(max(sky(vec3(bounce.x, abs(bounce.y), bounce.z)), 0.0)) * facing * 0.35 * wet;
+  vec3 lamp_ = normalize(sun * vec3(1.0, 1.0, 1.0) + spin(vec3(0.9, 0.35, 0.0)) * 0.9); // A window's worth of light is never far
+  float spark = smoothstep(0.955, 0.975, dot(n, normalize(lamp_ - way * 0.6)));
+  float second = smoothstep(0.975, 0.99, dot(n, normalize(-lamp_ * vec3(1.0, 0.4, 1.0) - way * 1.9))) * 0.35;
+  if (retro > 0.5) spark = step(0.5, spark);
+  shown = mix(shown, vec3(1.0, 0.98, 0.94), max(spark, second) * wet * (1.0 - 0.35 * dark.x));
+  outColor = vec4(shown, solid);
+  vec4 clip = camera * vec4(at, 1.0);
+  gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
+}`;
   const FLAT = `#version 300 es
 precision highp float;
 layout(location = 0) in uvec4 corner;
@@ -415,7 +480,7 @@ void main() {}`;
   if (!gl) return null;
   let retro, moody, small = null; // The small picture
   let boxes; // To ask whether anything of a box can be seen
-  let scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
+  let ball, scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
 
   function program(vertex, fragment) {
     const p = gl.createProgram();
@@ -451,6 +516,7 @@ void main() {}`;
   function setUp() {
     scene = program(VERTEX, FRAGMENT);
     casting = program(VERTEX, NOTHING);
+    ball = program(EYE_AT, EYEBALL);
     boxes = program(`#version 300 es
 precision highp float;
 uniform mat4 camera;
@@ -1062,6 +1128,34 @@ void main() {
     x += p.x < x0 ? 0.5 : p.x > x1 ? -0.5 : 0; z += p.z < z0 ? 0.5 : p.z > z1 ? -0.5 : 0;
     return [p.x + x * far, p.z + z * far];
   }
+  // Eyes don't glide. They jump from one thing to the next, rest there, and close for a moment now and then
+  const watching = [];
+  const IRIS = [[0.45, 0.62, 0.74], [0.62, 0.50, 0.24], [0.50, 0.30, 0.18], [0.36, 0.58, 0.36]], LIDS = [[0.93, 0.70, 0.53], [0.76, 0.51, 0.33], [0.45, 0.27, 0.17], [0.76, 0.51, 0.33]];
+  const undone = (q, v) => { const [x, y, z, w] = [-q[0], -q[1], -q[2], q[3]], c = [y * v[2] - z * v[1] + w * v[0], z * v[0] - x * v[2] + w * v[1], x * v[1] - y * v[0] + w * v[2]]; return [v[0] + 2 * (y * c[2] - z * c[1]), v[1] + 2 * (z * c[0] - x * c[2]), v[2] + 2 * (x * c[1] - y * c[0])]; };
+  function watch(p, now, turn, at) {
+    const e = p.eyes ??= { gaze: [1, 0, 0], to: null, next: 0, blink: now + wild() * 4 };
+    if (now > e.next) {
+      const luck = wild(), near = [walker, ...people].filter(o => o !== p && Math.hypot(o.x - p.x, o.z - p.z) < 60);
+      const who = near.length && luck < 0.55 ? near[Math.floor(wild() * wild() * near.length)] : null;
+      e.to = who ? () => [who.x, who === walker ? eye[1] : (who.shown?.[2 * 10 + 1] ?? at[1]), who.z] : p.goal && luck < 0.8 ? () => [p.goal[0], LIFT + 8, p.goal[1]] : null;
+      e.idle = [(wild() - 0.5) * 0.9, (wild() - 0.6) * 0.5];
+      e.next = now + (who ? 0.8 + wild() * 2.2 : 0.25 + wild() * 1.3);
+      if (wild() < 0.25) e.blink = Math.min(e.blink, now); // They often blink while they jump
+    }
+    let g = [1, e.idle[1], e.idle[0]];
+    if (e.to) { const t = e.to(), v = undone(turn, [t[0] - at[0], t[1] - at[1], t[2] - at[2]]), l = Math.hypot(...v) || 1; if (v[0] / l > 0.35) g = v.map(x => x / l); }
+    const side = Math.hypot(g[1] * 1.5, g[2]), most = 0.62 * Math.hypot(...g); // No further than eyes go
+    if (side > most) { g[1] *= most / side; g[2] *= most / side; }
+    const l = Math.hypot(...g);
+    e.gaze = e.gaze.map((x, a) => x + (g[a] / l - x) * 0.65);
+    const u = now - e.blink;
+    if (u > 0.22) { e.blink = now + 1.6 + wild() * 4.5; e.closed = 0; }
+    else e.closed = u < 0 ? 0 : u < 0.07 ? u / 0.07 : u < 0.11 ? 1 : 1 - (u - 0.11) / 0.11;
+    if (p.down > 4) e.closed = Math.max(e.closed, 0.45);
+    stirred ||= e.closed > 0;
+    return e;
+  }
+  const eyesOf = look => { const at = engine._vox_person_eyes(look) >> 2; return [0, 1].map(k => engine.HEAPF32.slice(at + k * 4, at + k * 4 + 4)); };
   function wish(p, now) { // About once a second or two: where to go, and what to look at
     const crowded = p.does === 'roam' && !p.goal && others(p).some(o => o !== walker && Math.hypot(o.x - p.x, o.z - p.z) < 13);
     if (now < p.think && !crowded) return;
@@ -1157,6 +1251,13 @@ void main() {
       if (near) for (const [w, s] of near.entries()) {
         const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
         out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
+        if (w === 0) { // The head, and its eyes
+          const turn = v.subarray(o + 3, o + 7), at = v.subarray(o, o + 3), e = watch(p, now, turn, at), k = SMALL / s.finer;
+          for (const b of eyesOf(p.look)) {
+            const l = [0, 1, 2].map(a => (b[a] - pivot[a]) * k), there = undone([-turn[0], -turn[1], -turn[2], turn[3]], l);
+            watching.push({ at: there.map((x, a) => x + at[a]), size: b[3] * k, turn, gaze: e.gaze, closed: e.closed, iris: IRIS[p.look % 4], lid: LIDS[p.look % 4], tag });
+          }
+        }
       }
       for (let k = 0; k < PARTS; ++k) {
         const o = k * 10, bare = near?.some(s => s.part === k);
@@ -1497,29 +1598,50 @@ void main() {
     gl.viewport(0, 0, w, h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     triangles = 0;
-    gl.useProgram(scene.p);
-    air(scene.at, light, fog);
-    gl.uniformMatrix4fv(scene.at.camera, false, camera);
-    gl.uniformMatrix4fv(scene.at.fromSun, false, shade.matrix);
-    gl.uniform4f(scene.at.shade, shade.x, shade.z, REACH, 1);
-    gl.uniform3fv(scene.at.palette, PALETTE);
+    let lamp = light.lamp;
     if (indoors && place.walks) { // Under a roof they carry a light
       lantern += ((engine._vox_place_roof(eye[0], eye[1] - LIFT, eye[2]) ? 1 : 0) - lantern) * 0.08;
       const l = [0.85, 0.68, 0.48, 85];
-      gl.uniform4f(scene.at.lamp, ...light.lamp.map((v, i) => i < 3 ? Math.max(v, l[i] * lantern) : Math.max(v, lantern > 0.02 ? l[3] : v)));
-    } else gl.uniform4f(scene.at.lamp, ...light.lamp);
-    gl.uniform3f(scene.at.dim, ...light.dim);
-    gl.uniform4f(scene.at.tint, ...light.filter);
-    gl.uniform2f(scene.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
-    gl.uniform1i(scene.at.shadows, 0);
-    gl.uniform1f(scene.at.retro, world.retro ? 1 : 0);
-    gl.uniform2f(scene.at.clouds, now % 100000 * 0.022, (indoors && !place.walks ? 0 : 1 - (light.dark ?? 0)));
-    gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
+      lamp = light.lamp.map((v, i) => i < 3 ? Math.max(v, l[i] * lantern) : Math.max(v, lantern > 0.02 ? l[3] : v));
+    }
+    const lights = of => { // All that decides how something looks
+      gl.useProgram(of.p);
+      air(of.at, light, fog);
+      gl.uniformMatrix4fv(of.at.camera, false, camera);
+      gl.uniformMatrix4fv(of.at.fromSun, false, shade.matrix);
+      gl.uniform4f(of.at.shade, shade.x, shade.z, REACH, 1);
+      gl.uniform3fv(of.at.palette, PALETTE);
+      gl.uniform4f(of.at.lamp, ...lamp);
+      gl.uniform3f(of.at.dim, ...light.dim);
+      gl.uniform4f(of.at.tint, ...light.filter);
+      gl.uniform2f(of.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
+      gl.uniform1i(of.at.shadows, 0);
+      gl.uniform1f(of.at.retro, world.retro ? 1 : 0);
+      gl.uniform2f(of.at.clouds, now % 100000 * 0.022, (indoors && !place.walks ? 0 : 1 - (light.dark ?? 0)));
+      gl.uniform1f(of.at.grow, 0.0007 / world.zoom);
+    };
+    lights(scene);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowMap);
     // Nearest first, so that what they hide costs nothing
     list.sort((p, q) => Math.hypot((p.cx ?? p.x) - eye[0], (p.cz ?? p.z) - eye[2]) - Math.hypot((q.cx ?? q.x) - eye[0], (q.cz ?? q.z) - eye[2]));
     drawAll(scene.at, list, sides(camera));
+    if (watching.length) {
+      lights(ball);
+      gl.bindVertexArray(empty);
+      gl.disable(gl.CULL_FACE);
+      for (const e of watching) {
+        gl.uniform4f(ball.at.ball, ...e.at, e.size);
+        gl.uniform4f(ball.at.head, ...e.turn);
+        gl.uniform4f(ball.at.blind, ...e.lid, e.closed);
+        gl.uniform3f(ball.at.gaze, ...e.gaze);
+        gl.uniform3f(ball.at.iris, ...e.iris);
+        gl.uniform1f(ball.at.solid, (e.tag % 14 + 1) * 8 / 255);
+        gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+      }
+      gl.enable(gl.CULL_FACE);
+      watching.length = 0;
+    }
     if (indoors && place.walks && place.solid) peek(camera, sides(camera));
 
     gl.bindVertexArray(empty);

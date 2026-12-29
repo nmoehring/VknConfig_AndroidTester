@@ -82,6 +82,7 @@ namespace voxigen
         const int *c = PEOPLE[look][s.part].corner;
         return {s.part, s.finer, {static_cast<double>(s.corner[0] - c[0]), static_cast<double>(s.corner[1] - c[1]), static_cast<double>(s.corner[2] - c[2])}};
     }
+    const float *Person::eyes(Look look) { return voxigen::EYES[look][0]; }
     VoxDag Person::growSkin(int which, Look look)
     {
         const PersonSkin &s = voxigen::SKINS[look][which];

@@ -140,15 +140,19 @@ def head(name, x, J, coarse):
     if name == 'student': # A bob, that goes down beside the face
         q = np.sqrt(((X - cx + 0.6) / (rx * 1.1)) ** 2 + ((Z - cz) / (rz * 1.14)) ** 2)
         mat[(q < 1) & (mat == 0) & (Y > ey - 6.5) & (Y < ey + 4) & (X < cx + rx * 0.38)] = hair
-    # Eyes: dark, tall and round, with some white behind and a light in them
+    # Eyes are balls, and are drawn as such. Here are only the holes that they lie in: nothing may be in front of a ball
+    balls = []
     for e in eyes:
-        s = np.sign(e[2] - cz); mid = e[2] + s * 0.35
-        d = np.sqrt(((zs - mid) / 1.55) ** 2 + ((ys - ey - 0.4) / 1.75) ** 2)
-        paint(d < 1, M['white'])
-        paint(np.sqrt(((zs - mid + s * 0.2) / 1.0) ** 2 + ((ys - ey - 0.3) / 1.55) ** 2) < 1, M['ink'])
-        paint((np.abs(zs - mid - 0.25) < 0.3) & (np.abs(ys - ey - 1.0) < 0.3), M['white'])
-        paint((np.abs(ys - ey - 2.05) < 0.3) & (np.abs(zs - mid) < 1.6), M['ink'] if name == 'student' else M['chocolate']) # The lid
-        brow = ey + 3.3 - np.abs(zs - mid) * 0.22 + (0.25 if name == 'student' else 0)
+        s = np.sign(e[2] - cz); mid, high, R = e[2] + s * 0.25, ey + 0.1, 1.72
+        d = np.sqrt(((zs - mid) / 1.62) ** 2 + ((ys - high) / 1.42) ** 2)
+        there = (d < 0.8) & (front >= 0); face = np.percentile([X[front[y, z], y, z] + u / 2 for y, z in np.argwhere(there)], 45)
+        ball = face - R - 0.12
+        for y, z in np.argwhere((d < 1) & (front >= 0)):
+            deep = ball + np.sqrt(max(0, R * R - (zs[y, z] - mid) ** 2 - (ys[y, z] - high) ** 2)) - 0.45
+            mat[(X[:, y, z] > max(deep, cx)) & (mat[:, y, z] > 0), y, z] = 0
+        balls.append((ball, high, mid, R))
+        paint((d >= 1) & (d < 1.32) & (ys > high + 0.75), M['ink'] if name == 'student' else M['chocolate']) # Lashes
+        brow = ey + 3.1 - np.abs(zs - mid) * 0.22 + (0.25 if name == 'student' else 0)
         paint((np.abs(ys - brow) < (0.3 if name == 'student' else 0.5)) & (np.abs(zs - mid) < 1.7), hair, 0 if name == 'student' else 1)
     jaw = Y[full & (X > cx + rx * 0.55)].min(); my = ey - (ey - jaw) * 0.62
     whiskers = name in ('manager', 'cowboy')
@@ -185,25 +189,27 @@ def head(name, x, J, coarse):
         crown = top + 8 - np.maximum(0, 1 - np.abs(Z - cz) / 2.4) * 3 - np.maximum(0, q - 0.6) * 5
         mat[(Y > base) & (Y <= crown) & (q < 1.02) & ((q > 0.86) | (Y > crown - 1.5))] = M['rose']
         mat[(mat == M['rose']) & (Y > base + 0.3) & (Y <= base + 2) & (q > 0.8) & (q < 1.03)] = M['cream']
-    return mat, lo
+    return mat, lo, balls
 
 if __name__ == '__main__':
     out = ['// Made by tools/skins.py from MakeHuman\'s body, which is in the public domain (CC0).',
            '// What is seen of the people from near by: heads and hands in finer voxels. Each: which part it belongs to, how much finer it is, its size, the',
            '// place of its corner in the larger voxels, where that part ends for it (its own voxels below are left out, or all of them), and voxels as in VoxPeople.hpp.',
            '#pragma once', '', '#include <cstdint>', '', 'namespace voxigen', '{', '    struct PersonSkin', '    {', '        int part, finer, size[3], corner[3], cut;', '        const uint8_t *runs;', '    };']
-    table = []
+    table, eyes = [], []
     for name in p.PEOPLE:
         x, J, coarse = make(name)
         rows = []
         colour = M[{'manager': 'skin', 'trucker': 'bronze', 'student': 'umber', 'cowboy': 'bronze'}[name]]
         for which in ('Head', 'LeftHand', 'RightHand'):
-            if which == 'Head': (m, lo), finer, cut = head(name, x, J, coarse), HEAD, 9999
+            if which == 'Head': (m, lo, balls), finer, cut = head(name, x, J, coarse), HEAD, 9999
             else: (full, lo, cut), finer = hand(x, J, coarse, which[:-4]), HAND; m = np.where(full, colour, 0)
             a, b = np.argwhere(m > 0).min(0) // finer * finer, np.argwhere(m > 0).max(0) + 1
             box = m[a[0]:b[0], a[1]:b[1], a[2]:b[2]]
             assert max(box.shape) <= 128
-            corner = (lo + a // finer).astype(int); flat = box.transpose(2, 1, 0).ravel(); cuts = np.flatnonzero(np.diff(flat)) + 1; runs = []
+            corner = (lo + a // finer).astype(int)
+            if which == 'Head': eyes.append('        {' + ', '.join('{' + ', '.join(f'{v:.2f}f' for v in [*((np.array(b[:3]) - corner) * finer), b[3] * finer]) + '}' for b in balls) + '}')
+            flat = box.transpose(2, 1, 0).ravel(); cuts = np.flatnonzero(np.diff(flat)) + 1; runs = []
             for s, e in zip(np.r_[0, cuts], np.r_[cuts, len(flat)]):
                 while e - s > 255: runs += [255, flat[s]]; s += 255
                 runs += [e - s, flat[s]]
@@ -211,5 +217,5 @@ if __name__ == '__main__':
             rows.append(f'{{{p.P[which]}, {finer}, {{{box.shape[0]}, {box.shape[1]}, {box.shape[2]}}}, {{{corner[0]}, {corner[1]}, {corner[2]}}}, {cut}, {name.upper()}_{which.upper()}_SKIN}}')
             print(name, which, box.shape, len(runs), 'bytes')
         table.append('        {' + ',\n         '.join(rows) + '}')
-    out += [f'    constexpr PersonSkin SKINS[][3]{{', ',\n'.join(table), '    };', '}', '']
+    out += [f'    constexpr PersonSkin SKINS[][3]{{', ',\n'.join(table), '    };', '    /// The middle of both eyes in the finer voxels of the head, and how large they are', '    constexpr float EYES[][2][4]{', ',\n'.join(eyes), '    };', '}', '']
     open(sys.argv[2], 'w').write('\n'.join(out))

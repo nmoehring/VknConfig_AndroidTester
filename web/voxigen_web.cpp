@@ -1298,6 +1298,7 @@ extern "C"
     /// As others see them from near by: that part without its skin, and then the skins, of which vox_person_skin says whose, how much finer, and where
     EMSCRIPTEN_KEEPALIVE void vox_person_bare(int part, int look) { g_mesh = voxigen::meshTree(voxigen::Person::growBare(part, static_cast<voxigen::Person::Look>(look)), 1); }
     EMSCRIPTEN_KEEPALIVE void vox_person_skin_mesh(int which, int look, int step) { g_mesh = voxigen::meshTree(voxigen::Person::growSkin(which, static_cast<voxigen::Person::Look>(look)), static_cast<uint32_t>(step)); }
+    EMSCRIPTEN_KEEPALIVE const float *vox_person_eyes(int look) { return voxigen::Person::eyes(static_cast<voxigen::Person::Look>(look)); }
     EMSCRIPTEN_KEEPALIVE const float *vox_person_skin(int which, int look)
     {
         static std::array<float, 5> out;

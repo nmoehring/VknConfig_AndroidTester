@@ -84,6 +84,7 @@ namespace voxigen
         struct Skin { int part, finer; Vec3 corner; }; ///< Whose it is, how much finer, and where its corner is from that part's, in the part's voxels
         static Skin skin(int which, Look look);
         static VoxDag growSkin(int which, Look look);
+        static const float *eyes(Look look); ///< Of both: the middle in the voxels of the first skin, and how large it is
         static VoxDag growBare(int part, Look look);
         static const double SCALE;
         /// Where that tree is, standing, and where it is joined to which other one
