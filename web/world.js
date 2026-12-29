@@ -123,6 +123,18 @@ float softSunlight() {
   }
   return mix(sum / 16.0, 1.0, smoothstep(0.8, 1.0, edge));
 }
+// Shadows of clouds wander over the land. They are only a breath darker and cooler
+uniform vec2 clouds; // How far they have come, and how much they shade
+float lump(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+float cloudy() {
+  vec2 p = (world.xz + sun.xz / max(sun.y, 0.3) * (90.0 - world.y)) / 95.0 + vec2(clouds.x, clouds.x * 0.35);
+  return smoothstep(0.50, 0.66, lump(p) * 0.68 + lump(p * 2.3 + 7.0) * 0.32) * clouds.y;
+}
 float pattern() { // Bayer's, four by four
   ivec2 p = ivec2(gl_FragCoord.xy) & 3;
   int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1);
@@ -160,6 +172,12 @@ void main() {
     base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
     if (retro > 0.5) light = floor(light * 5.0 + 0.30 + 0.4 * pattern()) / 5.0;
     color = mix(base * light + dim * 0.05 * tint.a, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
+  }
+
+  if (clouds.y > 0.0) {
+    float c = cloudy();
+    if (retro > 0.5) c = min(1.0, floor(c * 4.0 + pattern()) / 4.0);
+    color *= mix(vec3(1.0), vec3(0.66, 0.62, 0.84), c);
   }
 
   // 3. Water is one more fog, with a flat top. It eats red light first.
@@ -325,6 +343,52 @@ void main() {
   float line = smoothstep(-wide - fine, -wide * 0.5, off) * (1.0 - smoothstep(wide - fine, wide + fine, off));
   outColor = vec4(mix(color, rim.rgb, line), 1.0);
 }`;
+  // What light does between things, guessed from how far away everything is in the small picture. That is so few pixels that
+  // it costs next to nothing. Opposite neighbours of a point on something flat are on average exactly as far (in 1 / distance).
+  // If they are nearer, it lies in a corner, and less light gets there. If they are further, it is an edge, which catches some.
+  const MOOD = `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+uniform highp sampler2D depth;
+uniform vec4 size;   // Of the picture, how many pixels a thing of size 1 has at distance 1, and nothing
+uniform vec2 range;
+uniform vec4 mood;   // How dark corners get, how bright edges, how much bright things glow
+uniform vec3 shadeTo; // The colour of the shade
+out vec4 outColor;
+ivec2 kept(ivec2 p) { return clamp(p, ivec2(0), ivec2(size.xy) - 1); }
+float near_(ivec2 p) { float d = texelFetch(depth, kept(p), 0).r * 2.0 - 1.0; return (range.y + range.x - d * (range.y - range.x)) / (2.0 * range.x * range.y); }
+float pattern(ivec2 p) { p &= 3; int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1); return (float(v) + 0.5) / 16.0; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(picture, p, 0);
+  float here = 1.0 / near_(p), dark = 0.0, light = 0.0;
+  if (here < 400.0) {
+    for (int i = 0; i < 8; ++i) {
+      float wide = i < 4 ? 2.2 : 6.5, long_ = wide * size.z / here, t = float(i & 3) * 0.7854 + (i < 4 ? 0.0 : 0.39);
+      ivec2 o = ivec2(round(vec2(cos(t), sin(t)) * clamp(long_, 1.0, 40.0)));
+      float a = near_(p + o), b = near_(p - o), hollow = (0.5 * (a + b) * here - 1.0) * here / wide; // In its own size
+      // What is far in front has nothing to do with it
+      float apart = abs(a - b) * here * here / wide;
+      dark += clamp(hollow * 1.6 - 0.14, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.6, hollow)) * (1.0 - smoothstep(2.0, 5.0, apart)) / 8.0;
+      if (i < 4) light += clamp(-hollow * 1.6 - 0.28, 0.0, 1.0) * (1.0 - smoothstep(0.5, 1.2, -hollow)) / 4.0;
+    }
+    float left = 1.0 - smoothstep(150.0, 400.0, here), q = pattern(p);
+    dark = floor(min(1.0, dark * 2.2) * 5.0 * left + q) / 5.0;
+    light = floor(min(1.0, light * 2.0) * 3.0 * left + q) / 3.0;
+    c.rgb = mix(c.rgb, c.rgb * shadeTo, dark * mood.x);
+    c.rgb += c.rgb * light * mood.y;
+  }
+  if (mood.z > 0.0) { // Light spills over from what is bright
+    vec3 spill = vec3(0.0);
+    for (int i = 0; i < 12; ++i) {
+      float r = 1.5 + float(i) * 0.9, t = float(i) * 2.39996;
+      vec3 b = texelFetch(picture, kept(p + ivec2(round(vec2(cos(t), sin(t)) * r))), 0).rgb;
+      spill += b * smoothstep(0.80, 1.0, dot(b, vec3(0.3, 0.55, 0.15))) / 12.0;
+    }
+    c.rgb = 1.0 - (1.0 - min(c.rgb, 1.0)) * (1.0 - spill * mood.z);
+  }
+  outColor = c;
+}`;
   const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
@@ -349,7 +413,7 @@ void main() {}`;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
-  let retro, small = null; // The small picture
+  let retro, moody, small = null; // The small picture
   let boxes; // To ask whether anything of a box can be seen
   let scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
 
@@ -372,12 +436,15 @@ void main() {}`;
   const ROWS = 320;
   function smallPicture(w, h) {
     if (small?.w === w && small.h === h) return small;
-    if (small) { gl.deleteFramebuffer(small.frame); gl.deleteTexture(small.color); gl.deleteTexture(small.depth); }
+    if (small) { gl.deleteFramebuffer(small.after); gl.deleteTexture(small.moody); gl.deleteFramebuffer(small.frame); gl.deleteTexture(small.color); gl.deleteTexture(small.depth); }
     const texture = kind => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
     small = { w, h, color: texture(gl.RGBA8), depth: texture(gl.DEPTH_COMPONENT24), frame: gl.createFramebuffer() };
     gl.bindFramebuffer(gl.FRAMEBUFFER, small.frame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.color, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, small.depth, 0);
+    small.moody = texture(gl.RGBA8); small.after = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, small.after);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, small.moody, 0);
     return small;
   }
   const SHADOW = 2048, MOST = 1 << 16; // Rectangles in one mesh
@@ -398,6 +465,7 @@ void main() {
     surface = program(FLAT, SURFACE);
     sky = program(FULL, SKY);
     retro = program(COPY, RETRO);
+    moody = program(COPY, MOOD);
     small = null;
     empty = gl.createVertexArray();
     // Every mesh is a list of rectangles, so they can all share one list of triangles.
@@ -1445,6 +1513,7 @@ void main() {
     gl.uniform2f(scene.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
     gl.uniform1i(scene.at.shadows, 0);
     gl.uniform1f(scene.at.retro, world.retro ? 1 : 0);
+    gl.uniform2f(scene.at.clouds, now % 100000 * 0.022, (indoors && !place.walks ? 0 : 1 - (light.dark ?? 0)));
     gl.uniform1f(scene.at.grow, 0.0007 / world.zoom);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowMap);
@@ -1485,13 +1554,22 @@ void main() {
     }
     gl.disable(gl.BLEND);
     if (world.retro) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, W, H);
       gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(retro.p);
       gl.bindVertexArray(empty);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, small.after);
+      gl.useProgram(moody.p);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.color);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, small.depth);
+      gl.uniform1i(moody.at.picture, 0); gl.uniform1i(moody.at.depth, 1);
+      gl.uniform4f(moody.at.size, w, h, h / 2 / ty, 0);
+      gl.uniform2f(moody.at.range, near, far);
+      gl.uniform4f(moody.at.mood, 0.62, 0.14, 0.32, 0);
+      gl.uniform3f(moody.at.shadeTo, 0.58, 0.37, 0.58);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, W, H);
+      gl.useProgram(retro.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.moody);
       gl.uniform1i(retro.at.picture, 0); gl.uniform1i(retro.at.depth, 1);
       gl.uniform4f(retro.at.size, w, h, W, H);
       gl.uniform2f(retro.at.range, near, far);
