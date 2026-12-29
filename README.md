@@ -35,6 +35,7 @@ bodies are still at school: they stay on their feet when shoved, and they can't 
 | [Guides](docs/GUIDES.md) | make a program, a world, a model, a motion, a character |
 | [The language](engine/Voxigen/recipes/LANGUAGE.md) | every word of it |
 | [How it works](docs/HOW_IT_WORKS.md) | the ideas behind it |
+| [How they learn](docs/HOW_THEY_LEARN.md) | from the floor up, with reflexes, surprise and curiosity |
 | [For AIs](docs/FOR_AIS.md) | the direct way, without the app |
 | [History](docs/HISTORY.md) | how a Vulkan library became a pink calculator |
 

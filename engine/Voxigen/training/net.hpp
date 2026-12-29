@@ -39,6 +39,39 @@ struct Crew // The same threads for all of it
     }
 };
 
+// C (m by p) = or += A (m by n) times B (n by p), a few rows and 16 columns at a time, so that sums stay where the processor is quickest
+inline void multiplied(const float *__restrict A, int m, int n, const float *__restrict B, int p, float *__restrict C)
+{
+    typedef float F __attribute__((vector_size(32), aligned(4)));
+    constexpr int ROWS = 5, DEEP = 128;
+    for (int from = 0; from < n; from += DEEP)
+    {
+        const int to = std::min(n, from + DEEP);
+        for (int c = 0; c < p; c += 16)
+        {
+            float block[DEEP * 16] __attribute__((aligned(32))); // These columns, next to each other
+            const int wide = std::min(16, p - c);
+            for (int i = from; i < to; ++i) for (int k = 0; k < 16; ++k) block[(i - from) * 16 + k] = k < wide ? B[i * p + c + k] : 0;
+            for (int r = 0; r < m; r += ROWS)
+            {
+                const int rows = std::min(ROWS, m - r);
+                F x[ROWS], y[ROWS];
+                for (int q = 0; q < ROWS; ++q) x[q] = y[q] = F{};
+                const float *a[ROWS];
+                for (int q = 0; q < ROWS; ++q) a[q] = A + (r + std::min(q, rows - 1)) * n;
+                for (int i = from; i < to; ++i)
+                {
+                    const F u = *reinterpret_cast<const F *>(block + (i - from) * 16), v = *reinterpret_cast<const F *>(block + (i - from) * 16 + 8);
+#pragma GCC unroll 5
+                    for (int q = 0; q < ROWS; ++q) { const float k = a[q][i]; x[q] += u * k, y[q] += v * k; }
+                }
+                for (int q = 0; q < rows; ++q)
+                    for (int k = 0; k < wide; ++k) C[(r + q) * p + c + k] += k < 8 ? x[q][k] : y[q][k - 8];
+            }
+        }
+    }
+}
+
 // Many at once, and how each number has a part in what went wrong
 struct Net : Brain
 {
@@ -67,6 +100,16 @@ struct Net : Brain
             const int from = sizes[l - 1], to = sizes[l];
             const float *own = w + from * to;
             a[l].resize(static_cast<size_t>(rows) * static_cast<size_t>(to));
+            if (rows > 1)
+            {
+                std::vector<float> turned_(static_cast<size_t>(from * to)); // The same numbers, by what they come from
+                for (int o = 0; o < to; ++o) for (int i = 0; i < from; ++i) turned_[static_cast<size_t>(i * to + o)] = w[o * from + i];
+                for (int r = 0; r < rows; ++r) std::copy(own, own + to, &a[l][static_cast<size_t>(r * to)]);
+                multiplied(a[l - 1].data(), rows, from, turned_.data(), to, a[l].data());
+                if (l + 1 < sizes.size()) for (float &v : a[l]) v = bends(v);
+                w = own + to;
+                continue;
+            }
             for (int r = 0; r < rows; ++r)
             {
                 const float *__restrict in = &a[l - 1][static_cast<size_t>(r) * static_cast<size_t>(from)];
@@ -93,21 +136,11 @@ struct Net : Brain
             const float *w = weights.data() + at;
             float *gw = g.data() + at, *go = gw + from * to;
             std::vector<float> before(static_cast<size_t>(rows) * static_cast<size_t>(from), 0.0f);
-            for (int r = 0; r < rows; ++r)
-            {
-                const float *__restrict in = &a[l - 1][static_cast<size_t>(r) * static_cast<size_t>(from)];
-                float *__restrict b = &before[static_cast<size_t>(r) * static_cast<size_t>(from)];
-                for (int o = 0; o < to; ++o)
-                {
-                    float e = d[static_cast<size_t>(r * to + o)];
-                    if (l + 1 < sizes.size()) { const float y = a[l][static_cast<size_t>(r * to + o)]; e *= y > 0 ? 1 : y + 1; }
-                    if (e == 0) continue;
-                    const float *__restrict row = w + o * from;
-                    float *__restrict grow = gw + o * from;
-                    for (int i = 0; i < from; ++i) grow[i] += e * in[i], b[i] += e * row[i];
-                    go[o] += e;
-                }
-            }
+            if (l + 1 < sizes.size()) for (size_t i = 0; i < d.size(); ++i) { const float y = a[l][i]; d[i] *= y > 0 ? 1 : y + 1; }
+            std::vector<float> across(static_cast<size_t>(rows * to));
+            for (int r = 0; r < rows; ++r) for (int o = 0; o < to; ++o) across[static_cast<size_t>(o * rows + r)] = d[static_cast<size_t>(r * to + o)], go[o] += d[static_cast<size_t>(r * to + o)];
+            multiplied(across.data(), to, rows, a[l - 1].data(), from, gw);
+            if (l > 1) multiplied(d.data(), rows, to, w, from, before.data());
             d.swap(before);
             if (l == 1) break;
         }

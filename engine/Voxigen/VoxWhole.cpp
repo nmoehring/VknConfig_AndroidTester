@@ -1,5 +1,6 @@
 #include "include/VoxWhole.hpp"
 #include "include/VoxChords.hpp"
+#include "include/VoxFlock.hpp"
 #include "include/VoxShell.hpp"
 #include "include/VoxTurns.hpp"
 
@@ -418,7 +419,7 @@ namespace voxigen
         m_surprised = std::clamp(m_surprised + (m_caught ? 0.5 : -0.12), 0.0, 1.0);
         if (m_caught) this->begins(m_time); // It goes on from wherever this ends
     }
-    void Whole::act(const float *muscles)
+    void Whole::means(const float *muscles)
     {
         std::vector<float> reflex;
         const bool listens = m_listens && m_born && !m_alone;
@@ -496,22 +497,42 @@ namespace voxigen
             m_from = m_from + turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw)), m.goes) * (t - m_time);
             m_time = t;
         }
-        double spent = 0, hurts = 0;
+        m_spent = m_hurts = 0;
         m_hits.assign(m_parts, 0);
-        std::vector<double> falls(r.rest.size() + r.feet.size());
+        m_falls.resize(r.rest.size() + r.feet.size());
+    }
+    void Whole::before()
+    {
+        const Rig &r = m_as.m_rig;
+        size_t i = 0;
+        for (const auto *corners : {&r.rest, &r.feet})
+            for (const Rig::Corner &c : *corners) { const Rig::Part &q = r.parts[static_cast<size_t>(c.part)]; m_falls[i++] = c.press > 0 ? 0 : -(q.speed + cross(q.spin, turned(q.turn, c.at - q.center))).y; }
+    }
+    void Whole::after()
+    {
+        const Rig &r = m_as.m_rig;
+        size_t i = 0;
+        for (const auto *corners : {&r.rest, &r.feet})
+            for (const Rig::Corner &c : *corners) { double &h = m_hits[static_cast<size_t>(c.part)]; if (c.press > 0) h = std::max(h, m_falls[i]); ++i; }
+        m_spent += r.spent;
+        for (size_t p = 1; p < m_parts; ++p) m_hurts += r.joints[p].strained / FRAMES;
+        m_effort = m_spent / FRAMES / (r.mass() * Follower::GRAVITY * Follower::TALL), m_pain = m_hurts;
+    }
+    void Whole::act(const float *muscles)
+    {
+        this->means(muscles);
+        for (int f = 0; f < FRAMES; ++f) this->before(), Rig::step({&m_as.m_rig}, {1}, {}, Follower::FRAME, 14), this->after();
+    }
+    void Whole::act(const std::array<Whole *, 8> &who, const std::array<const float *, 8> &muscles, Flock &flock)
+    {
+        std::array<Rig *, 8> rigs;
+        for (size_t i = 0; i < 8; ++i) who[i]->means(muscles[i]), rigs[i] = &who[i]->m_as.m_rig;
         for (int f = 0; f < FRAMES; ++f)
         {
-            size_t i = 0;
-            for (const auto *corners : {&r.rest, &r.feet})
-                for (const Rig::Corner &c : *corners) { const Rig::Part &q = r.parts[static_cast<size_t>(c.part)]; falls[i++] = c.press > 0 ? 0 : -(q.speed + cross(q.spin, turned(q.turn, c.at - q.center))).y; }
-            Rig::step({&r}, {1}, {}, Follower::FRAME, 14);
-            i = 0;
-            for (const auto *corners : {&r.rest, &r.feet})
-                for (const Rig::Corner &c : *corners) { double &h = m_hits[static_cast<size_t>(c.part)]; if (c.press > 0) h = std::max(h, falls[i]); ++i; }
-            spent += r.spent;
-            for (size_t p = 1; p < m_parts; ++p) hurts += r.joints[p].strained / FRAMES;
+            for (Whole *w : who) w->before();
+            flock.step(rigs, Follower::FRAME, 14, FRAMES, f);
+            for (Whole *w : who) w->after();
         }
-        m_effort = spent / FRAMES / (r.mass() * Follower::GRAVITY * Follower::TALL), m_pain = hurts;
     }
     double Whole::harm() const
     {

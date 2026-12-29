@@ -109,6 +109,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     cat /tmp/list
     cd ..
     for f in *.cpp; do [ $f = VoxRenderer.cpp ] || echo "$f"; done | xargs -P4 -I{} sh -c 'g++ -std=c++20 -O3 -march=native -Iinclude -include algorithm -include cstdint -w -c {} -o /tmp/o/{}.o'
+    g++ -std=c++20 -Ofast -march=native -Iinclude -include algorithm -include cstdint -w -c VoxFlock.cpp -o /tmp/o/VoxFlock.cpp.o
     for t in plan train; do g++ -std=c++20 -Ofast -march=native -Iinclude -include algorithm -w training/${t}_whole.cpp /tmp/o/*.o -pthread -o /tmp/teach_$t; done
     if [ -n "$REFLEX" ] # Reflexes copy nothing: they are only to protect whoever has them
     then

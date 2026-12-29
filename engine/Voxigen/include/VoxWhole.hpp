@@ -59,6 +59,8 @@ namespace voxigen
         void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
         void feel(std::vector<float> &out) const;
         void act(const float *muscles);
+        /// Eight at once, on level ground: the same, and much faster. They are all built alike, but do whatever they want.
+        static void act(const std::array<Whole *, 8> &who, const std::array<const float *, 8> &muscles, Flock &flock);
         /// Joints that move together. With chords there are as many more things to say after the muscles: how loud each chord is.
         /// What is said to single muscles counts less then, as a correction.
         void chorded(bool on) { m_chorded = on; }
@@ -85,6 +87,11 @@ namespace voxigen
         const Rig &rig() const { return m_as.m_rig; }
 
     private:
+        void means(const float *muscles);
+        void before();
+        void after();
+        std::vector<double> m_falls;
+        double m_spent{0}, m_hurts{0};
         void makeSoles(const Puppet &puppet);
         void fitFeet(const Puppet &puppet);
         struct Want { Quat turn; Vec3 at; };

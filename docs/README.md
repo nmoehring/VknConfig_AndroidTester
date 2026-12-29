@@ -10,6 +10,7 @@ Chaos Cake. Everything in it is made with the same tools that anyone who has it 
 | [HISTORY.md](HISTORY.md) | how it came to be, and what was learned on the way |
 | [LANGUAGE.md](../engine/Voxigen/recipes/LANGUAGE.md) | every word of the language that places, programs and motions are written in |
 | [FOR_AIS.md](FOR_AIS.md) | if you are an AI: the direct way, without the app |
+| [HOW_THEY_LEARN.md](HOW_THEY_LEARN.md) | how bodies learn to move, what works, what didn't, and whose ideas they are |
 | [HOW_IT_WORKS.md](HOW_IT_WORKS.md) | the ideas behind it, and why it is done like that |
 
 ## If something here is wrong

@@ -86,6 +86,7 @@ namespace voxigen
     };
 
     struct Shell;
+    struct Flock;
     class Rig
     {
     public:
@@ -221,6 +222,7 @@ namespace voxigen
         static Vec3 easily(const Part &p, Vec3 v);
 
     private:
+        friend struct Flock;
         void begin();
         void move(double dt);
         void settle(double dt, bool lying);

@@ -2,6 +2,7 @@
 //   ./train_whole <list: lines of "path [from to]" in seconds> <brain to write> [brain to go on from]
 // MINUTES, WIDE (neurons in a layer), LIVES (how many at a time), SEED. RESULT lines say how it goes: how long tries last of what they could, how well.
 #include "net.hpp"
+#include "VoxFlock.hpp"
 #include "VoxTurns.hpp"
 
 int main(int count, char **args)
@@ -69,6 +70,7 @@ int main(int count, char **args)
         }
     };
     const bool ALL_STRENGTHS = env("STRENGTHS", 0) > 0;
+    const bool ONE = env("ONE", 0) > 0 || REFLEX; // Bodies one by one. Reflexes are for all four of them, which are not built alike
     const double ON = env("ON", 0.25); // How often they go on from wherever they are, instead of from somewhere in the motion
     const auto starts = [&](Life &l, size_t k, bool first = false)
     {
@@ -253,14 +255,12 @@ int main(int count, char **args)
         const auto usual = [&](const std::vector<float> &from, float *to) { for (int i = 0; i < S; ++i) to[i] = std::clamp((from[static_cast<size_t>(i)] - acts.mean[static_cast<size_t>(i)]) / acts.wide[static_cast<size_t>(i)], -5.0f, 5.0f); };
         std::vector<std::vector<double>> sums(static_cast<size_t>(LIVES), std::vector<double>(static_cast<size_t>(2 * S), 0));
         const double t0 = passed();
-        crew.each(LIVES, [&](int k)
+        // Eight lives at a time: all of them feel and think, then their bodies move together, and then it is seen what came of it
+        struct Lane { std::normal_distribution<float> n; Net::Layers a; std::vector<float> x, does; double lasted{0}, went{0}, tries{0}, good{0}, hurt{0}, came{0}, left{0}; };
+        const auto thinks = [&](int k, int t, Lane &lane)
         {
             Life &l = lives[static_cast<size_t>(k)];
-            std::normal_distribution<float> n;
-            Net::Layers a;
-            std::vector<float> x(static_cast<size_t>(S));
-            double lasted_ = 0, went_ = 0, tries_ = 0, good_ = 0, hurt_ = 0, came_ = 0, left_ = 0;
-            for (int t = 0; t < LONG; ++t)
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
             {
                 const size_t i = static_cast<size_t>(k * LONG + t);
                 Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
@@ -271,7 +271,8 @@ int main(int count, char **args)
                 hopes.forward(x.data(), 1, a), hoped[i] = a.back()[0];
                 acts.forward(x.data(), 1, a);
                 float p = 0;
-                std::vector<float> does(static_cast<size_t>(M));
+                std::vector<float> &does = lane.does;
+                does.assign(static_cast<size_t>(M), 0);
                 for (int m = 0; m < M; ++m) { const float e = n(l.random); does[static_cast<size_t>(m)] = a.back()[static_cast<size_t>(m)] + shake * e, p -= 0.5f * e * e; }
                 std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
                 before[i] = p;
@@ -282,7 +283,16 @@ int main(int count, char **args)
                     const double way = u(l.random) * 6.283, hard = 12 * u(l.random) * u(l.random);
                     for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way) * hard, 0, std::sin(way) * hard} * (0.6 + 0.4 * p.at.y / 13);
                 }
-                b.act(does.data());
+            }
+        };
+        const auto comes = [&](int k, int t, Lane &lane)
+        {
+            Life &l = lives[static_cast<size_t>(k)];
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
+            {
+                const size_t i = static_cast<size_t>(k * LONG + t);
+                Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
+                const std::vector<float> &does = lane.does;
                 float big = 0;
                 for (float d : does) big += d * d / static_cast<float>(M);
                 double well = b.well();
@@ -304,7 +314,7 @@ int main(int count, char **args)
                 if (l.waits)
                 {
                     if (off < 1.6) l.waits = false, b.waits(false), ++came_;
-                    else if (++l.waited > static_cast<int>(3 / Whole::TICK)) { ++left_; over[i] = 1; b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a); gets[i] += 0.97f * a.back()[0]; const bool was = l.waits; starts(l, static_cast<size_t>(k), was); continue; } // Somebody picks them up
+                    else if (++l.waited > static_cast<int>(3 / Whole::TICK)) { ++left_; over[i] = 1; b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a); gets[i] += 0.97f * a.back()[0]; const bool was = l.waits; starts(l, static_cast<size_t>(k), was); return; } // Somebody picks them up
                 }
                 else ++l.lasts, l.well += well, lost = lost || off > 7, done = l.lasts >= l.could;
                 over[i] = lost ? 2 : done ? 1 : 0;
@@ -321,6 +331,11 @@ int main(int count, char **args)
                     starts(l, static_cast<size_t>(k));
                 }
             }
+        };
+        const auto ends = [&](int k, Lane &lane)
+        {
+            Life &l = lives[static_cast<size_t>(k)];
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
             Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
             b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a), hoped[ALL + static_cast<size_t>(k)] = a.back()[0];
             for (int t = LONG - 1; t >= 0; --t)
@@ -332,6 +347,22 @@ int main(int count, char **args)
             }
             const std::lock_guard lock{counts};
             lasted += lasted_, went += went_, tries += tries_, good += good_, hurt += hurt_, came += came_, left += left_, frames += LONG;
+        };
+        crew.each(LIVES / 8, [&](int g)
+        {
+            thread_local Flock flock;
+            std::array<Lane, 8> lanes;
+            for (Lane &lane : lanes) lane.x.resize(static_cast<size_t>(S));
+            for (int t = 0; t < LONG; ++t)
+            {
+                std::array<Whole *, 8> who;
+                std::array<const float *, 8> does;
+                for (int i = 0; i < 8; ++i) { const auto q = static_cast<size_t>(i); thinks(g * 8 + i, t, lanes[q]), who[q] = bodies[static_cast<size_t>(g * 8 + i)][lives[static_cast<size_t>(g * 8 + i)].lesson].get(), does[q] = lanes[q].does.data(); }
+                if (ONE) for (size_t q = 0; q < 8; ++q) who[q]->act(does[q]);
+                else Whole::act(who, does, flock);
+                for (int i = 0; i < 8; ++i) comes(g * 8 + i, t, lanes[static_cast<size_t>(i)]);
+            }
+            for (int i = 0; i < 8; ++i) ends(g * 8 + i, lanes[static_cast<size_t>(i)]);
         });
         thoughts += static_cast<long>(ALL);
         const double t1 = passed();
@@ -351,8 +382,8 @@ int main(int count, char **args)
         {
             std::vector<int> order(ALL);
             std::iota(order.begin(), order.end(), 0);
-            const int BATCH = std::max(1024, static_cast<int>(ALL / 4)) / 64 * 64;
-            constexpr int PART = 64;
+            const int BATCH = std::max(1024, static_cast<int>(ALL / 4)) / 256 * 256;
+            constexpr int PART = 256;
             double moved = 0;
             int parts = 0;
             for (int pass = 0; pass < 4; ++pass)
