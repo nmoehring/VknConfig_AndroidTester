@@ -78,6 +78,19 @@ New neurons would start silent, so that nothing that is known already changes.
 Lying, standing, turning on the spot and small jumps are steady. After a hard shove nearly all of them stay on their feet. Going on walking after it is what they can't do
 well yet.
 
+## An aside: two networks and one wire
+
+A small experiment of its own (`engine/Voxigen/training/one_wire.py`). One network sees something that changes now and then. Another has to say what it is, and
+can't see it. Between them is a single wire that is on or off. Two pairs were taught each time, so take it as a hint.
+
+- **Talking is free:** the wire is simply on for one of the two and off for the other. Always right. The second network remembers nothing. Cut the wire, and it is
+  guessing at once.
+- **Talking costs a lot:** the wire is on 13% of the time and not 49%. Now it is a reminder every few moments, and the second network remembers in between. Right 94% of the
+  time, and for a little while after the wire is cut it still often knows (68% where guessing gives 50%).
+- **Talking costs a lot, and the world changes fast:** one pair talked anyway. The other fell silent for good, and was never better than guessing.
+
+Which of the two the signal stands for differed from pair to pair. It means only what those two have come to use it for.
+
 ## Planned, and bigger
 
 - **Parts that are mostly alone.** A spinal cord has some 200 million neurons, and about a million fibres pass through it at the neck. A gut has about as many neurons, and only
@@ -100,6 +113,10 @@ Many are other people's, and are used here with thanks:
 - Numbers of neurons: [spinal cord](https://pmc.ncbi.nlm.nih.gov/articles/PMC5845477), [its fibres](https://www.biorxiv.org/content/10.1101/282434.full.pdf),
   [gut](https://mediatum.ub.tum.de/1718663), [gut and brain](https://pmc.ncbi.nlm.nih.gov/articles/PMC6810743).
 
-Nathan's: that they should learn from the floor up and never be reset, prerequisites as a web, hopeless things as part of what makes others worth it, reflexes as a layer
+And from further back, from people whose thoughts are in here whether or not anybody quoted them: Charles Sherrington, on reflexes and how they are held
+back; Nikolai Bernstein, on how a body with too many joints is governed at all; Lev Vygotsky, on what a child can nearly do; Daniel Berlyne, on
+curiosity.
+
+What Nathan brought to it, often without knowing that someone had been there before: that they should learn from the floor up and never be reset, prerequisites as a web, hopeless things as part of what makes others worth it, reflexes as a layer
 that sport has to overcome, protection that turns into skill, the test of curiosity, and that parts should work mostly alone. How they were put
 together, and the mistakes, are from both of us. We haven't found all of this together anywhere else. That doesn't mean that nobody did it.
