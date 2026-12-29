@@ -16,7 +16,7 @@ jobs:
     outputs:
       tasks: ${{ steps.read.outputs.tasks }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: read
         run: echo "tasks=$(jq -c .tasks engine/Voxigen/training/job.json)" >> "$GITHUB_OUTPUT"
   practise:
@@ -30,7 +30,7 @@ jobs:
         task: ${{ fromJson(needs.plan.outputs.tasks) }}
     name: ${{ matrix.task.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - env:
           WHAT: ${{ matrix.task.what }}
           MINUTES: ${{ matrix.task.minutes }}
