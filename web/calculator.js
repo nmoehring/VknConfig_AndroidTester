@@ -1756,7 +1756,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
 
   // --- keys, a mouse and a controller. Whatever they do can be done with fingers too.
   const keysDown = new Set();
-  function step(x, y) { // Walking without turning, from -1 to 1
+  function tread(x, y) { // Walking without turning, from -1 to 1
     if (!world || world.place && !world.place.walks) return;
     const far = Math.max(1, Math.hypot(x, y));
     world.push.x = x / far; world.push.y = y / far;
@@ -1789,7 +1789,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       : ['数字、x、z、+ * ^ ( )、Dで微分、Sで積分、Enterで描く、Mでメニュー、F1〜F5。', 'Numbers, x, z, + * ^ ( ), D for a derivative, S for an integral, Enter draws, M is the menu, and F1 to F5.']);
   }
   const STEPS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
-  const stride = () => { let x = 0, y = 0; for (const c of keysDown) x += STEPS[c][0], y += STEPS[c][1]; step(x, y); };
+  const stride = () => { let x = 0, y = 0; for (const c of keysDown) x += STEPS[c][0], y += STEPS[c][1]; tread(x, y); };
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || !$('recipe').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e.key === '?') { e.preventDefault(); return helpWithKeys(); }
@@ -1815,7 +1815,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   }
   function askPad(now) {
     const p = [...navigator.getGamepads()].find(p => p?.connected);
-    if (!p) { padding = 0; if (padStepped && world) step(0, 0); padStepped = false; return; }
+    if (!p) { padding = 0; if (padStepped && world) tread(0, 0); padStepped = false; return; }
     const dt = Math.min(0.05, (now - (askPad.last ?? now)) / 1000);
     askPad.last = now;
     requestAnimationFrame(askPad);
@@ -1829,7 +1829,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     else {
       const ways = { up: 12, down: 13, left: 14, right: 15 };
       if (out) {
-        if (lx || ly || padStepped) step(lx, ly), padStepped = !!(lx || ly);
+        if (lx || ly || padStepped) tread(lx, ly), padStepped = !!(lx || ly);
         if (rx || ry) glance(-rx * 2.6 * dt, -ry * 1.8 * dt);
         if (lx || ly || rx || ry) aim();
         if (squeeze) telescope(Math.exp(squeeze * 1.6 * dt));
