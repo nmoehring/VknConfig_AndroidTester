@@ -112,3 +112,20 @@ doesn't get there:
 
 Then make it harder, one thing at a time: `hills`, `shoves`, a weak leg, a world of your own (`in`). What it learned stays with the motion, and
 **Save it as a character** keeps the body and its nerves together.
+
+## 6. Keys, a mouse, a controller
+
+Everything can be done with fingers. On a computer this is quicker. `?` says it on the screen as well.
+
+| | On the calculator | Out in a world |
+| --- | --- | --- |
+| W A S D | `S` an integral, `D` a derivative | walk |
+| Arrows | move in the formula, and in the menu | walk ahead and back, turn |
+| Space | | push what is in the middle, or throw at it |
+| B | | take the iron ball, or put it away |
+| Enter, Esc, M | draw, back, menu | Esc leaves, M is the menu |
+| F1 to F5 | the keys under the screen | the buttons at the edge |
+| Mouse | drag to turn, wheel to zoom | drag to look, or hold the right button; wheel for the telescope |
+| Left stick | arrows | walk |
+| Right stick, triggers | turn, zoom | look, telescope |
+| A, B, X, Y | draw or choose, back, F1, menu | push or throw, leave, iron ball, menu |

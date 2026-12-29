@@ -72,6 +72,9 @@ canvas[hidden]{display:none}
 #apps .folder{position:relative;margin-top:7px;background:#26331f14;box-shadow:inset 0 0 0 1px var(--lcdink)}
 #apps .folder::before{content:'';position:absolute;left:-2px;top:-9px;width:46%;height:7px;background:var(--lcdink);clip-path:polygon(0 0,82% 0,100% 100%,0 100%)}
 #apps button:active{background:var(--lcdink);color:var(--lcd)}
+#aim[hidden]{display:none}
+#aim{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0006;pointer-events:none;z-index:1}
+#menu button:focus-visible{outline:3px solid #c74179;outline-offset:1px}
 #apps svg{width:100%;max-width:36px;height:auto;display:block}
 #apps small{font-size:13px;max-width:100%;overflow:hidden;white-space:nowrap}
 #apps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -245,6 +248,7 @@ canvas[hidden]{display:none}
         <canvas id="gl" tabindex="0" role="img" aria-label="The drawing. Drag to turn it, pinch to zoom."></canvas>
         <canvas id="land" hidden tabindex="0" role="img" aria-label="A land made of cake. The left thumb walks and the right one looks around."></canvas>
         <div id="stick" hidden><div id="knob"></div></div>
+        <div id="aim" hidden aria-hidden="true"></div>
         <button id="expand" hidden aria-label="拡大, full screen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8V2h6v2H4v4zm10-6h6v6h-2V4h-4zM2 12h2v4h4v2H2zm14 0h2v6h-6v-2h4z"/></svg></button>
         <div id="tools"></div>
         <div id="paints"></div>

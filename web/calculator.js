@@ -787,7 +787,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // A short tick for a key, a softer one for a button on the screen, two for something that can't
   // be done. A few thousandths of a second each. It only works where the phone and app allow it.
   const FEEL = { key: 12, soft: 8, no: [10, 45, 10] };
-  function buzz(kind) { if (state.buzz) try { navigator.vibrate?.(FEEL[kind]); } catch { /* not allowed here */ } }
+  function buzz(kind) { if (state.buzz) rumble(kind); if (state.buzz) try { navigator.vibrate?.(FEEL[kind]); } catch { /* not allowed here */ } }
   // Buttons on the screen are often drawn again as soon as they are pressed, so the spring goes
   // to whichever one is there afterwards.
   function springBack(b) {
@@ -1739,24 +1739,123 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
   $('apps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b && view) pickItem(b.dataset.p); });
   // Holding a direction repeats it.
-  let held = 0;
-  const release = () => { world?.held.clear(); clearInterval(held); clearTimeout(held); held = 0; };
+  let held = 0, padHeld = null;
+  const release = e => {
+    if (e && e.type !== 'blur') { if (padHeld) world?.held.delete(padHeld); } // Only what a finger held: keys and mouse work together
+    else { world?.held.clear(); keysDown.clear(); if (world) world.push.x = world.push.y = 0; }
+    padHeld = null; clearInterval(held); clearTimeout(held); held = 0;
+  };
   $('pad').addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-k]');
-    release();
-    if (b && walking) { world.held.add(b.dataset.k); return; }
+    release(e);
+    if (b && walking) { world.held.add(padHeld = b.dataset.k); return; }
     if (b) held = setTimeout(() => { held = setInterval(() => press(b.dataset.k), formulaic() ? 220 : 50); }, 350);
   });
   $('pad').addEventListener('contextmenu', e => e.preventDefault());
   for (const x of ['pointerup', 'pointercancel', 'blur']) addEventListener(x, release);
 
+  // --- keys, a mouse and a controller. Whatever they do can be done with fingers too.
+  const keysDown = new Set();
+  function step(x, y) { // Walking without turning, from -1 to 1
+    if (!world || world.place && !world.place.walks) return;
+    const far = Math.max(1, Math.hypot(x, y));
+    world.push.x = x / far; world.push.y = y / far;
+  }
+  function glance(x, y) { // Turning one's head
+    world.looked = performance.now();
+    world.walker.turn -= x / world.zoom;
+    world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + y / world.zoom));
+  }
+  function reach(x = land.clientWidth / 2, y = land.clientHeight / 2) { // Pushes what is there, or throws something at it
+    if (developer.on) return developer.tap(x, y).then(did => { if (did) buzz('soft'); });
+    if (throwing && world.place ? world.hurl(x, y) : world.poke(x, y)) buzz('soft');
+  }
+  const telescope = by => { world.zoom = Math.min(12, Math.max(1, world.zoom * by)); };
+  let aimed = 0;
+  function aim() { $('aim').hidden = false; clearTimeout(aimed); aimed = setTimeout(() => { $('aim').hidden = true; }, 4000); } // Without a finger, one has to see where the middle is
+  function wander(way) { // From one button of the menu to the next that lies that way
+    const all = [...document.querySelectorAll('#menu button')].filter(b => b.offsetParent && !b.disabled), from = all.includes(document.activeElement) ? document.activeElement : null;
+    if (!from) return (all.find(b => b.closest('#apps')) ?? all[0])?.focus();
+    const middle = b => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, [x, y] = middle(from), across = way === 'left' || way === 'right', sign = way === 'left' || way === 'up' ? -1 : 1;
+    let best = null, least = 1e9;
+    for (const b of all) {
+      const [u, v] = middle(b), on = (across ? u - x : v - y) * sign, off = Math.abs(across ? v - y : u - x);
+      if (on > 4 && on + off * 3 < least) least = on + off * 3, best = b;
+    }
+    best?.focus(); best?.scrollIntoView({ block: 'nearest' });
+  }
+  function helpWithKeys() {
+    tell(walking ? ['WASDで歩く、マウスか矢印で見る、スペースで押す、Bで鉄球、ホイールで望遠、Escで終わる。', 'WASD walks, the mouse or arrows look, Space pushes or throws, B is the iron ball, the wheel is a telescope, Esc leaves.']
+      : ['数字、x、z、+ * ^ ( )、Dで微分、Sで積分、Enterで描く、Mでメニュー、F1〜F5。', 'Numbers, x, z, + * ^ ( ), D for a derivative, S for an integral, Enter draws, M is the menu, and F1 to F5.']);
+  }
+  const STEPS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
+  const stride = () => { let x = 0, y = 0; for (const c of keysDown) x += STEPS[c][0], y += STEPS[c][1]; step(x, y); };
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !$('recipe').hidden) return;
-    const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Backspace: 'del', Delete: 'clear', Escape: 'undo', '-': 'flip', '*': '×', '^': 'pow', '(': 'par', ')': 'par', x: 'x', z: 'z', d: '∂', s: '∫', m: 'menu' }[e.key]
+    if (e.ctrlKey || e.metaKey || e.altKey || !$('recipe').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.key === '?') { e.preventDefault(); return helpWithKeys(); }
+    if (menuOpen() && /^Arrow/.test(e.key)) { e.preventDefault(); return wander(e.key.slice(5).toLowerCase()); }
+    if (walking && !menuOpen()) {
+      if (STEPS[e.code]) { e.preventDefault(); keysDown.add(e.code); aim(); return stride(); }
+      if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) aim(), reach(); return; }
+      if (e.code === 'KeyB' && world.place && !developer.on) { if (!e.repeat) press('ball'); return; }
+      if (e.key === '-' || e.key === '+' || e.key === '=') return press(e.key === '-' ? '−' : '+');
+      if (e.key === 'Escape') { e.preventDefault(); return press('done'); }
+    }
+    const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Backspace: 'del', Delete: 'clear', Escape: 'undo', '-': 'flip', '*': '×', '^': 'pow', '(': 'par', ')': 'par', x: 'x', z: 'z', d: '∂', s: '∫', m: 'menu', PageUp: 'prev', PageDown: 'next' }[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       ?? (/^[\d+]$/.test(e.key) ? e.key : /^F[1-5]$/.test(e.key) ? `f${e.key[1] - 1}` : e.key === 'Enter' && !e.target.closest('button') ? 'draw' : null);
     if (k) { e.preventDefault(); if (walking && /^(up|down|left|right)$/.test(k)) world.held.add(k); else press(k); }
   });
-  addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) world?.held.delete(e.key.slice(5).toLowerCase()); });
+  addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) world?.held.delete(e.key.slice(5).toLowerCase()); if (keysDown.delete(e.code) && world) stride(); });
+
+  // A controller is only asked while there is one.
+  let padding = 0, padUsed = 0, padWas = [], padStepped = false, padRests = 0;
+  function rumble(kind) {
+    if (performance.now() - padUsed > 5000) return;
+    for (const p of navigator.getGamepads?.() ?? []) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: kind === 'no' ? 120 : 40, strongMagnitude: kind === 'no' ? 0.5 : 0.15, weakMagnitude: 0.3 })?.catch?.(() => {});
+  }
+  function askPad(now) {
+    const p = [...navigator.getGamepads()].find(p => p?.connected);
+    if (!p) { padding = 0; if (padStepped && world) step(0, 0); padStepped = false; return; }
+    const dt = Math.min(0.05, (now - (askPad.last ?? now)) / 1000);
+    askPad.last = now;
+    requestAnimationFrame(askPad);
+    if (document.hidden || inFlight || !view) return;
+    const soft = v => Math.abs(v ?? 0) < 0.16 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.16) / 0.84) ** 1.5; // Sticks never rest quite in the middle
+    const [lx, ly, rx, ry] = [0, 1, 2, 3].map(i => soft(p.axes[i])), down = i => p.buttons[i]?.pressed ?? false, squeeze = (p.buttons[7]?.value ?? 0) - (p.buttons[6]?.value ?? 0);
+    const hit = i => down(i) && !padWas[i], out = walking && !menuOpen(), reading = !$('recipe').hidden, panel = !$('panel').hidden;
+    if (lx || ly || rx || ry || squeeze || p.buttons.some(b => b.pressed)) padUsed = now;
+    if (reading) { if (hit(1)) $('recipeclose').click(); }
+    else if (panel) { if (hit(1)) $('panelno').click(); if (hit(0)) (document.activeElement?.closest?.('#panel') ? document.activeElement : $('panelok')).click(); }
+    else {
+      const ways = { up: 12, down: 13, left: 14, right: 15 };
+      if (out) {
+        if (lx || ly || padStepped) step(lx, ly), padStepped = !!(lx || ly);
+        if (rx || ry) glance(-rx * 2.6 * dt, -ry * 1.8 * dt);
+        if (lx || ly || rx || ry) aim();
+        if (squeeze) telescope(Math.exp(squeeze * 1.6 * dt));
+        for (const [w, i] of Object.entries(ways)) if (hit(i)) world.held.add(w); else if (!down(i) && padWas[i]) world.held.delete(w);
+        if (hit(0)) aim(), reach();
+        if (hit(1)) press('done');
+        if (hit(2) && world.place && !developer.on) press('ball');
+      } else {
+        if (rx || ry) { stop(); view.turn += rx * 2.4 * dt; view.tilt = Math.min(1.5, Math.max(0.06, view.tilt + ry * 1.6 * dt)); view.draw(); }
+        if (squeeze) { stop(); zoom(Math.exp(squeeze * 1.6 * dt)); view.draw(); }
+        const way = Object.keys(ways).find(w => down(ways[w])) ?? (Math.max(Math.abs(lx), Math.abs(ly)) < 0.4 ? null : Math.abs(lx) > Math.abs(ly) ? lx < 0 ? 'left' : 'right' : ly < 0 ? 'up' : 'down');
+        if (!way) padRests = 0;
+        else if (now >= padRests) { padRests = now + (padRests ? 130 : 380); if (menuOpen()) wander(way); else press(way); }
+        if (hit(0)) { const b = document.activeElement; if (menuOpen() && b?.closest('#menu')) b.click(); else press('draw'); }
+        if (hit(1)) { if (menuOpen()) $('menuclose').click(); else press('undo'); }
+        if (hit(2)) press('f0');
+      }
+      if (hit(4)) press('prev');
+      if (hit(5)) press('next');
+      if (hit(3) || hit(9)) { press('menu'); if (menuOpen()) wander('down'); }
+    }
+    padWas = p.buttons.map(b => b.pressed);
+  }
+  const padComes = () => { if (!padding) { padding = 1; askPad.last = undefined; requestAnimationFrame(askPad); } };
+  addEventListener('gamepadconnected', () => { padComes(); tell(['コントローラーがつながりました。Yでメニュー。', 'A controller is here. Y opens the menu.']); });
+  if ([...(navigator.getGamepads?.() ?? [])].some(Boolean)) padComes();
   document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
 
   // --- touching the drawing
@@ -1807,7 +1906,14 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
 
   // Out in a game: the left thumb walks, and the right one looks around.
   const land = $('land'), fingersOnLand = new Map(), STICK = 52;
+  // Holding the right button takes the mouse along, so that looking around never ends at the edge of the screen
+  land.addEventListener('contextmenu', e => e.preventDefault());
+  land.addEventListener('mousedown', e => { if (e.button === 2) { aim(); land.requestPointerLock?.()?.catch?.(() => {}); } });
+  addEventListener('mouseup', e => { if (e.button === 2 && document.pointerLockElement) document.exitPointerLock(); });
+  land.addEventListener('mousemove', e => { if (document.pointerLockElement === land && walking && Math.hypot(e.movementX, e.movementY) < 150) glance(-e.movementX * 0.003, -e.movementY * 0.003); });
+  land.addEventListener('wheel', e => { if (!walking) return; e.preventDefault(); telescope(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   land.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button === 2) return;
     land.setPointerCapture(e.pointerId);
     const walks = (!world.place || world.place.walks) && e.pointerType !== 'mouse' && e.offsetX < land.clientWidth * 0.45 && ![...fingersOnLand.values()].some(f => f.walks);
     fingersOnLand.set(e.pointerId, { walks, x: e.offsetX, y: e.offsetY, fromX: e.offsetX, fromY: e.offsetY, when: e.timeStamp });
@@ -1825,14 +1931,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       return;
     }
     // Dragging pulls the view round, as if it were a photograph
-    world.looked = performance.now();
-    world.walker.turn -= dx * 0.005 / world.zoom;
-    world.walker.tilt = Math.min(1.2, Math.max(-1.2, world.walker.tilt + dy * 0.005 / world.zoom));
+    glance(dx * 0.005, dy * 0.005);
     f.x = e.offsetX; f.y = e.offsetY;
   });
   for (const x of ['pointerup', 'pointercancel']) land.addEventListener(x, e => {
     const tapped = fingersOnLand.get(e.pointerId);
-    if (x === 'pointerup' && tapped && e.timeStamp - tapped.when < 300 && Math.hypot(e.offsetX - tapped.fromX, e.offsetY - tapped.fromY) < 12) { if (developer.on) developer.tap(e.offsetX, e.offsetY).then(did => { if (did) buzz('soft'); }); else if (throwing && world.place ? world.hurl(e.offsetX, e.offsetY) : world.poke(e.offsetX, e.offsetY)) buzz('soft'); }
+    if (x === 'pointerup' && tapped && e.timeStamp - tapped.when < 300 && Math.hypot(e.offsetX - tapped.fromX, e.offsetY - tapped.fromY) < 12) reach(e.offsetX, e.offsetY);
     if (tapped?.walks) { world.push.x = world.push.y = 0; $('stick').hidden = true; }
     fingersOnLand.delete(e.pointerId);
   });
