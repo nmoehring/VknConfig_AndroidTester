@@ -1,88 +1,88 @@
 {
-  "about": "The same with two and a half times the practice, and going on is worth more than waiting.",
+  "about": "Everybody goes on from round 9, where going on after a shove became two to six times as common.",
   "tasks": [
     {
       "name": "walk",
       "what": "lesson-born-walk-listens-many",
       "soft": 0.08,
-      "seed": 110,
+      "seed": 210,
       "minutes": 68
     },
     {
       "name": "loop",
       "what": "lesson-born-loop-listens-many",
       "soft": 0.08,
-      "seed": 111,
+      "seed": 211,
       "minutes": 68
     },
     {
       "name": "march",
       "what": "lesson-born-march-listens-many",
       "soft": 0.08,
-      "seed": 112,
+      "seed": 212,
       "minutes": 68
     },
     {
       "name": "run",
       "what": "lesson-born-run-listens-many",
       "soft": 0.08,
-      "seed": 113,
+      "seed": 213,
       "minutes": 68
     },
     {
       "name": "turn",
       "what": "lesson-born-turn-listens-many",
       "soft": 0.08,
-      "seed": 114,
+      "seed": 214,
       "minutes": 68
     },
     {
       "name": "stand",
       "what": "lesson-born-stand-listens-many",
       "soft": 0.08,
-      "seed": 115,
+      "seed": 215,
       "minutes": 68
     },
     {
       "name": "jump",
       "what": "lesson-born-jump-listens-many",
       "soft": 0.08,
-      "seed": 116,
+      "seed": 216,
       "minutes": 68
     },
     {
       "name": "sit",
       "what": "lesson-born-sit-listens-many",
       "soft": 0.08,
-      "seed": 117,
+      "seed": 217,
       "minutes": 68
     },
     {
       "name": "stumble",
       "what": "lesson-born-stumble-listens-many",
       "soft": 0.08,
-      "seed": 118,
+      "seed": 218,
       "minutes": 68
     },
     {
       "name": "all",
       "what": "lesson-born-all-listens-many",
       "soft": 0.08,
-      "seed": 119,
+      "seed": 219,
       "minutes": 68
     },
     {
       "name": "walk-calm",
       "what": "lesson-born-walk-listens-many",
       "soft": 0.05,
-      "seed": 130,
+      "seed": 230,
       "minutes": 68
     },
     {
       "name": "walk-few",
       "what": "lesson-born-walk-listens",
       "soft": 0.08,
-      "seed": 131,
+      "seed": 231,
       "minutes": 68
     }
   ]
