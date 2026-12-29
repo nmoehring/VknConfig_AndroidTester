@@ -264,26 +264,66 @@ void main() {
   // Small pictures made large, each pixel a square, with a dark line around whatever stands out
   const COPY = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
+  // Whoever moves has a number in the picture's alpha. Around them the outline is smooth, at the full size of the
+  // screen, while everything inside stays as square as it is.
   const RETRO = `#version 300 es
 precision highp float;
 uniform sampler2D picture;
 uniform highp sampler2D depth;
 uniform vec4 size;   // Of the picture, and of the screen
 uniform vec2 range;  // The nearest and the furthest
+uniform vec4 rim;    // The colour of the outline, and how wide it is in pixels of the small picture. 0 for square ones as before
 out vec4 outColor;
-float away(ivec2 p) { float d = texelFetch(depth, clamp(p, ivec2(0), ivec2(size.xy) - 1), 0).r * 2.0 - 1.0; return 2.0 * range.x * range.y / (range.y + range.x - d * (range.y - range.x)); }
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy / size.zw * size.xy);
-  vec3 c = texelFetch(picture, p, 0).rgb;
+ivec2 kept(ivec2 p) { return clamp(p, ivec2(0), ivec2(size.xy) - 1); }
+float away(ivec2 p) { float d = texelFetch(depth, kept(p), 0).r * 2.0 - 1.0; return 2.0 * range.x * range.y / (range.y + range.x - d * (range.y - range.x)); }
+vec4 at(ivec2 p) { return texelFetch(picture, kept(p), 0); }
+bool same(float a, float b) { return abs(a - b) < 0.01; }
+vec3 lined(ivec2 p, vec4 c) { // With a dark line where something is well in front of what is next to it
   float here = away(p), step_ = 0.0;
   if (here < 150.0) for (int i = 0; i < 4; ++i) {
     ivec2 o = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1);
+    if (rim.w > 0.0 && c.a < 0.9 && !same(at(p + o).a, c.a)) continue; // That has a better one
     float there = away(p + o), other = away(p - o);
     step_ = max(step_, (there - here) - max(0.0, here - other) * 1.5); // A slope is not an edge
   }
   float line = smoothstep(0.9, 1.6, step_ / (1.0 + here * 0.018)) * (1.0 - smoothstep(90.0, 150.0, here));
-  c = mix(c, c * c * vec3(0.46, 0.30, 0.52), line * 0.85);
-  outColor = vec4(c, 1.0);
+  return mix(c.rgb, c.rgb * c.rgb * vec3(0.46, 0.30, 0.52), line * 0.85);
+}
+void main() {
+  vec2 f = gl_FragCoord.xy / size.zw * size.xy;
+  ivec2 p = ivec2(f);
+  vec4 c = at(p);
+  float who = 1.0;
+  if (rim.w > 0.0) { // Is anybody near here? Whoever is in front counts
+    float nearest = 1e9;
+    for (int i = 0; i < 5; ++i) {
+      ivec2 q = p + (i == 0 ? ivec2(0) : i == 1 ? ivec2(1, 1) : i == 2 ? ivec2(-1, 1) : i == 3 ? ivec2(1, -1) : ivec2(-1, -1));
+      float a = at(q).a;
+      if (a < 0.9 && !same(a, who)) { float d = away(q); if (d < nearest) nearest = d, who = a; }
+    }
+  }
+  if (who > 0.9) { outColor = vec4(lined(p, c), 1.0); return; }
+  // How much of them is around this point, as a smooth hill over three by three pixels, and which way it falls
+  vec2 t = f - vec2(p) - 0.5;
+  vec3 wx = vec3(0.5 * (0.5 - t.x) * (0.5 - t.x), 0.75 - t.x * t.x, 0.5 * (0.5 + t.x) * (0.5 + t.x)), wy = vec3(0.5 * (0.5 - t.y) * (0.5 - t.y), 0.75 - t.y * t.y, 0.5 * (0.5 + t.y) * (0.5 + t.y));
+  vec3 gx = vec3(t.x - 0.5, -2.0 * t.x, t.x + 0.5), gy = vec3(t.y - 0.5, -2.0 * t.y, t.y + 0.5);
+  float much = 0.0, closeIn = 1e9, closeOut = 1e9;
+  vec2 falls = vec2(0.0);
+  ivec2 in_ = p, out_ = p;
+  for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x) {
+    ivec2 q = p + ivec2(x, y) - 1;
+    float far = dot(vec2(x, y) - 1.0 - t, vec2(x, y) - 1.0 - t);
+    if (same(at(q).a, who)) {
+      much += wx[x] * wy[y]; falls += vec2(gx[x] * wy[y], wx[x] * gy[y]);
+      if (far < closeIn) closeIn = far, in_ = q;
+    } else if (far < closeOut) closeOut = far, out_ = q;
+  }
+  float off = (0.5 - much) / max(length(falls), 0.35), fine = 0.6 * size.x / size.z; // In small pixels, from the outline
+  if (closeIn > 1e8 || closeOut > 1e8) { outColor = vec4(lined(p, c), 1.0); return; }
+  vec3 color = mix(lined(in_, at(in_)), lined(out_, at(out_)), smoothstep(-fine, fine, off));
+  float wide = rim.w * (1.0 - smoothstep(70.0, 200.0, away(in_)) * 0.6);
+  float line = smoothstep(-wide - fine, -wide * 0.5, off) * (1.0 - smoothstep(wide - fine, wide + fine, off));
+  outColor = vec4(mix(color, rim.rgb, line), 1.0);
 }`;
   const NOTHING = `#version 300 es
 precision mediump float;
@@ -379,7 +419,7 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); // Alpha says who it is
   }
 
   // --- meshes: Voxigen leaves one in its memory, and this moves it to the GPU
@@ -1045,15 +1085,15 @@ void main() {
       if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
       const v = p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
-      const near = step === 1 ? skins(p.look) : null; // Faces and fingers
+      const near = step === 1 ? skins(p.look) : null, tag = p.i; // Faces and fingers
       if (near) for (const [w, s] of near.entries()) {
         const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
-        out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12 });
+        out.push({ mesh: shape(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
       }
       for (let k = 0; k < PARTS; ++k) {
         const o = k * 10, bare = near?.some(s => s.part === k);
-        if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 }); continue; }
-        out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12 });
+        if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag }); continue; }
+        out.push({ mesh: shape(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag });
       }
     }
     // What was hit: pieces fly and fall, and lie down as voxels of the place again
@@ -1087,7 +1127,7 @@ void main() {
       }
       for (const p of b.parts) if (p.v) { // Small voxels go first: from a little further away they are drawn as larger ones
         const most = 4 << (b.fine ?? 0), step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, most), k = b.size;
-        for (const [x, y, z] of p.cubes) out.push({ mesh: shape(`build${p.i},${x},${y},${z},${step}`, () => engine._vox_piece_mesh(b.motion ? 1 : 0, p.i, x, y, z, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k - x, p.v[8] / k - y, p.v[9] / k - z], r: (1 << b.levels) * b.size });
+        for (const [x, y, z] of p.cubes) out.push({ mesh: shape(`build${p.i},${x},${y},${z},${step}`, () => engine._vox_piece_mesh(b.motion ? 1 : 0, p.i, x, y, z, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k - x, p.v[8] / k - y, p.v[9] / k - z], r: (1 << b.levels) * b.size, tag: 12 });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -1098,7 +1138,7 @@ void main() {
         const t = (now - p.flip) / 0.55;
         if (t >= 1) { p.flip = 0; [p.down, p.up] = [p.up, p.down]; } else { high = 34 * t * (1 - t); spin = t * Math.PI; stirred = true; }
       } else p.down += dt;
-      out.push({ mesh: shape(`patty${done(p.down)},${done(p.up)}`, () => engine._vox_patty_mesh(done(p.down), done(p.up))), x: p.x, y: p.y + high, z: p.z, turn: [0, 0, Math.sin(spin / 2), Math.cos(spin / 2)], size: 1, pivot: [3.5, 1, 3.5], r: 6 });
+      out.push({ mesh: shape(`patty${done(p.down)},${done(p.up)}`, () => engine._vox_patty_mesh(done(p.down), done(p.up))), x: p.x, y: p.y + high, z: p.z, turn: [0, 0, Math.sin(spin / 2), Math.cos(spin / 2)], size: 1, pivot: [3.5, 1, 3.5], r: 6, tag: 13 });
     }
   }
 
@@ -1263,7 +1303,7 @@ void main() {
       gl.uniform3f(at.pivot, ...o.pivot);
       if (o.turn) gl.uniform4f(at.turn, ...o.turn); else gl.uniform4f(at.turn, 0, -Math.sin(o.way / 2), 0, Math.cos(o.way / 2));
       gl.uniform2f(at.stretch, 1 / Math.sqrt(o.tall ?? 1), o.tall ?? 1);
-      if (at.solid) gl.uniform1f(at.solid, o.solid ?? 1);
+      if (at.solid) gl.uniform1f(at.solid, o.solid ?? (o.tag === undefined ? 1 : (o.tag % 14 + 1) * 8 / 255));
       if (at.dot_) gl.uniform1f(at.dot_, o.dot ?? 0);
       gl.bindVertexArray(o.mesh.vao);
       gl.drawElements(gl.TRIANGLES, o.mesh.rectangles * 6, gl.UNSIGNED_INT, 0);
@@ -1455,6 +1495,7 @@ void main() {
       gl.uniform1i(retro.at.picture, 0); gl.uniform1i(retro.at.depth, 1);
       gl.uniform4f(retro.at.size, w, h, W, H);
       gl.uniform2f(retro.at.range, near, far);
+      gl.uniform4f(retro.at.rim, ...(globalThis.RIM ?? [0.10, 0.05, 0.13, 0.3]));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.activeTexture(gl.TEXTURE0);
       gl.enable(gl.DEPTH_TEST);
