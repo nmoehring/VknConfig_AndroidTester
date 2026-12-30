@@ -195,3 +195,14 @@ knew something, 250 to 259 and 254 to 242 from nothing. Strides 90 to 86. They l
 From nothing, 80 minutes bring hardly more than no nerves at all (250). So either there is far too little practice for 49 motions, or the learning itself is weak.
 Round 23 (one motion, own muscles, only a steadying hand) tells which: if one motion doesn't get better either, look into the learner (rate at its least of 0.00002 nearly
 all the time, 0.97 looks one second ahead).
+
+## All of our numbers were wrong (30 December 2026)
+
+Nathan didn't believe them, as he saw shaky messes, and he was right. "Still at it" meant near to where the motion is. But when reflexes catch somebody the motion waits
+for them, and then whoever only stands is near to it. In eight motions, for the best brain: 89 of 133 still at it, and **7 of 133 really doing it** (motion stopped for less than a
+fifth of the time). The motion stood still for 50 to 80 % of the time, in every brain of rounds 20 and 22 that was looked at, and with none at all.
+- So nerves had little to do with what happened, and practice paid them for being caught. That is why nothing helped.
+- Every comparison in "still at it" above, and what was chosen by it, says nothing about walking.
+- `really_whole.cpp` counts honestly. The heavy walk without reflexes and nerves: 6 of 24, for 2.2 s. The town walk: 0 of 24, for 2.0 s.
+- First trial without reflexes, one walk, a steadying hand, 8 minutes: 2 of 24, 1.55 s. So the learner has to be looked into as well.
+- Round 23 still has the reflexes in it: to be read with `really_whole` only.
