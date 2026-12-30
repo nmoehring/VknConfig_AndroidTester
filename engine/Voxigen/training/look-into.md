@@ -187,3 +187,11 @@ tenth of a second and measures how far that moves where the body will tip to, ha
 - The belly and back have much to say and little to do in a walk. That is where balance can come from without costing power.
 - Not seen by this: the three places of a foot, elbows in or out for longer, knees that give after a landing.
 - **To do:** nerves leave power to the motion and try things mostly with what balances just then. Far fewer things to try.
+
+## Round 22: led by the recording (30 December 2026)
+
+It didn't work. The recording let go to about 0.45 for most motions and stayed there, and alone they are worse than before: 312 to 277, 281 and 266 of 563 for those who
+knew something, 250 to 259 and 254 to 242 from nothing. Strides 90 to 86. They learned to do it with help. Being carried, limbs and all, leaves nothing to balance.
+From nothing, 80 minutes bring hardly more than no nerves at all (250). So either there is far too little practice for 49 motions, or the learning itself is weak.
+Round 23 (one motion, own muscles, only a steadying hand) tells which: if one motion doesn't get better either, look into the learner (rate at its least of 0.00002 nearly
+all the time, 0.97 looks one second ahead).
