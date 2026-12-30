@@ -114,3 +114,18 @@ Seven went on from fifty-knows-2 for 80 minutes. They began at 308 to 313 of 563
 - Trembling fell in all of them, a little more with smooth trying (0.159 to 0.142, others 0.157 to 0.150), and they landed more softly (bump 7.5 to 6.8).
 - Arms as before: held at 0.92 to 0.97 of all tension, swinging 19 to 40 degrees where the recordings have 1 to 20.
 - `liked.brain` is on-smooth now: 303, 35 of 49, trembling 0.143, bump 6.4. Chosen among seven that are nearly alike, so don't read much into it.
+
+## Let the recording lead, and let go (Nathan, 30 December 2026)
+
+Until now nobody was ever moved by a recording. Muscles tried to do what it shows, from the first moment, balance included. Now (`-guided`):
+- The recording takes every limb along, and a hand holds hips and chest: all of the way at first, less as long as they keep up. Each motion has its own firmness.
+- Now and then they try without the recording, without the hand, or with neither. In four of ten tries some limbs, chosen by chance, are on their own.
+- What they do counts by how much they are let go: held rigidly nothing, alone all of it. The hand counts as holding the back.
+- Coming down hard hurts, always. Before, it cost something only when they were off course already, and strain in the joints 2 % at most.
+- No shoves. They come back much later, as adversity to be trained for, and perhaps as fighting and martial arts.
+
+Seen on the way:
+- Played by the recording, bodies with weight walk as recorded (0.2 off, 0.98 well). A tenth of the way in each sixtieth of a second is as good, and even a
+  fiftieth keeps an untrained body on its feet. So very little help is missing.
+- Trying something else thirty times a second makes tries tremble, and hides how good they are: 0.39 of all. When what they try goes on for a third of a
+  second (`GOES_ON` 0.9) it is 0.59, for the same nerves. The note above that it hardly matters was wrong, at least for whoever is held.

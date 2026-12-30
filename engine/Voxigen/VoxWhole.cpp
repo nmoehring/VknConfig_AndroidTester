@@ -575,8 +575,9 @@ namespace voxigen
         {
             const bool low = m_as.moment(m_time).low > 0.4;
             const double startled = std::clamp(3 * ((low ? 0 : this->startle() * (1 - m_loose)) - 1.5), -4.0, 4.0); // Off course they no longer expect to be in balance
+            const double trusts = std::clamp(1 - 20 * std::max(m_hand, m_guide[0]), 0.0, 1.0); // Whoever is held firmly doesn't catch themselves
             double sum = 0;
-            for (size_t l = 0; l < LIMBS; ++l) hears[l] = 1 / (1 + std::exp(-startled - 2 * muscles[this->muscles() + (m_chorded ? chords() : 0) + static_cast<int>(l)])), sum += hears[l] / LIMBS;
+            for (size_t l = 0; l < LIMBS; ++l) hears[l] = 1 / (1 + std::exp(-startled - 2 * muscles[this->muscles() + (m_chorded ? chords() : 0) + static_cast<int>(l)])) * trusts, sum += hears[l] / LIMBS;
             m_surprised = sum;
             const bool was = m_caught;
             m_caught = was ? sum > 0.35 : sum > 0.6;
@@ -663,12 +664,34 @@ namespace voxigen
             m_from = m_from + turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw)), m.goes) * (t - m_time);
             m_time = t;
         }
-        m_spent = m_hurts = 0;
+        m_spent = m_hurts = m_helped = 0, m_frame = 0;
         m_hits.assign(m_parts, 0);
         m_falls.resize(r.rest.size() + r.feet.size());
     }
+    // As a hand that knows the motion would: each part is taken along to where it should be in the next sixtieth of a second, by that share of the way
+    void Whole::guides()
+    {
+        const int f = m_frame++;
+        if (m_hand <= 0 && std::all_of(m_guide.begin(), m_guide.end(), [](double g) { return g <= 0; })) return;
+        Rig &r = m_as.m_rig;
+        const Quat away = back(m_as.m_facing);
+        const double t = m_waits || m_caught || this->ended() ? m_time : m_time - TICK + (f + 1) * Follower::FRAME;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            double much = m_guide[static_cast<size_t>(m_limb[p])];
+            if (p == 0 || m_names[p] == "chest") much = std::max(much, m_hand);
+            if (much <= 0) continue;
+            const Want w = this->wants(p, std::max(0.0, t));
+            Rig::Part &x = r.parts[p];
+            const auto most = [](Vec3 v, double top) { const double l = length(v); return l > top ? v * (top / l) : v; };
+            const Vec3 speed = most((w.at - x.at) * (1 / Follower::FRAME), 80) + Vec3{0, 0.5 * Follower::GRAVITY * Follower::FRAME, 0}, spin = most(asVector(straight(w.turn * away * back(x.turn))) * (1 / Follower::FRAME), 30);
+            const Vec3 a = (speed - x.speed) * much, b = (spin - x.spin) * much;
+            x.speed = x.speed + a, x.spin = x.spin + b, m_helped += m_size[p] * (length(a) + length(b)) / FRAMES;
+        }
+    }
     void Whole::before()
     {
+        this->guides();
         const Rig &r = m_as.m_rig;
         size_t i = 0;
         for (const auto *corners : {&r.rest, &r.feet})

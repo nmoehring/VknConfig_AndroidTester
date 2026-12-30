@@ -62,6 +62,10 @@ namespace voxigen
         double loose() const { return m_loose; }
         void loosens(bool may) { m_loosens = may; } ///< Without it a motion holds on whatever happens
         double peace() const;                                     ///< How well they do that, from 0 to 1: still, carried, relaxed, nothing hurt, and not far away
+        /// The recording itself moves them, limb by limb: 1 is playing it, 0 is all on their own, and in between it helps. The hand holds only hips and
+        /// chest. It goes on like that until something else is said.
+        void guide(const std::array<double, LIMBS> &limbs, double hand = 0) { m_guide = limbs, m_hand = hand; }
+        double helped() const { return m_helped; } ///< How much that had to do in the last thought: how far off they would have gone without, in speed
         void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
         void feel(std::vector<float> &out) const;
         void act(const float *muscles);
@@ -101,6 +105,10 @@ namespace voxigen
         void means(const float *muscles);
         void before();
         void after();
+        void guides();
+        std::array<double, LIMBS> m_guide{};
+        double m_hand{0}, m_helped{0};
+        int m_frame{0};
         std::vector<double> m_falls;
         double m_spent{0}, m_hurts{0};
         void makeSoles(const Puppet &puppet);
