@@ -104,7 +104,8 @@ int main(int count, char **args)
     std::vector<double> firm(lessons.size(), GUIDED);
     struct Tests { double lasts{0}; int n{0}; };
     std::array<Tests, 5> tests{}; // All of it, some limbs, no recording, no hand, nothing
-    const auto held = [](const Life &l) { return l.waits ? 0.0 : 0.4 * std::max(l.limbs[0], l.hand) + 0.15 * (l.limbs[1] + l.limbs[2] + l.limbs[3] + l.limbs[4]); };
+    const bool WITHIN = env("WITHIN", 0) > 0; // Played on the nerves only: it bends them, but it can't carry them. That is what the hand is for
+    const auto held = [WITHIN](const Life &l) { return l.waits ? 0.0 : WITHIN ? 0.9 * l.hand : 0.4 * std::max(l.limbs[0], l.hand) + 0.15 * (l.limbs[1] + l.limbs[2] + l.limbs[3] + l.limbs[4]); };
     const auto helps = [](double level) { return 0.5 * level * level * level; }; // Half of the way in each sixtieth of a second is as good as playing it
     const double HOLD = env("HOLD", 0);     // How firmly they are held in the beginning
     const double VARY = env("VARY", 0);      // How much looser or tighter, stronger or weaker they are than one another
@@ -178,6 +179,7 @@ int main(int count, char **args)
             l.hand = l.help > 2 ? 0 : level, l.limbs.fill(l.help == 2 || l.help == 4 ? 0 : level);
             if (l.help == 3) l.limbs[0] = 0;
             if (l.help == 1) for (double &g : l.limbs) if (u(0, 1) < 0.4) g = 0;
+            if (WITHIN) l.limbs.fill(0), l.help = how_ < 0.25 ? 4 : 2, l.hand = l.help == 4 ? 0 : level; // Their own muscles do all of it, and a hand steadies them
         }
         double when = u(0, 1) < 0.25 ? 0 : u(0, std::max(0.0, ends - 0.5));
         if (lesson.plan)
@@ -443,7 +445,7 @@ int main(int count, char **args)
                 std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
                 before[i] = p;
                 if (!l.waits && !REFLEX) b.waits(b.ended());
-                if (GUIDED > 0) { std::array<double, Whole::LIMBS> g{}; if (!l.waits) for (size_t m = 0; m < g.size(); ++m) g[m] = helps(l.limbs[m]); b.guide(g, l.waits ? 0 : helps(l.hand)); }
+                if (GUIDED > 0) { std::array<double, Whole::LIMBS> g{}; if (!l.waits) for (size_t m = 0; m < g.size(); ++m) g[m] = helps(l.limbs[m]); b.guide(g, l.waits ? 0 : (WITHIN ? 0.6 : 1) * helps(l.hand)), b.within(WITHIN); }
                 // A hand that holds them at hips and chest, as one holds a child, near where they would be. It lets go as they get better
                 if (const auto &plan = lessons[l.lesson].plan; HOLD > 0 && l.held && !l.waits && plan && l.from + l.lasts * Whole::TICK < lessons[l.lesson].ends - 0.1) // Its own time: that of a loop begins again and again
                     if (const double firm = HOLD * std::clamp((0.85 - lessons[l.lesson].goes) / 0.35, 0.0, 1.0); firm > 0.01)
@@ -528,7 +530,7 @@ int main(int count, char **args)
                     { const std::lock_guard lock{counts}; Lesson &x_ = lessons[l.lesson]; if (GUIDED <= 0 || l.help == 4) x_.went(l.well / l.could);
                         if (l.help >= 0) tests[static_cast<size_t>(l.help)].lasts += share, ++tests[static_cast<size_t>(l.help)].n;
                         // It lets go while they keep up with what help they have, however much they tremble, and holds a little tighter when they don't
-                        if (GUIDED > 0 && l.help >= 0 && l.help < 4) { double &g = firm[l.lesson]; const double well_ = l.near / l.could; if (l.help == 0 && g > 0.8 * GUIDED) most[l.lesson] += 0.1 * (well_ - most[l.lesson]); g = std::clamp(g + (done && !lost && well_ > KEEPS * most[l.lesson] ? -LETS : LETS * 1.5), 0.0, GUIDED); } }
+                        if (GUIDED > 0 && l.help >= 0 && l.help < (WITHIN ? 3 : 4)) { double &g = firm[l.lesson]; const double well_ = l.near / l.could; if (l.help == (WITHIN ? 2 : 0) && g > 0.8 * GUIDED) most[l.lesson] += 0.1 * (well_ - most[l.lesson]); g = std::clamp(g + (done && !lost && well_ > KEEPS * most[l.lesson] ? -LETS : LETS * 1.5), 0.0, GUIDED); } }
                     starts(l, static_cast<size_t>(k));
                 }
             }

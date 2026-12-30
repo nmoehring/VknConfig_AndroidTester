@@ -144,3 +144,17 @@ Seen on the way:
 - Beginning weak and growing with use: 259 to 280 of 563 tries from nothing, against 254 to 255 for the same seed with full strength all along. One pair only, so to be
   repeated. Strength ended near where everybody else has it (back 1.08, legs 0.95, arms 0.90).
 - Varied bodies and the price on tension: no difference to speak of (309 to 319, 303 to 315, against 312 to 307 without). Arms are as tense as before, 0.91 to 0.97.
+
+## A motion played on the nerves (Nathan, 30 December 2026)
+
+A motion must not carry anybody. It is a program played on the nerves, muscles do the work, and the world can still stop it: no floating, no walking through walls.
+- `within`: a motion can move limbs against one another, but not the whole body. A hand can steady: along the ground and against tipping, and never upwards.
+- With no nerves at all, only muscles that do what a motion shows and that steadying hand (0.05 of the way in each sixtieth of a second), they jump: forward 2.2 off the
+  ground (recorded 2.7), a hop 2.2 (2.0), straight up 2.1 (4.6). With no hand they tip over, whatever their limbs do. So bodies are nearly strong enough, and what is
+  missing is balance. That is what nerves have to learn.
+- Limbs held exactly to a motion fall sooner than soft ones: nothing is left to balance with. So muscles do it all (`-steadied`), and only the hand is there, less and less.
+- Who learned 49 motions does the heavy walk worse (12 of 24) than nobody at all with the ways that were found (20 of 24): too little practice, spread over too much.
+- Where it leads: what they want (walk, jump, lie down) picks a motion of that kind, that fits how they are right now. Loops go round, others are done once, and they can
+  change over in the middle. Then places to practise in take over from motions. Senses for the ground around them have to be there from the beginning.
+- Goals of a motion's own: so far, so high.
+- Kindred: all as strong as one another, and strength grows with use within limits (`-weak`).

@@ -676,18 +676,47 @@ namespace voxigen
         Rig &r = m_as.m_rig;
         const Quat away = back(m_as.m_facing);
         const double t = m_waits || m_caught || this->ended() ? m_time : m_time - TICK + (f + 1) * Follower::FRAME;
+        std::vector<Vec3> goes(m_parts), turns_(m_parts), whole(m_parts), wholeTurns(m_parts);
         for (size_t p = 0; p < m_parts; ++p)
         {
-            double much = m_guide[static_cast<size_t>(m_limb[p])];
-            if (p == 0 || m_names[p] == "chest") much = std::max(much, m_hand);
-            if (much <= 0) continue;
+            const double own = m_guide[static_cast<size_t>(m_limb[p])], much = m_within ? own : std::max(own, p == 0 || m_names[p] == "chest" ? m_hand : 0);
+            if (much <= 0 && !m_within) continue;
             const Want w = this->wants(p, std::max(0.0, t));
-            Rig::Part &x = r.parts[p];
+            const Rig::Part &x = r.parts[p];
             const auto most = [](Vec3 v, double top) { const double l = length(v); return l > top ? v * (top / l) : v; };
             const Vec3 speed = most((w.at - x.at) * (1 / Follower::FRAME), 80) + Vec3{0, 0.5 * Follower::GRAVITY * Follower::FRAME, 0}, spin = most(asVector(straight(w.turn * away * back(x.turn))) * (1 / Follower::FRAME), 30);
-            const Vec3 a = (speed - x.speed) * much, b = (spin - x.spin) * much;
-            x.speed = x.speed + a, x.spin = x.spin + b, m_helped += m_size[p] * (length(a) + length(b)) / FRAMES;
+            whole[p] = speed - x.speed, wholeTurns[p] = spin - x.spin, goes[p] = whole[p] * much, turns_[p] = wholeTurns[p] * much;
         }
+        if (m_within) // What moves the whole of them is taken out again, along and about: nobody can lift themselves. A hand does a share of just that
+        {
+            const auto times = [](const std::array<double, 6> &m, Vec3 v) { return Vec3{m[0] * v.x + m[3] * v.y + m[5] * v.z, m[3] * v.x + m[1] * v.y + m[4] * v.z, m[5] * v.x + m[4] * v.y + m[2] * v.z}; };
+            const auto heavy = [&](const Rig::Part &x, Vec3 v) { return turned(x.turn, times(x.inertia, turned(back(x.turn), v))); };
+            Vec3 mid;
+            double mass = 0;
+            for (const Rig::Part &x : r.parts) mid = mid + x.at * (1 / x.lighter), mass += 1 / x.lighter;
+            mid = mid * (1 / mass);
+            std::array<Vec3, 3> hard{}; // How hard the whole of them is to turn, column by column
+            const std::array<Vec3, 3> axes{Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}};
+            for (const Rig::Part &x : r.parts) for (size_t k = 0; k < 3; ++k) hard[k] = hard[k] + heavy(x, axes[k]) + cross(x.at - mid, cross(axes[k], x.at - mid)) * (1 / x.lighter);
+            const double det = dot(hard[0], cross(hard[1], hard[2]));
+            const auto sum = [&](const std::vector<Vec3> &a, const std::vector<Vec3> &b)
+            {
+                Vec3 all, round;
+                for (size_t p = 0; p < m_parts; ++p) all = all + a[p] * (1 / r.parts[p].lighter / mass);
+                for (size_t p = 0; p < m_parts; ++p) round = round + cross(r.parts[p].at - mid, a[p] - all) * (1 / r.parts[p].lighter) + heavy(r.parts[p], b[p]);
+                const Vec3 spin = std::abs(det) > 1e-9 ? Vec3{dot(round, cross(hard[1], hard[2])), dot(hard[0], cross(round, hard[2])), dot(hard[0], cross(hard[1], round))} * (1 / det) : Vec3{};
+                return std::pair{all, spin};
+            };
+            const auto [a, b] = sum(goes, turns_);
+            auto [c, d] = sum(whole, wholeTurns);
+            c.y = 0; // It steadies, and never lifts: whoever jumps has to jump
+            for (size_t p = 0; p < m_parts; ++p)
+            {
+                const Vec3 from = r.parts[p].at - mid;
+                goes[p] = goes[p] - a - cross(b, from) + (c + cross(d, from)) * m_hand, turns_[p] = turns_[p] - b + d * m_hand;
+            }
+        }
+        for (size_t p = 0; p < m_parts; ++p) r.parts[p].speed = r.parts[p].speed + goes[p], r.parts[p].spin = r.parts[p].spin + turns_[p], m_helped += m_size[p] * (length(goes[p]) + length(turns_[p])) / FRAMES;
     }
     void Whole::before()
     {

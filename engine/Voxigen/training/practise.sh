@@ -83,6 +83,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-weak*) WEAK=0.6; export WEAK;; esac # Weak to begin with, and stronger with use
     case $1 in *-smooth*) GOES_ON=0.8; export GOES_ON;; esac # What they try goes on for a tenth of a second
     case $1 in *-guided*) GUIDED=1; HURTS=1; GOES_ON=0.9; export GUIDED HURTS GOES_ON;; esac # The recording itself moves them at first, and lets go little by little
+    case $1 in *-steadied*) GUIDED=1; HURTS=1; GOES_ON=0.9; WITHIN=1; export GUIDED HURTS GOES_ON WITHIN;; esac # Their own muscles do it all, and a hand steadies them, less and less
     case $1 in *-slow*) SLOW=0.035; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
     case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
     case $1 in
@@ -100,6 +101,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-born-loop*) IDS="stroll.txt";;
         # From lying to walking, and then whatever makes them curious. The order counts: school begins with the first five
         lesson-born-school*|lesson-born-atonce*) IDS="111_21 140_03 113_08 111_07 111_03 140_01 139_16 77_17 77_02 69_18 stroll.txt 07_01 104_19 132_19 69_61 17_08 118_05 105_41 83_49 91_07 105_38 76_03 63_29 142_22 69_37 91_10 07_05 20_06 113_09 132_41 137_39 104_42 54_26 54_19 90_35 127_31 13_30 75_16 124_01 64_03 06_14 13_15 76_01 143_03 09_02 32_06"; FROM=; case $1 in *school*) SCHOOL=5; export SCHOOL;; esac; case $1 in *-wise*) FROM=training/brains/wide.brain;; esac;;
+        lesson-born-onewalk*) IDS="17_08"; FROM=;; # One thing, and that well
+        lesson-born-onejump*) IDS="118_05"; FROM=;;
         lesson-born-strides*) IDS="stroll.txt 17_08 07_01 07_05 104_19 132_19 77_02 69_18 69_61 91_10 132_41 69_37"; FROM=;; # To stand, and to walk for long
         lesson-born-wide*) IDS="132_19 118_05 91_07 63_29 105_07 06_12 69_61 105_38 17_08 105_41 19_08 76_03 07_01 83_49 142_22 stroll.txt 69_18"; FROM=training/brains/walk.brain;; # Much to be curious about
         lesson-born-stand*) IDS="77_02 69_18 69_19"; FROM=training/brains/stand.brain;;
@@ -118,7 +121,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-stumble) IDS="91_59 91_09";;
         lesson-reflex*) IDS="77_02 stroll.txt 07_01 69_18 104_19 140_01 111_03 77_17 132_19 118_05"; REFLEX=1; export REFLEX;;
     esac
-    KEEPS=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); case $KEEPS in atonce|strides) KEEPS=school;; esac
+    KEEPS=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); case $KEEPS in atonce|strides|onewalk|onejump) KEEPS=school;; esac
     OWN=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ ! -f "../training/brains/$OWN.brain" ] || FROM=training/brains/$OWN.brain # What it knew of just that
     case $1 in *-liked*) FROM=training/brains/liked.brain;; esac # The ones Nathan liked: less able, but calm
     [ -z "$FRESH" ] || FROM=
