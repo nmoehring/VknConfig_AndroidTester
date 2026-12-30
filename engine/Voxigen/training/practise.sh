@@ -84,6 +84,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-born-march*) IDS="113_09 20_06 142_22 105_07"; FROM=training/brains/walk.brain;;
         lesson-born-walk*) IDS="stroll.txt 35_01 104_19 07_01"; FROM=training/brains/walk.brain;;
         lesson-born-loop*) IDS="stroll.txt";;
+        # From lying to walking, and then whatever makes them curious. The order counts: school begins with the first five
+        lesson-born-school*|lesson-born-atonce*) IDS="111_21 140_03 113_08 111_07 111_03 140_01 139_16 77_17 77_02 69_18 stroll.txt 07_01 104_19 132_19 69_61 17_08 118_05 105_41 83_49 91_07 105_38 76_03 63_29 142_22 09_06"; FROM=; case $1 in *school*) SCHOOL=5; export SCHOOL;; esac; case $1 in *-wise*) FROM=training/brains/wide.brain;; esac;;
         lesson-born-wide*) IDS="132_19 118_05 91_07 63_29 105_07 06_12 69_61 105_38 17_08 105_41 19_08 76_03 07_01 83_49 142_22 stroll.txt 69_18"; FROM=training/brains/walk.brain;; # Much to be curious about
         lesson-born-stand*) IDS="77_02 69_18 69_19"; FROM=training/brains/stand.brain;;
         lesson-born-turn*) IDS="69_18 69_19 77_02 stroll.txt 104_19"; FROM=training/brains/walk.brain;;
@@ -101,6 +103,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-stumble) IDS="91_59 91_09";;
         lesson-reflex*) IDS="77_02 07_01 35_01 69_18 104_19 140_01 111_03"; REFLEX=1; export REFLEX;;
     esac
+    KEEPS=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ "$KEEPS" != atonce ] || KEEPS=school
     OWN=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ ! -f "../training/brains/$OWN.brain" ] || FROM=training/brains/$OWN.brain # What it knew of just that
     [ -z "$FRESH" ] || FROM=
     APP=$(cd -P ../../.. && pwd -P) # The recordings are with the app
@@ -133,14 +136,14 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     # What it goes on from has to be a brain. If it can't be read, practice would quietly begin from nothing
     [ -z "$FROM" ] || [ "$(head -c 4 "$FROM")" = VOXS ] || { echo "$FROM is not a brain"; exit 1; }
     # The ways to do it that it learned with, if they are kept: other ways would have to be learned again
-    KEPT=training/brains/plans/$OWN; [ -d "$KEPT" ] && [ -z "$FRESH" ] && [ -f "$FROM" ] && cp "$KEPT"/* /tmp/plans/
+    KEPT=training/brains/plans/$KEEPS; [ -d "$KEPT" ] && [ -z "$FRESH" ] && cp "$KEPT"/* /tmp/plans/
     LACKS=; for i in $IDS; do case $i in *.txt) f=$i;; *) f=$i.bvh;; esac; [ -f "/tmp/plans/$f.plan" ] || { LACKS=1; grep -F "/$f" /tmp/list >> /tmp/lacks || true; }; done
     if [ -n "$LACKS" ] && [ -s /tmp/lacks ]; then TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/lacks /tmp/plans; else echo "PLAN kept: $(ls /tmp/plans | tr '\n' ' ')"; fi
     PLANS=/tmp/plans; export PLANS
     if [ -n "$BORN" ]
     then
         TEACH=/tmp/teach_train; echo "before:"; UP=1 $TEACH /tmp/list "${FROM:-none}"
-        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.2 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON/'
+        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.2 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON|SCHOOL/'
         echo "after:"; UP=1 $TEACH /tmp/list /tmp/brain
         [ -n "$TRUST" ] && { echo "after, trusting as in practice:"; STARTLES=$TRUST UP=1 $TEACH /tmp/list /tmp/brain; }
         tar cf /tmp/all.tar -C /tmp brain plans

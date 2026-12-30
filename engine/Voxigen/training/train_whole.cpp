@@ -248,8 +248,37 @@ int main(int count, char **args)
         return 0;
     }
     double living = 0, learning = 0;
+    // School: begin with the first few on the list. When all of them have turned the corner where practice brings less and less, taste
+    // everything else for a moment, and go on with what made them most curious, next to what they know
+    const int SCHOOL = static_cast<int>(env("SCHOOL", 0)), MORE = static_cast<int>(env("MORE", 3));
+    if (SCHOOL) for (size_t i = 0; i < lessons.size(); ++i) lessons[i].school = true, lessons[i].open = static_cast<int>(i) < SCHOOL;
+    const auto school = [&]
+    {
+        if (!SCHOOL) return;
+        const std::lock_guard lock{counts};
+        static std::vector<char> told(lessons.size(), 0);
+        bool tasting = false, climbing = false, rest = false;
+        for (size_t i = 0; i < lessons.size(); ++i)
+        {
+            Lesson &x = lessons[i];
+            if (x.corner && !told[i]) told[i] = 1, std::printf("SCHOOL %.1f min: %s turned its corner after %d tries, goes %.2f\n", passed(), x.name.c_str(), x.since, x.goes);
+            tasting |= x.tasting && x.open, climbing |= x.open && !x.tasting && !x.corner, rest |= !x.open && !x.tasting;
+        }
+        if (tasting) return;
+        std::vector<Lesson *> tasted;
+        for (Lesson &x : lessons) if (x.tasting) tasted.push_back(&x);
+        if (!tasted.empty())
+        {
+            std::sort(tasted.begin(), tasted.end(), [](Lesson *a, Lesson *b) { return a->curious() > b->curious(); });
+            std::printf("SCHOOL %.1f min: tasted", passed());
+            for (size_t i = 0; i < tasted.size(); ++i) { std::printf(" %s%s %.2f>%.2f", static_cast<int>(i) < MORE ? "+" : "", tasted[i]->name.c_str(), tasted[i]->early, tasted[i]->late); if (static_cast<int>(i) < MORE) tasted[i]->opens(); else tasted[i]->tasting = false; }
+            std::printf("\n"), std::fflush(stdout);
+        }
+        else if (!climbing && rest) for (Lesson &x : lessons) if (!x.open) x.tastes();
+    };
     for (int round = 1; passed() < env("MINUTES", 5); ++round)
     {
+        school();
         acts.mean.resize(static_cast<size_t>(S)), acts.wide.resize(static_cast<size_t>(S));
         for (size_t i = 0; i < mean.size(); ++i) acts.mean[i] = static_cast<float>(mean[i]), acts.wide[i] = static_cast<float>(std::max(0.02, std::sqrt(square[i] / seen)));
         const auto usual = [&](const std::vector<float> &from, float *to) { for (int i = 0; i < S; ++i) to[i] = std::clamp((from[static_cast<size_t>(i)] - acts.mean[static_cast<size_t>(i)]) / acts.wide[static_cast<size_t>(i)], -5.0f, 5.0f); };
@@ -328,7 +357,7 @@ int main(int count, char **args)
                 {
                     const double share = static_cast<double>(l.lasts) / l.could;
                     lasted_ += share, went_ += l.well / l.could, ++tries_;
-                    { const std::lock_guard lock{counts}; Lesson &x_ = lessons[l.lesson]; x_.goes += 0.02 * (l.well / l.could - x_.goes), x_.usual += 0.002 * (x_.goes - x_.usual), ++x_.tries; }
+                    { const std::lock_guard lock{counts}; Lesson &x_ = lessons[l.lesson]; x_.went(l.well / l.could); }
                     starts(l, static_cast<size_t>(k));
                 }
             }

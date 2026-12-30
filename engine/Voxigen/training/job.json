@@ -1,89 +1,61 @@
 {
-  "about": "Everybody goes on from round 12. Whoever learns to get up now also learns to stand afterwards.",
+  "about": "Nathan's school: fresh nerves begin with lying and crawling. When a motion turns its corner of diminishing returns it gets one round instead of up to four; when all have, everything else is tasted, and what made them curious is taken up. Next to it, the same 25 motions all at once.",
   "tasks": [
     {
-      "name": "walk",
-      "what": "lesson-born-walk-listens-many",
+      "name": "school",
+      "what": "lesson-born-school-listens-many",
       "soft": 0.08,
-      "seed": 510,
-      "minutes": 68
+      "seed": 610,
+      "minutes": 75
     },
     {
-      "name": "walk-few",
-      "what": "lesson-born-walk-listens",
+      "name": "school-2",
+      "what": "lesson-born-school-listens-many",
       "soft": 0.08,
-      "seed": 511,
-      "minutes": 68
+      "seed": 611,
+      "minutes": 75
     },
     {
-      "name": "loop",
-      "what": "lesson-born-loop-listens-many",
+      "name": "school-few",
+      "what": "lesson-born-school-listens",
       "soft": 0.08,
-      "seed": 512,
-      "minutes": 68
+      "seed": 612,
+      "minutes": 75
     },
     {
-      "name": "march",
-      "what": "lesson-born-march-listens-many",
+      "name": "atonce",
+      "what": "lesson-born-atonce-listens-many",
       "soft": 0.08,
-      "seed": 513,
-      "minutes": 68
+      "seed": 610,
+      "minutes": 75
     },
     {
-      "name": "run",
-      "what": "lesson-born-run-listens-many",
+      "name": "atonce-2",
+      "what": "lesson-born-atonce-listens-many",
       "soft": 0.08,
-      "seed": 514,
-      "minutes": 68
+      "seed": 611,
+      "minutes": 75
     },
     {
-      "name": "turn",
-      "what": "lesson-born-turn-listens-many",
+      "name": "atonce-few",
+      "what": "lesson-born-atonce-listens",
       "soft": 0.08,
-      "seed": 515,
-      "minutes": 68
+      "seed": 612,
+      "minutes": 75
     },
     {
-      "name": "stumble",
-      "what": "lesson-born-stumble-listens-many",
+      "name": "school-wise",
+      "what": "lesson-born-school-listens-many-wise",
       "soft": 0.08,
-      "seed": 516,
-      "minutes": 68
+      "seed": 613,
+      "minutes": 75
     },
     {
-      "name": "jump",
-      "what": "lesson-born-jump-listens-many",
+      "name": "atonce-wise",
+      "what": "lesson-born-atonce-listens-many-wise",
       "soft": 0.08,
-      "seed": 517,
-      "minutes": 68
-    },
-    {
-      "name": "up",
-      "what": "lesson-born-up-listens",
-      "soft": 0.08,
-      "seed": 518,
-      "minutes": 68
-    },
-    {
-      "name": "up-many",
-      "what": "lesson-born-up-listens-many",
-      "soft": 0.08,
-      "seed": 519,
-      "minutes": 68
-    },
-    {
-      "name": "wide",
-      "what": "lesson-born-wide-listens-many",
-      "soft": 0.08,
-      "seed": 520,
-      "minutes": 68
-    },
-    {
-      "name": "wide-few",
-      "what": "lesson-born-wide-listens",
-      "soft": 0.08,
-      "seed": 521,
-      "minutes": 68
+      "seed": 613,
+      "minutes": 75
     }
   ]
 }
