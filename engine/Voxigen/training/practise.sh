@@ -87,7 +87,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-born-wide*) IDS="132_19 118_05 91_07 63_29 105_07 06_12 69_61 105_38 17_08 105_41 19_08 76_03 07_01 83_49 142_22 stroll.txt 69_18"; FROM=training/brains/walk.brain;; # Much to be curious about
         lesson-born-stand*) IDS="77_02 69_18 69_19"; FROM=training/brains/stand.brain;;
         lesson-born-turn*) IDS="69_18 69_19 77_02 stroll.txt 104_19"; FROM=training/brains/walk.brain;;
-        lesson-born-up*) IDS="140_01 139_16 139_18 111_07 77_17"; FROM=training/brains/up.brain;;
+        lesson-born-up*) IDS="140_01 139_16 139_18 111_07 77_17 77_02 69_18"; FROM=training/brains/up.brain;;
         lesson-born-stumble*) IDS="91_59 91_09 104_13";;
         lesson-born-all*) IDS="stroll.txt 104_19 69_18 69_19 140_01 139_16 139_18"; FROM=training/brains/walk.brain;;
         lesson-walk) IDS="07_01 08_01 35_01 104_19";;

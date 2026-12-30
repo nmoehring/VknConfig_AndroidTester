@@ -1,88 +1,88 @@
 {
-  "about": "Rounds 10 and 11 began from nothing, by mistake. This one really goes on from round 9, in the ways it learned with. And one with much to be curious about.",
+  "about": "Everybody goes on from round 12. Whoever learns to get up now also learns to stand afterwards.",
   "tasks": [
     {
       "name": "walk",
-      "what": "lesson-born-walk-listens",
+      "what": "lesson-born-walk-listens-many",
       "soft": 0.08,
-      "seed": 410,
+      "seed": 510,
       "minutes": 68
     },
     {
-      "name": "walk-many",
-      "what": "lesson-born-walk-listens-many",
+      "name": "walk-few",
+      "what": "lesson-born-walk-listens",
       "soft": 0.08,
-      "seed": 411,
+      "seed": 511,
       "minutes": 68
     },
     {
       "name": "loop",
       "what": "lesson-born-loop-listens-many",
       "soft": 0.08,
-      "seed": 412,
+      "seed": 512,
       "minutes": 68
     },
     {
       "name": "march",
       "what": "lesson-born-march-listens-many",
       "soft": 0.08,
-      "seed": 413,
+      "seed": 513,
       "minutes": 68
     },
     {
       "name": "run",
       "what": "lesson-born-run-listens-many",
       "soft": 0.08,
-      "seed": 414,
+      "seed": 514,
       "minutes": 68
     },
     {
       "name": "turn",
       "what": "lesson-born-turn-listens-many",
       "soft": 0.08,
-      "seed": 415,
-      "minutes": 68
-    },
-    {
-      "name": "stand",
-      "what": "lesson-born-stand-listens-many",
-      "soft": 0.08,
-      "seed": 416,
-      "minutes": 68
-    },
-    {
-      "name": "jump",
-      "what": "lesson-born-jump-listens-many",
-      "soft": 0.08,
-      "seed": 417,
+      "seed": 515,
       "minutes": 68
     },
     {
       "name": "stumble",
       "what": "lesson-born-stumble-listens-many",
       "soft": 0.08,
-      "seed": 418,
+      "seed": 516,
+      "minutes": 68
+    },
+    {
+      "name": "jump",
+      "what": "lesson-born-jump-listens-many",
+      "soft": 0.08,
+      "seed": 517,
       "minutes": 68
     },
     {
       "name": "up",
       "what": "lesson-born-up-listens",
       "soft": 0.08,
-      "seed": 419,
+      "seed": 518,
+      "minutes": 68
+    },
+    {
+      "name": "up-many",
+      "what": "lesson-born-up-listens-many",
+      "soft": 0.08,
+      "seed": 519,
       "minutes": 68
     },
     {
       "name": "wide",
       "what": "lesson-born-wide-listens-many",
       "soft": 0.08,
-      "seed": 420,
+      "seed": 520,
       "minutes": 68
     },
     {
       "name": "wide-few",
       "what": "lesson-born-wide-listens",
       "soft": 0.08,
-      "seed": 421,
+      "seed": 521,
       "minutes": 68
     }
   ]
