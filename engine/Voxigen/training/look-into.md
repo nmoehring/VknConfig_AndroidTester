@@ -129,3 +129,18 @@ Seen on the way:
   fiftieth keeps an untrained body on its feet. So very little help is missing.
 - Trying something else thirty times a second makes tries tremble, and hides how good they are: 0.39 of all. When what they try goes on for a third of a
   second (`GOES_ON` 0.9) it is 0.59, for the same nerves. The note above that it hardly matters was wrong, at least for whoever is held.
+
+## Recordings that taught something else (seen by Nathan, 30 December 2026)
+
+- Jumps: recordings are cut where a bone turns faster than bodies do, and we took the longest piece. That was the crouch up to leaving the ground (105_41, 83_49),
+  or landing and then only standing (118_05). So they learned to swing their arms and never to jump. The whole recordings are fine: 118_05 is half a second
+  in the air and falls as gravity says. They are whole now, like a jump kick (75_16), a start to run (143_03) and a basketball shot (06_14) that had lost their ends.
+- Left out: 36_12 (uneven ground) and 142_02 (clumsy) step on things that aren't there, so they float, and 126_04 swims on dry land.
+- Later, once they walk: uneven ground of our own, that they see and feel under them.
+- To look into: 104_19, 104_42, 142_22 and 69_37 float by up to 0.8 (5 cm) for 6 to 14 % of the time. Their floor is a little off.
+
+## Round 21: the four ideas (30 December 2026)
+
+- Beginning weak and growing with use: 259 to 280 of 563 tries from nothing, against 254 to 255 for the same seed with full strength all along. One pair only, so to be
+  repeated. Strength ended near where everybody else has it (back 1.08, legs 0.95, arms 0.90).
+- Varied bodies and the price on tension: no difference to speak of (309 to 319, 303 to 315, against 312 to 307 without). Arms are as tense as before, 0.91 to 0.97.

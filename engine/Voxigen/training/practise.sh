@@ -99,7 +99,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-born-walk*) IDS="stroll.txt 35_01 104_19 07_01"; FROM=training/brains/walk.brain;;
         lesson-born-loop*) IDS="stroll.txt";;
         # From lying to walking, and then whatever makes them curious. The order counts: school begins with the first five
-        lesson-born-school*|lesson-born-atonce*) IDS="111_21 140_03 113_08 111_07 111_03 140_01 139_16 77_17 77_02 69_18 stroll.txt 07_01 104_19 132_19 69_61 17_08 118_05 105_41 83_49 91_07 105_38 76_03 63_29 142_22 69_37 91_10 36_12 07_05 20_06 113_09 132_41 142_02 137_39 104_42 54_26 54_19 90_35 127_31 13_30 75_16 124_01 64_03 06_14 126_04 13_15 76_01 143_03 09_02 32_06"; FROM=; case $1 in *school*) SCHOOL=5; export SCHOOL;; esac; case $1 in *-wise*) FROM=training/brains/wide.brain;; esac;;
+        lesson-born-school*|lesson-born-atonce*) IDS="111_21 140_03 113_08 111_07 111_03 140_01 139_16 77_17 77_02 69_18 stroll.txt 07_01 104_19 132_19 69_61 17_08 118_05 105_41 83_49 91_07 105_38 76_03 63_29 142_22 69_37 91_10 07_05 20_06 113_09 132_41 137_39 104_42 54_26 54_19 90_35 127_31 13_30 75_16 124_01 64_03 06_14 13_15 76_01 143_03 09_02 32_06"; FROM=; case $1 in *school*) SCHOOL=5; export SCHOOL;; esac; case $1 in *-wise*) FROM=training/brains/wide.brain;; esac;;
         lesson-born-strides*) IDS="stroll.txt 17_08 07_01 07_05 104_19 132_19 77_02 69_18 69_61 91_10 132_41 69_37"; FROM=;; # To stand, and to walk for long
         lesson-born-wide*) IDS="132_19 118_05 91_07 63_29 105_07 06_12 69_61 105_38 17_08 105_41 19_08 76_03 07_01 83_49 142_22 stroll.txt 69_18"; FROM=training/brains/walk.brain;; # Much to be curious about
         lesson-born-stand*) IDS="77_02 69_18 69_19"; FROM=training/brains/stand.brain;;
@@ -128,6 +128,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         # Only the longest stretch without a jump in it
         echo "/tmp/bvh/$i.bvh $(awk -v i="$i" '$1 == i { for (k = 2; k <= NF; ++k) { split($k, a, "-"); if (a[2] - a[1] > most) { most = a[2] - a[1]; best = a[1] " " a[2] } } print best }' "$APP"/web/cmu/clean.txt)" >> /tmp/list; fi; done
     sed -i 's|\(/111_03.bvh\).*|\1 5.3 10.2|' /tmp/list # Only the crawling. Before it they drop onto their hands out of a crouch, which nobody could do and which spoiled all of it
+    # Jumps had been cut off as they left the ground, or begun as they landed: a fast take-off had looked like a fault of the recording
+    sed -i 's|\(/118_05.bvh\).*|\1 0.80 4.00|; s|\(/105_41.bvh\).*|\1 0.80 4.10|; s|\(/83_49.bvh\).*|\1 0.90 3.70|; s/\(\/\(75_16\|143_03\|06_14\)\.bvh\).*/\1/' /tmp/list
     case $1 in *-slow*) awk '{ if (NF > 2 && $3 - $2 > 12) $3 = $2 + 12; print }' /tmp/list > /tmp/short && mv /tmp/short /tmp/list;; esac # Ways were found for twelve seconds of any
     sed -i 's/^\(.*\/\(90_35\|13_30\|54_26\|54_19\|13_15\|137_39\|142_02\|132_41\|32_06\|69_37\|91_10\)\.bvh\)$/\1 0 9/' /tmp/list
     cat /tmp/list
