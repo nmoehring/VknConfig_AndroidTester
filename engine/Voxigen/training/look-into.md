@@ -106,3 +106,11 @@ People walk with arms that nearly swing by themselves. Ours hold every limb at 0
 Built for the round after (30 December 2026, Nathan said yes): `-varied` bodies up to 15 % looser or tighter, stronger or weaker; `-ease` a price on tension,
 arms most, that grows with how well a motion goes; an arm that only hangs is graded 60 % less strictly, for everybody; `-weak` begins with 0.6 of the
 strength, and each limb grows with what it does, to about 1.1 at usual use, or shrinks towards 0.4.
+
+## Round 20 (30 December 2026): going on from the best brought nothing more
+
+Seven went on from fifty-knows-2 for 80 minutes. They began at 308 to 313 of 563 tries and ended at 290 to 308. From lying at the beginning 27 to 35 of 49
+(29 to 31 before), which is within what chance does. "Go there": 3 to 18 of 128. So more of the same practice is no use.
+- Trembling fell in all of them, a little more with smooth trying (0.159 to 0.142, others 0.157 to 0.150), and they landed more softly (bump 7.5 to 6.8).
+- Arms as before: held at 0.92 to 0.97 of all tension, swinging 19 to 40 degrees where the recordings have 1 to 20.
+- `liked.brain` is on-smooth now: 303, 35 of 49, trembling 0.143, bump 6.4. Chosen among seven that are nearly alike, so don't read much into it.

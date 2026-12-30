@@ -1,53 +1,60 @@
 {
-  "about": "On from the best of round 18, with 49 motions. Some try things more smoothly, and some only stand and walk, so that a walk may last long enough to go somewhere.",
+  "about": "Bodies that differ a little and a growing price on tension, going on from the best of round 20; beside them the same without. And two that begin from nothing: one weak and growing stronger, one as strong as ever.",
   "tasks": [
     {
-      "name": "on-1",
+      "name": "four-1",
+      "what": "lesson-born-school-listens-many-slow-liked-varied-ease",
+      "soft": 0.08,
+      "seed": 660,
+      "minutes": 80
+    },
+    {
+      "name": "four-2",
+      "what": "lesson-born-school-listens-many-slow-liked-varied-ease",
+      "soft": 0.08,
+      "seed": 661,
+      "minutes": 80
+    },
+    {
+      "name": "four-smooth",
+      "what": "lesson-born-school-listens-many-slow-liked-varied-ease-smooth",
+      "soft": 0.08,
+      "seed": 660,
+      "minutes": 80
+    },
+    {
+      "name": "alone",
       "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
-      "seed": 650,
+      "seed": 660,
       "minutes": 80
     },
     {
-      "name": "on-2",
-      "what": "lesson-born-school-listens-many-slow-liked",
+      "name": "varied",
+      "what": "lesson-born-school-listens-many-slow-liked-varied",
       "soft": 0.08,
-      "seed": 651,
-      "minutes": 80
-    },
-    {
-      "name": "on-smooth",
-      "what": "lesson-born-school-listens-many-slow-liked-smooth",
-      "soft": 0.08,
-      "seed": 650,
-      "minutes": 80
-    },
-    {
-      "name": "on-smooth-2",
-      "what": "lesson-born-school-listens-many-slow-liked-smooth",
-      "soft": 0.08,
-      "seed": 651,
-      "minutes": 80
-    },
-    {
-      "name": "on-atonce",
-      "what": "lesson-born-atonce-listens-many-slow-liked",
-      "soft": 0.08,
-      "seed": 650,
+      "seed": 660,
       "minutes": 80
     },
     {
       "name": "strides",
-      "what": "lesson-born-strides-listens-many-slow-liked",
+      "what": "lesson-born-strides-listens-many-slow-liked-varied-ease",
       "soft": 0.08,
-      "seed": 650,
+      "seed": 660,
       "minutes": 80
     },
     {
-      "name": "strides-smooth",
-      "what": "lesson-born-strides-listens-many-slow-liked-smooth",
+      "name": "weak",
+      "what": "lesson-born-school-listens-many-slow-weak",
       "soft": 0.08,
-      "seed": 650,
+      "seed": 660,
+      "minutes": 80
+    },
+    {
+      "name": "strong",
+      "what": "lesson-born-school-listens-many-slow",
+      "soft": 0.08,
+      "seed": 660,
       "minutes": 80
     }
   ]
