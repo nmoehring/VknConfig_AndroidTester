@@ -1,53 +1,88 @@
 {
-  "about": "Nathan's idea: the recording itself moves them at first and lets go little by little, limb by limb and motion by motion. They are tried without it, without the hand and without both, and what is done for them counts nothing.",
+  "about": "One thing, and that well: a walk or a jump. Muscles do what the motion shows, the motion carries nobody, and a hand steadies them, less and less. From nothing but reflexes.",
   "tasks": [
     {
-      "name": "led-1",
-      "what": "lesson-born-atonce-listens-many-slow-liked-guided",
+      "name": "town-1",
+      "what": "lesson-born-onetown-listens-many-slow-steadied",
       "soft": 0.06,
-      "seed": 700,
+      "seed": 800,
       "minutes": 80
     },
     {
-      "name": "led-2",
-      "what": "lesson-born-atonce-listens-many-slow-liked-guided",
+      "name": "town-2",
+      "what": "lesson-born-onetown-listens-many-slow-steadied",
       "soft": 0.06,
-      "seed": 701,
+      "seed": 801,
       "minutes": 80
     },
     {
-      "name": "led-wide",
-      "what": "lesson-born-atonce-listens-many-slow-liked-guided",
-      "soft": 0.08,
-      "seed": 700,
+      "name": "town-wide",
+      "what": "lesson-born-onetown-listens-many-slow-steadied",
+      "soft": 0.1,
+      "seed": 800,
       "minutes": 80
     },
     {
-      "name": "led-fresh-1",
-      "what": "lesson-born-atonce-listens-many-slow-guided",
+      "name": "town-weak",
+      "what": "lesson-born-onetown-listens-many-slow-steadied-weak",
       "soft": 0.06,
-      "seed": 700,
+      "seed": 800,
       "minutes": 80
     },
     {
-      "name": "led-fresh-2",
-      "what": "lesson-born-atonce-listens-many-slow-guided",
-      "soft": 0.08,
-      "seed": 701,
-      "minutes": 80
-    },
-    {
-      "name": "led-strides",
-      "what": "lesson-born-strides-listens-many-slow-liked-guided",
+      "name": "heavy-1",
+      "what": "lesson-born-onewalk-listens-many-slow-steadied",
       "soft": 0.06,
-      "seed": 700,
+      "seed": 800,
       "minutes": 80
     },
     {
-      "name": "led-strides-fresh",
-      "what": "lesson-born-strides-listens-many-slow-guided",
+      "name": "heavy-2",
+      "what": "lesson-born-onewalk-listens-many-slow-steadied",
       "soft": 0.06,
-      "seed": 700,
+      "seed": 801,
+      "minutes": 80
+    },
+    {
+      "name": "jump-1",
+      "what": "lesson-born-onejump-listens-many-slow-steadied",
+      "soft": 0.06,
+      "seed": 800,
+      "minutes": 80
+    },
+    {
+      "name": "jump-2",
+      "what": "lesson-born-onejump-listens-many-slow-steadied",
+      "soft": 0.06,
+      "seed": 801,
+      "minutes": 80
+    },
+    {
+      "name": "jump-wide",
+      "what": "lesson-born-onejump-listens-many-slow-steadied",
+      "soft": 0.1,
+      "seed": 800,
+      "minutes": 80
+    },
+    {
+      "name": "jump-weak",
+      "what": "lesson-born-onejump-listens-many-slow-steadied-weak",
+      "soft": 0.06,
+      "seed": 800,
+      "minutes": 80
+    },
+    {
+      "name": "both-1",
+      "what": "lesson-born-onetwo-listens-many-slow-steadied",
+      "soft": 0.06,
+      "seed": 800,
+      "minutes": 80
+    },
+    {
+      "name": "both-2",
+      "what": "lesson-born-onetwo-listens-many-slow-steadied",
+      "soft": 0.06,
+      "seed": 801,
       "minutes": 80
     }
   ]
