@@ -144,7 +144,7 @@ int main(int count, char **args)
     const size_t ALL = static_cast<size_t>(LIVES * LONG);
     std::vector<float> xs(ALL * static_cast<size_t>(S)), as(ALL * static_cast<size_t>(M)), before(ALL), gets(ALL), hoped(ALL + static_cast<size_t>(LIVES)), gain(ALL), target(ALL);
     std::vector<char> over(ALL);
-    float shake = static_cast<float>(env("SHAKE", 0.2)), rate = 3e-4f;
+    float shake = static_cast<float>(env("SHAKE", 0.2)), rate = static_cast<float>(env("RATE", 3e-4));
     const auto began = std::chrono::steady_clock::now();
     const auto passed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / 60; };
     double lasted = 0, went = 0, tries = 0, good = 0, frames = 0, hurt = 0, came = 0, left = 0;

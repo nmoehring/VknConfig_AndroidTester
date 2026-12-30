@@ -84,6 +84,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-born-march*) IDS="113_09 20_06 142_22 105_07"; FROM=training/brains/walk.brain;;
         lesson-born-walk*) IDS="stroll.txt 35_01 104_19 07_01"; FROM=training/brains/walk.brain;;
         lesson-born-loop*) IDS="stroll.txt";;
+        lesson-born-wide*) IDS="132_19 118_05 91_07 63_29 105_07 06_12 69_61 105_38 17_08 105_41 19_08 76_03 07_01 83_49 142_22 stroll.txt 69_18"; FROM=training/brains/walk.brain;; # Much to be curious about
         lesson-born-stand*) IDS="77_02 69_18 69_19"; FROM=training/brains/stand.brain;;
         lesson-born-turn*) IDS="69_18 69_19 77_02 stroll.txt 104_19"; FROM=training/brains/walk.brain;;
         lesson-born-up*) IDS="140_01 139_16 139_18 111_07 77_17"; FROM=training/brains/up.brain;;
@@ -129,12 +130,17 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         exit;;
     esac
     BEGAN=$(date +%s)
-    TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
+    # What it goes on from has to be a brain. If it can't be read, practice would quietly begin from nothing
+    [ -z "$FROM" ] || [ "$(head -c 4 "$FROM")" = VOXS ] || { echo "$FROM is not a brain"; exit 1; }
+    # The ways to do it that it learned with, if they are kept: other ways would have to be learned again
+    KEPT=training/brains/plans/$OWN; [ -d "$KEPT" ] && [ -z "$FRESH" ] && [ -f "$FROM" ] && cp "$KEPT"/* /tmp/plans/
+    LACKS=; for i in $IDS; do case $i in *.txt) f=$i;; *) f=$i.bvh;; esac; [ -f "/tmp/plans/$f.plan" ] || { LACKS=1; grep -F "/$f" /tmp/list >> /tmp/lacks || true; }; done
+    if [ -n "$LACKS" ] && [ -s /tmp/lacks ]; then TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/lacks /tmp/plans; else echo "PLAN kept: $(ls /tmp/plans | tr '\n' ' ')"; fi
     PLANS=/tmp/plans; export PLANS
     if [ -n "$BORN" ]
     then
         TEACH=/tmp/teach_train; echo "before:"; UP=1 $TEACH /tmp/list "${FROM:-none}"
-        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) ON=0.2 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON/'
+        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.2 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON/'
         echo "after:"; UP=1 $TEACH /tmp/list /tmp/brain
         [ -n "$TRUST" ] && { echo "after, trusting as in practice:"; STARTLES=$TRUST UP=1 $TEACH /tmp/list /tmp/brain; }
         tar cf /tmp/all.tar -C /tmp brain plans

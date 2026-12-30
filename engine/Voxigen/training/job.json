@@ -1,74 +1,88 @@
 {
-  "about": "Getting up and being on the ground, which looks awkward. Walking with less shaking, since more of the same no longer helped.",
+  "about": "Rounds 10 and 11 began from nothing, by mistake. This one really goes on from round 9, in the ways it learned with. And one with much to be curious about.",
   "tasks": [
     {
-      "name": "up",
-      "what": "lesson-born-up-listens-many",
+      "name": "walk",
+      "what": "lesson-born-walk-listens",
       "soft": 0.08,
-      "seed": 310,
+      "seed": 410,
       "minutes": 68
     },
     {
-      "name": "up-calm",
-      "what": "lesson-born-up-listens-many",
-      "soft": 0.05,
-      "seed": 311,
-      "minutes": 68
-    },
-    {
-      "name": "up-few",
-      "what": "lesson-born-up-listens",
+      "name": "walk-many",
+      "what": "lesson-born-walk-listens-many",
       "soft": 0.08,
-      "seed": 312,
+      "seed": 411,
       "minutes": 68
     },
     {
-      "name": "floor",
-      "what": "lesson-born-floor-listens-many",
+      "name": "loop",
+      "what": "lesson-born-loop-listens-many",
       "soft": 0.08,
-      "seed": 313,
-      "minutes": 68
-    },
-    {
-      "name": "floor-calm",
-      "what": "lesson-born-floor-listens-many",
-      "soft": 0.05,
-      "seed": 314,
+      "seed": 412,
       "minutes": 68
     },
     {
       "name": "march",
       "what": "lesson-born-march-listens-many",
       "soft": 0.08,
-      "seed": 315,
+      "seed": 413,
       "minutes": 68
     },
     {
       "name": "run",
       "what": "lesson-born-run-listens-many",
       "soft": 0.08,
-      "seed": 316,
+      "seed": 414,
       "minutes": 68
     },
     {
-      "name": "walk-calm",
-      "what": "lesson-born-walk-listens-many",
-      "soft": 0.03,
-      "seed": 317,
+      "name": "turn",
+      "what": "lesson-born-turn-listens-many",
+      "soft": 0.08,
+      "seed": 415,
       "minutes": 68
     },
     {
-      "name": "walk-few",
-      "what": "lesson-born-walk-listens",
-      "soft": 0.04,
-      "seed": 318,
+      "name": "stand",
+      "what": "lesson-born-stand-listens-many",
+      "soft": 0.08,
+      "seed": 416,
       "minutes": 68
     },
     {
-      "name": "loop-calm",
-      "what": "lesson-born-loop-listens-many",
-      "soft": 0.03,
-      "seed": 319,
+      "name": "jump",
+      "what": "lesson-born-jump-listens-many",
+      "soft": 0.08,
+      "seed": 417,
+      "minutes": 68
+    },
+    {
+      "name": "stumble",
+      "what": "lesson-born-stumble-listens-many",
+      "soft": 0.08,
+      "seed": 418,
+      "minutes": 68
+    },
+    {
+      "name": "up",
+      "what": "lesson-born-up-listens",
+      "soft": 0.08,
+      "seed": 419,
+      "minutes": 68
+    },
+    {
+      "name": "wide",
+      "what": "lesson-born-wide-listens-many",
+      "soft": 0.08,
+      "seed": 420,
+      "minutes": 68
+    },
+    {
+      "name": "wide-few",
+      "what": "lesson-born-wide-listens",
+      "soft": 0.08,
+      "seed": 421,
       "minutes": 68
     }
   ]
