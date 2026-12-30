@@ -90,3 +90,15 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
 - **Nathan:** people were shaped by evolution already, so take what is known of them. Loose or tight is a habit that differs between people, not too much of
   either. Creatures with strange bodies, later, need a search. It has to pay for every step away from where it began, so that nothing extreme comes of it.
 - **To do:** practise with bodies that are a little looser, tighter, stronger and weaker than one another, and feel it, so that one brain fits many.
+
+## Letting go (asked by Nathan, 30 December 2026)
+
+People walk with arms that nearly swing by themselves. Ours hold every limb at 0.92 of all the tension there is: the search for ways has it fixed there
+(`does` ends in 1.5), and tension costs nerves only 0.03 of a score of about 1.
+- Arms made softer for those who learned with tense ones: at half 32 instead of 45 of 64 stay at it, at a tenth 21, nearly limp 9. They tremble less (0.13, not 0.20).
+  They wave their arms further than recorded (23 degrees instead of 10 in the town walk), so they use them to balance.
+- Search with a price on tension (`EASE`): 0.1 finds only half of the town walk, 0.3 a third. All limbs at once is too much to ask.
+- **To do:** arms first, and little by little: a price on tension that begins small and grows with how well a motion goes, so that nerves find out what they
+  can let go of. The score should also not mind where a relaxed arm hangs as much as where a foot stands.
+- **Nathan's idea, to try:** begin weak, as babies do, and let strength grow with use, muscle by muscle, within what bodies can have. Crawling with little
+  strength, walking once there is enough. Whatever is not used gets weaker again.

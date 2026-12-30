@@ -18,6 +18,7 @@ int main(int, char **args)
     const Puppet who = Puppet::whole(3);
     const int MANY = static_cast<int>(env("TRIES", 600)), KEEP = static_cast<int>(env("KEEP", 60)), hands = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
     constexpr int WINDOW = 3;
+    const double EASE = env("EASE", 0);
     const double TIPS = env("TIPS", 0.06);
     const double LIMIT = env("LIMIT", 240); // Seconds, after which it no longer goes back
     const int AGAIN = static_cast<int>(env("AGAIN", 4));
@@ -70,12 +71,13 @@ int main(int, char **args)
                                 }
                             }
                         }
-                        for (size_t m = M - Whole::LIMBS; m < M; ++m) t.does[m] = 1.5f;
+                        // How tense each limb is: all of them as much as can be, or, if ease counts, only as much as it takes. An arm that hangs may just swing
+                        for (size_t m = M - Whole::LIMBS; m < M; ++m) t.does[m] = EASE > 0 ? std::clamp(p.does[m] + (i % 3 ? 0.35f * n(r) : 0.0f), -2.5f, 1.5f) : 1.5f;
                         b.returns(*p.to);
                         for (int k = 0; k < WINDOW; ++k)
                         {
                             b.act(t.does.data());
-                            t.now += (b.well() - TIPS * std::min(8.0, b.tips())) / WINDOW - 0.01 * std::min(3.0, b.effort()) / WINDOW - 0.01 * std::min(3.0, b.pain()) / WINDOW;
+                            t.now += (b.well() - TIPS * std::min(8.0, b.tips())) / WINDOW - 0.01 * std::min(3.0, b.effort()) / WINDOW - 0.01 * std::min(3.0, b.pain()) / WINDOW - EASE * b.tense() / WINDOW;
                         }
                         t.off = b.off(), t.lost = !std::isfinite(t.off) || t.off > 7;
                         t.score = 0.7 * p.score + t.now;
