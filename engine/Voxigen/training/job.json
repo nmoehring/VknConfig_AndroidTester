@@ -1,82 +1,89 @@
 {
-  "about": "Nathan: round bodies, natural muscles, nobody is pushed, trembling counts, a motion lets go of whoever is off course, and whatever makes them curious enough is taken up. Meanwhile ways are searched for 25 more motions.",
+  "about": "Muscles that need 35 ms: with 55 the reflexes, which hold everybody up, were too late. New ways to move for 50 motions, and reflexes that learn with such muscles, without anybody being thrown.",
   "tasks": [
     {
-      "name": "round-1",
-      "what": "lesson-born-school-listens-many-slow",
+      "name": "ways-0",
+      "what": "lesson-ways-0-slow",
       "soft": 0.08,
-      "seed": 620,
-      "minutes": 75
+      "seed": 1,
+      "minutes": 60
     },
     {
-      "name": "round-2",
-      "what": "lesson-born-school-listens-many-slow",
+      "name": "ways-1",
+      "what": "lesson-ways-1-slow",
       "soft": 0.08,
-      "seed": 621,
-      "minutes": 75
+      "seed": 1,
+      "minutes": 60
     },
     {
-      "name": "round-3",
-      "what": "lesson-born-school-listens-many-slow",
+      "name": "ways-2",
+      "what": "lesson-ways-2-slow",
       "soft": 0.08,
-      "seed": 622,
-      "minutes": 75
+      "seed": 1,
+      "minutes": 60
     },
     {
-      "name": "round-knows",
-      "what": "lesson-born-school-listens-many-slow-liked",
+      "name": "ways-3",
+      "what": "lesson-ways-3-slow",
       "soft": 0.08,
-      "seed": 620,
-      "minutes": 75
+      "seed": 1,
+      "minutes": 60
     },
     {
-      "name": "round-knows-2",
-      "what": "lesson-born-school-listens-many-slow-liked",
+      "name": "ways-4",
+      "what": "lesson-ways-4-slow",
       "soft": 0.08,
-      "seed": 621,
-      "minutes": 75
-    },
-    {
-      "name": "round-atonce",
-      "what": "lesson-born-atonce-listens-many-slow",
-      "soft": 0.08,
-      "seed": 620,
-      "minutes": 75
+      "seed": 1,
+      "minutes": 60
     },
     {
       "name": "more-0",
       "what": "lesson-more-0-slow",
       "soft": 0.08,
       "seed": 1,
-      "minutes": 75
+      "minutes": 60
     },
     {
       "name": "more-1",
       "what": "lesson-more-1-slow",
       "soft": 0.08,
       "seed": 1,
-      "minutes": 75
+      "minutes": 60
     },
     {
       "name": "more-2",
       "what": "lesson-more-2-slow",
       "soft": 0.08,
       "seed": 1,
-      "minutes": 75
+      "minutes": 60
     },
     {
       "name": "more-3",
       "what": "lesson-more-3-slow",
       "soft": 0.08,
       "seed": 1,
-      "minutes": 75
+      "minutes": 60
     },
     {
       "name": "more-4",
       "what": "lesson-more-4-slow",
       "soft": 0.08,
       "seed": 1,
-      "minutes": 75
+      "minutes": 60
+    },
+    {
+      "name": "reflex",
+      "what": "lesson-reflex-slow",
+      "soft": 0.08,
+      "seed": 630,
+      "minutes": 40
+    },
+    {
+      "name": "reflex-2",
+      "what": "lesson-reflex-slow",
+      "soft": 0.08,
+      "seed": 631,
+      "minutes": 40
     }
   ]
 }

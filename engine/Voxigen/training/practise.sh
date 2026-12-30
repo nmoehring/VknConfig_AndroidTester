@@ -78,7 +78,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-gentle*) LATE=1; export LATE;; esac # No shoves before a motion goes well
     case $1 in *-pushed*) PUSH=1; export PUSH;; esac # Nobody is pushed any more, unless somebody asks for it
     case $1 in *-anew*) ANEW=1;; esac
-    case $1 in *-slow*) SLOW=0.055; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
+    case $1 in *-slow*) SLOW=0.035; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
     case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
     case $1 in
         lesson-ways-*) N=$(echo "$1" | sed 's/lesson-ways-\([0-9]*\).*/\1/') # Only ways to do some of the school's motions, without nerves
@@ -110,7 +110,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         lesson-up) IDS="140_01 139_16 139_18";;
         lesson-rise) IDS="111_07 77_17";;
         lesson-stumble) IDS="91_59 91_09";;
-        lesson-reflex*) IDS="77_02 07_01 35_01 69_18 104_19 140_01 111_03"; REFLEX=1; export REFLEX;;
+        lesson-reflex*) IDS="77_02 stroll.txt 07_01 69_18 104_19 140_01 111_03 77_17 132_19 118_05"; REFLEX=1; export REFLEX;;
     esac
     KEEPS=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ "$KEEPS" != atonce ] || KEEPS=school
     OWN=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ ! -f "../training/brains/$OWN.brain" ] || FROM=training/brains/$OWN.brain # What it knew of just that
@@ -130,15 +130,17 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     if [ -n "$REFLEX" ] # Reflexes copy nothing: they are only to protect whoever has them
     then
         for t in 1 -3; do echo "without any, as tense as $t:"; TENSE=$t EXAM=1 /tmp/teach_train /tmp/list none; done
-        MINUTES=$2 SHAKE=$3 LEAST=0.06 /tmp/teach_train /tmp/list /tmp/brain training/brains/reflex.brain | awk 'NR % 10 == 1'
+        echo "before:"; EXAM=1 /tmp/teach_train /tmp/list training/brains/reflex.brain
+        MINUTES=$2 SHAKE=$3 LEAST=0.06 RATE=0.0001 /tmp/teach_train /tmp/list /tmp/brain training/brains/reflex.brain | awk 'NR % 10 == 1'
         echo "after:"; EXAM=1 /tmp/teach_train /tmp/list /tmp/brain
         mkdir -p /tmp/plans; tar cf /tmp/all.tar -C /tmp brain plans
         echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
         exit
     fi
     case $1 in lesson-ways-*|lesson-more-*)
+        awk '{ if (NF > 2 && $3 - $2 > 12) $3 = $2 + 12; print }' /tmp/list > /tmp/short && mv /tmp/short /tmp/list # Twelve seconds of any are enough
         sed -i 's/^\(.*\/\(90_35\|13_30\|54_26\|54_19\|13_15\|137_39\|142_02\|132_41\|32_06\|69_37\|91_10\)\.bvh\)$/\1 0 9/' /tmp/list # Nine seconds of the longest are enough
-        TIPS=${TIPS:-0.05} TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
+        TIPS=${TIPS:-0.03} TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
         : > /tmp/brain; tar cf /tmp/all.tar -C /tmp brain plans
         echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
         exit;;

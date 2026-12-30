@@ -55,3 +55,12 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
 - **Open:** with natural muscles they still fall in standing and walking. Is 55 ms too slow for this body, or do they just need time and ways of their own?
 - Ways for the round bodies: 25 of 25, 5 of them only in part with natural muscles (113_08, 111_07, 17_08, 142_22, 09_06). The last half second before a
   search broke off is cut away, so that nobody learns how a fall begins.
+
+## Round 17: round bodies, natural muscles (30 December 2026)
+
+- Still at it after five seconds, of 248: 47 to 60 before, 74 to 109 after 75 minutes. Best where the ground carries them: crawling 0 to 9 of 9, rolling 3 to 12 of 12,
+  up to hands and knees 0 to 6 of 6, small jumps 0 to 5 of 6. Trembling 0.07. Walking stayed bad: 1 to 3 of 24.
+- **Why:** all of their balance is the old reflexes. Without them nobody stays up in any of 80 standing and walking tries, with nerves or without. Those
+  reflexes learned with muscles that obey at once, and 55 ms is too late for them. The same nerves with 35 ms: 17 to 36 of 80, trembling 0.16 (0.50 at once).
+- So muscles need 35 ms from now on, all ways are searched again for that, and reflexes learn with it, from where recordings put them and without throws.
+- **Open:** nerves should learn balance themselves. They don't feel what their muscles are doing by now, and the noise of trying is smoothed away by them.

@@ -70,10 +70,12 @@ int main(int count, char **args)
     }
     std::mutex counts;
     const bool REFLEX = env("REFLEX", 0) > 0; // Only to protect themselves, from whatever is done to them
-    const auto falls = [](Whole &b, std::mt19937 &r)
+    const bool ALONE = !(env("PUSH", 0) > 0); // Nobody is pushed. What is new to them comes from curiosity, and from going on out of one motion into another
+    const auto falls = [ALONE](Whole &b, std::mt19937 &r)
     {
         const auto u = [&](double a, double c) { return std::uniform_real_distribution<double>{a, c}(r); };
         b.alone(true), b.waits(true);
+        if (ALONE) return; // Reflexes learn from standing and walking as recordings have it, with nobody to tell them how. That is out of balance enough
         const Vec3 mid = b.rig().parts[0].at;
         const double way = u(0, 6.283), hard = u(0, 1) < 0.3 ? u(3, 12) : u(12, 45), lever = u(0, 1);
         const bool tumbles = u(0, 1) < 0.2;
@@ -89,7 +91,6 @@ int main(int count, char **args)
             p.speed = p.speed + Vec3{std::cos(way) * hard * much, u(-1, 1), std::sin(way) * hard * much};
         }
     };
-    const bool ALONE = !(env("PUSH", 0) > 0); // Nobody is pushed. What is new to them comes from curiosity, and from going on out of one motion into another
     const bool LATE = env("LATE", 0) > 0;  // Shoves only once a motion goes well
     const double HOLD = env("HOLD", 0);     // How firmly they are held in the beginning
     const bool ALL_STRENGTHS = env("STRENGTHS", 0) > 0;
