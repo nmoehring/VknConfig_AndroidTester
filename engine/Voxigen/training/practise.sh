@@ -75,6 +75,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-fresh*) FRESH=1;; esac # From nothing
     case $1 in *-trust*) TRUST=$(echo "$1" | sed 's/.*-trust\([0-9]*\).*/\1/');; esac # How much they let happen while they practise, before reflexes take over
     case $1 in *-many*) LIVES=256; export LIVES;; esac
+    case $1 in *-gentle*) LATE=1; export LATE;; esac # No shoves before a motion goes well
+    case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
     case $1 in
         lesson-map-*) IDS=$(awk -v n="${1#lesson-map-}" 'NR % 3 == n' tries.txt);;
         lesson-born-run*) IDS="09_06 127_06 16_53 stroll.txt"; FROM=training/brains/walk.brain;;

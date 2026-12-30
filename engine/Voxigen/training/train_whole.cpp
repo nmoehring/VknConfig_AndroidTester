@@ -16,7 +16,7 @@ int main(int count, char **args)
     Crew crew{hands};
     const std::array<Puppet, 4> LOOKS{Puppet::whole(0), Puppet::whole(1), Puppet::whole(2), Puppet::whole(3)}; // Reflexes are for all bodies
     const Puppet &who = LOOKS[3];
-    struct Life { std::unique_ptr<Whole> body; size_t lesson{0}; int lasts{0}, could{1}, waited{0};
+    struct Life { bool held{false}; double from{0}; std::unique_ptr<Whole> body; size_t lesson{0}; int lasts{0}, could{1}, waited{0};
         bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; };
     std::vector<std::vector<std::unique_ptr<Whole>>> bodies(static_cast<size_t>(LIVES)); // Every life has a body for each lesson, once it needs it
     for (auto &b : bodies) b.resize(lessons.size());
@@ -69,6 +69,8 @@ int main(int count, char **args)
             p.speed = p.speed + Vec3{std::cos(way) * hard * much, u(-1, 1), std::sin(way) * hard * much};
         }
     };
+    const bool LATE = env("LATE", 0) > 0;  // Shoves only once a motion goes well
+    const double HOLD = env("HOLD", 0);     // How firmly they are held in the beginning
     const bool ALL_STRENGTHS = env("STRENGTHS", 0) > 0;
     const bool ONE = env("ONE", 0) > 0 || REFLEX; // Bodies one by one. Reflexes are for all four of them, which are not built alike
     const double ON = env("ON", 0.25); // How often they go on from wherever they are, instead of from somewhere in the motion
@@ -97,7 +99,7 @@ int main(int count, char **args)
             for (l.lesson = 0; l.lesson + 1 < lessons.size() && (at -= lessons[l.lesson].tempts()) > 0;) ++l.lesson;
         };
         const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->chorded(CHORDED), b->listens(LISTENS), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
-        l.lasts = l.waited = 0, l.well = 0, l.waits = false;
+        l.lasts = l.waited = 0, l.well = 0, l.waits = false, l.held = false;
         if (was && u(0, 1) < ON && std::isfinite(was->off()))
         {
             // From how they lie or stand, whichever of a few begins the most like that. It waits until they are there.
@@ -131,7 +133,7 @@ int main(int count, char **args)
         if (lesson.plan)
         {
             const auto k = std::min(lesson.plan->does.size() - 1, static_cast<size_t>(when / Whole::TICK / lesson.plan->window));
-            when = static_cast<double>(k) * lesson.plan->window * Whole::TICK, body->place(lesson.plan->states[k], when);
+            when = static_cast<double>(k) * lesson.plan->window * Whole::TICK, body->place(lesson.plan->states[k], when), l.held = true, l.from = when;
             if (all > 0 && !ALL_STRENGTHS) how.fill(1);
         }
         else body->place(0, 0, u(-3, 3), when);
@@ -306,10 +308,25 @@ int main(int count, char **args)
                 std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
                 before[i] = p;
                 if (!l.waits && !REFLEX) b.waits(b.ended());
+                // A hand that holds them at hips and chest, as one holds a child, near where they would be. It lets go as they get better
+                if (const auto &plan = lessons[l.lesson].plan; HOLD > 0 && l.held && !l.waits && plan && l.from + l.lasts * Whole::TICK < lessons[l.lesson].ends - 0.1) // Its own time: that of a loop begins again and again
+                    if (const double firm = HOLD * std::clamp((0.85 - lessons[l.lesson].goes) / 0.35, 0.0, 1.0); firm > 0.01)
+                    {
+                        const double at = (l.from + (l.lasts + 1) * Whole::TICK) / Whole::TICK / plan->window;
+                        const size_t w0 = std::min(plan->states.size() - 2, static_cast<size_t>(at));
+                        const double f = std::clamp(at - static_cast<double>(w0), 0.0, 1.0);
+                        for (size_t p = 0; p < b.rig().parts.size(); ++p)
+                        {
+                            if (p != 0 && b.name(p) != "chest") continue;
+                            const auto near = [&](size_t o) { return Vec3{plan->states[w0][p * 13 + o] * (1 - f) + plan->states[w0 + 1][p * 13 + o] * f, plan->states[w0][p * 13 + o + 1] * (1 - f) + plan->states[w0 + 1][p * 13 + o + 1] * f, plan->states[w0][p * 13 + o + 2] * (1 - f) + plan->states[w0 + 1][p * 13 + o + 2] * f}; };
+                            Rig::Part &x = b.rig().parts[p];
+                            x.speed = x.speed + ((near(0) - x.at) * 2.0 + (near(7) - x.speed) * 0.4) * firm;
+                        }
+                    }
                 if (born && !REFLEX && l.random() % 75 == 0) // Something shoves them, now and then
                 {
                     std::uniform_real_distribution<double> u{0, 1};
-                    const double way = u(l.random) * 6.283, hard = 12 * u(l.random) * u(l.random);
+                    const double way = u(l.random) * 6.283, hard = 12 * u(l.random) * u(l.random) * (LATE ? std::clamp((lessons[l.lesson].goes - 0.8) / 0.15, 0.0, 1.0) : 1); // Or not before it looks good
                     for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way) * hard, 0, std::sin(way) * hard} * (0.6 + 0.4 * p.at.y / 13);
                 }
             }
