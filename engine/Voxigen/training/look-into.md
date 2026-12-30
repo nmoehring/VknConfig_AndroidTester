@@ -71,3 +71,5 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
   and 21 of 49 motions work from their very beginning. Standing and walking alone: 50 of 80, where 55 ms had 15.
 - Reflexes that learned again without throws: no better balance (51 and 49 of 80), and they fall harder (60 hard hits of the head in 300 falls, the old ones 16).
   So the old ones stay. Falling well can't be learned without ever falling. **Open:** let them fall by themselves, on something soft, instead of being thrown.
+- **First goal, "go there"** (`goal_whole.cpp`): a walk whose way is turned towards a place, 45 units off, by up to 0.3 radians a second. Without nerves 3 of
+  16 got there, the others fell or ran out of time. Turning is not the problem: walking straight on for that long fails as well. So walking has to last first.

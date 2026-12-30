@@ -42,6 +42,7 @@ namespace voxigen
         /// How a body did it once, found by trying: what the muscles were told in each tenth of a second, and how it lay then. Nerves only add to that.
         struct Plan { int window{3}; std::vector<std::vector<float>> does, states; };
         void follows(std::shared_ptr<const Plan> plan);
+        void turns(double by); ///< The motion goes on another way from here, that many radians to one side
         double startle() const;                ///< How far their weight is from where they expected it
         std::vector<float> state() const;
         void place(const std::vector<float> &state, double when); ///< As it was then

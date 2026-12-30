@@ -494,6 +494,12 @@ namespace voxigen
         for (size_t f : m_feet) feet = feet + m.at[f] * (1.0 / static_cast<double>(m_feet.size()));
         return flat(m.middle + m.goes * std::sqrt(Follower::TALL / Follower::GRAVITY) - feet);
     }
+    void Whole::turns(double by)
+    {
+        const Vec3 is = m_from + this->placed(m_time);
+        m_way += by;
+        m_from = is - this->placed(m_time);
+    }
     double Whole::startle() const
     {
         const Follower::Moment &m = m_as.moment(m_time);
