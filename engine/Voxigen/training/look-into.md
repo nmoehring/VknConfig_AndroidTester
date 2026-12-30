@@ -80,3 +80,13 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
   291 and 308 going on. Bumps 14 to 7-10. Trembling stays at 0.15.
 - Trying things costs little of the score in practice (0.33 instead of 0.37), counting trembling more (0.49). About 30 million thoughts for 49 motions is just
   not much. So rounds have to build on each other.
+
+## Should the body itself be tuned? (asked by Nathan, 30 December 2026)
+
+`body.py` tries each attribute 25 % weaker and 33 % stronger. Of 158 tries in ten motions 117 are still at it now, 91 without nerves.
+- Hardly anything is better: more rubbing in the joints does the same (118), all else is worse. Ankles count most: weaker ones leave 69, and 31 without nerves.
+- Stiffness is the choice between loose and tight: less of it trembles less (0.12 instead of 0.18) but 82 stay, more of it trembles more (0.26) and 102 stay.
+- That says little about bodies as such: nerves, reflexes and ways were all found for this one. Another body would have to learn first, and then be judged.
+- **Nathan:** people were shaped by evolution already, so take what is known of them. Loose or tight is a habit that differs between people, not too much of
+  either. Creatures with strange bodies, later, need a search. It has to pay for every step away from where it began, so that nothing extreme comes of it.
+- **To do:** practise with bodies that are a little looser, tighter, stronger and weaker than one another, and feel it, so that one brain fits many.

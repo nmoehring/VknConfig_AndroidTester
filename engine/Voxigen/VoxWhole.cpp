@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 
 namespace voxigen
 {
@@ -71,6 +72,11 @@ namespace voxigen
             m_names.push_back(name);
             if (plain == "foot") m_feet.push_back(p);
             m_limb.push_back(!limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : (plain == "upperarm" || plain == "forearm" || plain == "hand" ? 3 : 1) + (name.ends_with(".r") ? 1 : 0));
+            // What a body is made of can be tried a little different (BODY, see training/body.py): next to 1, how strong the back, hips and knees,
+            // ankles and toes, and arms are, how stiff and how rubbing joints are, how much is lost in them, and how well soles hold
+            static const std::vector<double> BODY = [] { std::vector<double> v(8, 1.0); if (const char *t = std::getenv("BODY")) { std::istringstream in{t}; for (double &x : v) in >> x; } return v; }();
+            const size_t which = !limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : plain == "foot" || plain == "toes" ? 2 : plain == "thigh" || plain == "shin" ? 1 : 3;
+            rig.joints[p].strong *= BODY[which], rig.joints[p].stiff *= BODY[which] * BODY[4], rig.joints[p].drag *= BODY[5], rig.joints[p].damp *= BODY[6], rig.grip = 0.9 * BODY[7];
             m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
         }
         this->makeSoles(puppet), this->makeRound(puppet);
