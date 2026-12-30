@@ -38,7 +38,7 @@ namespace voxigen
                 const auto of = [&](int i) -> const Rig::Corner & { return (rigs[static_cast<size_t>(i)]->*which)[c]; };
                 Corner &k = to[c];
                 k.part = of(0).part, k.at = eachV([&](int i) { return of(i).at; }), k.hold = eachV([&](int i) { return of(i).hold; });
-                k.pressed = each([&](int i) { return of(i).press; }), k.press = k.rubbed = f(0), k.skin = each([&](int i) { return of(i).skin; }), k.ball = each([&](int i) { return of(i).ball; });
+                k.pressed = each([&](int i) { return of(i).press; }), k.press = k.rubbed = f(0), k.skin = each([&](int i) { return of(i).skin; }), k.ball = each([&](int i) { return of(i).ball; }), k.rolls = each([&](int i) { return of(i).rolls; }), k.give = each([&](int i) { return of(i).give; });
                 for (int i = 0; i < N; ++i) k.holds[i] = of(i).holds ? -1 : 0, k.slides[i] = of(i).slides ? -1 : 0;
             }
         };
@@ -248,13 +248,17 @@ namespace voxigen
         c.slides = in ? c.slides : c.slides & c.holds;
         c.out = {now.x, pick(in, c.ball, now.y), now.z};
         if (!any(in)) return;
-        const F dt2 = dt * dt, held = this->shove(p, r, {f(0), f(1), f(0)}, min(deep, 40 * dt), f(1e30f), in);
+        const F dt2 = dt * dt, held = this->shove(p, r, {f(0), f(1), f(0)}, min(deep * c.give, 40 * dt), f(1e30f), in);
         c.press += held / dt2;
         met.push_back(Met{c.part, -1, arm, V{}, V{f(0), f(1), f(0)}, held});
         c.hold = pick(in & ~c.holds, p.oldAt + turned(p.oldTurn, arm), c.hold), c.holds |= in;
         r = turned(p.turn, arm);
+        const auto d = p.turn * back(p.oldTurn);
+        const F twice = pick(d.w < 0, f(-2), f(2)) * only(in, c.rolls);
+        c.hold.x -= d.z * twice, c.hold.z += d.x * twice; // The middle of a ball moves on as it rolls
         V slid = p.at + r - c.hold;
         slid.y = f(0);
+        r.y -= c.rolls;
         const F far = length(slid), most = grip * c.skin * pick(c.slides, rubs, f(1)) * max(held, min(0.5f * (held + c.pressed * dt2), pick(rubs < 1, 3 * held, f(1e30f))));
         const I moves = in & (far > 1e-9f);
         const F took = this->shove(p, r, slid * (-1 / max(far, f(1e-20f))), far, most, moves);

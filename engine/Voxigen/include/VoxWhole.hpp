@@ -94,6 +94,8 @@ namespace voxigen
         std::vector<double> m_falls;
         double m_spent{0}, m_hurts{0};
         void makeSoles(const Puppet &puppet);
+        void makeRound(const Puppet &puppet);
+        void fitHands();
         void fitFeet(const Puppet &puppet);
         struct Want { Quat turn; Vec3 at; };
         Want wants(size_t part, double t) const; ///< In the world

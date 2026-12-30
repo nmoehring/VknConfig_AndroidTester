@@ -19,12 +19,13 @@ Trembling is speed that is taken back right after it came. People recorded while
 Nobody is pushed in practice any more, and exams don't push either. New experience comes from curiosity, and from going on out of one motion into another.
 The old reflexes were still learned from falls.
 
-## Only feet are round (open, found 30 December 2026, after Nathan asked about hands and knees)
+## Bodies are round now (built 30 December 2026, after Nathan asked about hands and knees; still to be learned with)
 
-Feet have a round heel, a ball and toes. Everything else touches the ground with 5 to 9 sharp points of the voxel shape, without any roundness:
-hands, knees, elbows, shoulders, hips, back and head. Corners like that tip and catch where a body would roll.
-- **Hands** should carry on a round heel of the palm, at the wrist, with fingers a little curled that take some weight for balance, as toes do. They have no fingers that give.
-- **Knees** should be balls that roll when crawling, with balance from shins and feet behind and hands in front.
-- **Shoulders, elbows, hips and seat**: round too, for rolling over and getting up.
-- **The hands differ:** the right one has two points that count as a foot, the left one has none. A mistake.
-- Ways to crawl and get up have to be found again after that. Hands aren't unusually strong for their weight, so that is not why they tremble the most.
+Only feet were round. Everything else touched the ground with 5 to 9 sharp points of the voxel shape, which tipped and caught. Now (`makeRound`, `fitHands`):
+- **Hands** carry on a round heel of the palm by the wrist. Fingers give a little. Both hands are alike; before, the right one had two points of a foot.
+- **Knees, shoulders, elbows, hips, seat and back** are balls that really roll along (`rolls`). A hat still has corners.
+- **Recordings had hands pointing straight down**, 3 units through the ground, so everybody stood on fingertips and knees hung in the air.
+  Palms are laid flat now, with the fingers forward, knees come down, and elbows bend for that.
+- **The crawling lesson began with a drop from a crouch onto the hands.** That spoiled all of it (0.13). It is only the crawling now.
+- Search without nerves finds: crawling 0.95 (0.89 with sharp corners), getting up from all fours 0.95 (0.84). Palms carry 52 %, knees 24, toes and feet 21, fingers 3.
+- **Open:** fingers carry very little. Ways to do each motion have to be found again (`-anew`), and brains from before 30 December, 3 am, belong to the old body.

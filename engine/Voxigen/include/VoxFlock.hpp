@@ -83,7 +83,7 @@ namespace voxigen
 
         struct Part { V at, speed, spin, center, oldAt; Q turn, oldTurn; F lighter; M inertia, ease, eased; };
         struct Joint { int above; bool stops, firm_, tone_; V on, self, rest; F strong, stiff, damp, drag, slow, tone, firm, strained, pulled; Q aim, home; F most[6], soft[6], can[6]; };
-        struct Corner { int part; V at, hold; F press, pressed, rubbed, skin, ball; I holds, slides, under; V out; };
+        struct Corner { int part; V at, hold; F press, pressed, rubbed, skin, ball, rolls, give; I holds, slides, under; V out; };
         struct Pair { int a, b; F slack; };
         struct Contact { int i, j; V at; F slack; I in; F slow; int from; }; ///< Before that moment it can't touch, as each only comes closer so fast: slow is how many moments it takes for a length of 1
         struct Met { int i, j; V at, on, way; F held; };

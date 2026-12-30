@@ -73,7 +73,7 @@ namespace voxigen
             m_limb.push_back(!limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : (plain == "upperarm" || plain == "forearm" || plain == "hand" ? 3 : 1) + (name.ends_with(".r") ? 1 : 0));
             m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
         }
-        this->makeSoles(puppet);
+        this->makeSoles(puppet), this->makeRound(puppet);
         if (motion.flies) this->fitFeet(puppet);
         // Someone who lies lies on their back or their side, and not on the one hand that a recording has below the floor
         if (motion.flies && !m_as.m_loops)
@@ -101,6 +101,7 @@ namespace voxigen
                 m.middle.y += y, m.hips += y;
             }
         }
+        if (motion.flies && !m_as.m_loops) this->fitHands();
         std::vector<char> trunk(m_parts, 1);
         for (size_t p = 0; p < m_parts; ++p) trunk[p] = !limb(puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])]);
         rig.trusts(trunk);
@@ -172,7 +173,7 @@ namespace voxigen
                     const Vec3 at = turned(back(m_as.m_facing), c.at); // As seen by someone who faces along x
                     lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)}, hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)}, like = c;
                 }
-            if (lo.x > hi.x) continue;
+            if (lo.x > hi.x || !(name.starts_with("foot") || name.starts_with("toes"))) continue; // Hands have palms
             const auto puts = [&](double x, double z, double ball) { Rig::Corner c = like; c.at = turned(m_as.m_facing, Vec3{x, lo.y + ball, z}), c.ball = ball, soles.push_back(c); };
             const double in = std::min(0.3, (hi.z - lo.z) / 3), mid = (lo.z + hi.z) / 2;
             if (name.starts_with("foot"))
@@ -183,6 +184,59 @@ namespace voxigen
             else for (double z : {lo.z + in * 0.7, hi.z - in * 0.7}) puts(hi.x - 0.15, z, 0.15);
         }
         if (!soles.empty()) rig.feet = std::move(soles);
+    }
+    // What everything else touches the ground with. Bodies are round, and roll over their shoulders, knees and hips, where the corners of voxels
+    // would tip and catch. Arms and legs are balls along the bone. A hand carries on the heel of its palm, by the wrist, and its fingers are
+    // curled a little: they give, and take some of the weight for balance, as toes do.
+    void Whole::makeRound(const Puppet &puppet)
+    {
+        Rig &rig = m_as.m_rig;
+        std::vector<Rig::Corner> round;
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])], plain = name.substr(0, name.find('.'));
+            const auto own = std::find_if(rig.rest.begin(), rig.rest.end(), [&](const Rig::Corner &c) { return c.part == static_cast<int>(p); });
+            if (own == rig.rest.end() || !rig.shells[p]) continue;
+            Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
+            for (const Vec3 &c : rig.shells[p]->points)
+            {
+                const Vec3 at = turned(back(m_as.m_facing), c); // As seen by someone who faces along x
+                lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)}, hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)};
+            }
+            const double skin = rig.shells[p]->round;
+            lo = lo - Vec3{skin, skin, skin}, hi = hi + Vec3{skin, skin, skin};
+            const Vec3 mid = (lo + hi) * 0.5, size = hi - lo;
+            const double in = name.ends_with(".l") ? 1 : -1; // Towards the middle of the body
+            const auto puts = [&](Vec3 at, double ball, double give = 1) { Rig::Corner c = *own; c.at = turned(m_as.m_facing, at), c.ball = c.rolls = ball, c.give = give, round.push_back(c); };
+            const double thick = std::min(size.x, size.z) / 2;
+            if (plain == "shin")
+            {
+                const double knee = std::min(0.95, thick * 1.05);
+                puts({hi.x - knee, hi.y - knee * 0.6, mid.z}, knee);
+                puts({mid.x, mid.y, mid.z}, thick * 0.85), puts({mid.x, lo.y + thick * 0.7, mid.z}, thick * 0.7);
+            }
+            else if (plain == "thigh") puts({mid.x, hi.y - thick, mid.z - in * (size.z / 2 - thick)}, thick), puts({mid.x, mid.y, mid.z}, thick * 0.95), puts({mid.x - 0.15 * thick, lo.y + thick, mid.z}, thick * 0.75);
+            else if (plain == "upperarm") puts({mid.x, hi.y - thick, mid.z - in * (size.z / 2 - thick) * 0.5}, thick), puts({mid.x, lo.y + thick * 0.8, mid.z}, thick * 0.8);
+            else if (plain == "forearm") puts({mid.x - 0.2 * thick, hi.y - thick * 0.9, mid.z}, thick * 0.9), puts({mid.x, mid.y, mid.z}, thick * 0.8), puts({mid.x, lo.y + thick * 0.8, mid.z}, thick * 0.7);
+            else if (plain == "hand")
+            {
+                const double heel = std::min(0.55, size.x / 2), tip = 0.22; // An arm that hangs shows its palm to the back: that way wrists bend far
+                puts({lo.x + heel, hi.y - heel * 1.2, mid.z}, heel);
+                for (double z : {-0.3, 0.3}) puts({lo.x + tip, lo.y + tip, mid.z + z * size.z}, tip, 0.12);
+                puts({hi.x - 0.3, mid.y - 0.1 * size.y, mid.z}, 0.3); // And its back
+            }
+            else if (plain == "hips" || plain == "belly" || plain == "spine" || plain == "chest")
+            {
+                const double ball = std::min({1.2, size.x * 0.4, size.z * 0.3});
+                for (double x : {lo.x + ball, hi.x - ball}) for (double z : {lo.z + ball, hi.z - ball}) puts({x, mid.y, z}, ball);
+                if (plain == "hips") for (double z : {lo.z + ball, hi.z - ball}) puts({lo.x + ball, lo.y + ball, z}, ball); // To sit on
+                if (plain == "chest") for (double z : {lo.z + ball, hi.z - ball}) puts({mid.x, hi.y - ball, z}, ball);
+            }
+            else if (plain == "foot") puts({hi.x - 0.8, hi.y - 0.4, mid.z}, 0.35), puts({lo.x + 0.6, hi.y - 0.4, mid.z}, 0.35); // Its back, on which it trails in crawling
+            else if (plain == "toes") puts({mid.x, hi.y - 0.2, mid.z}, 0.2);
+            else for (const Rig::Corner &c : rig.rest) if (c.part == static_cast<int>(p)) round.push_back(c); // A hat is a hat
+        }
+        rig.rest = std::move(round);
     }
     // Whoever was recorded had other feet and other shoes. Where a foot carries, its sole should be flat, and where someone only stands,
     // their weight should be over the middle of their feet. Both are the same all through a recording, so they are put right all through it.
@@ -259,6 +313,85 @@ namespace voxigen
             m.middle = {};
             double heavy = 0;
             for (size_t p = 0; p < m_parts; ++p) m.at[p].y += up, m.middle = m.middle + m.at[p] * (1 / rig.parts[p].lighter), heavy += 1 / rig.parts[p].lighter;
+            m.middle = m.middle * (1 / heavy), m.hips = m.at[0].y;
+        }
+    }
+    // Recordings know where a wrist was, but seldom how it was bent. Who carries on a hand carries on the heel of a flat palm, with the fingers
+    // forward, and not on fingertips. Then knees come down to the ground too, where such long hands had held them up, and elbows bend for that.
+    void Whole::fitHands()
+    {
+        const Rig &rig = m_as.m_rig;
+        const Quat home = back(m_as.m_facing);
+        auto &all = m_as.m_moments;
+        const auto find = [&](const std::string &name) { for (size_t p = 0; p < m_parts; ++p) if (m_names[p] == name) return p; return size_t{0}; };
+        const size_t chest = find("chest");
+        const auto arm = [&](size_t p) { return turned(home, rig.parts[p].center - rig.joints[p].self); }; // From the joint to its middle
+        const auto next = [&](size_t p, size_t to) { return turned(home, rig.joints[to].on - rig.parts[p].center); }; // And on to the next joint
+        const auto bottom = [&](const Follower::Moment &m, const auto &counts)
+        {
+            double y = 1e9;
+            for (const auto *corners : {&rig.rest, &rig.feet})
+                for (const Rig::Corner &c : *corners)
+                    if (const auto p = static_cast<size_t>(c.part); counts(p)) y = std::min(y, (m.at[p] + turned(m.turns[p], turned(home, c.at - rig.parts[p].center))).y - c.ball);
+            return y;
+        };
+        const auto smooth = [](double x) { x = std::clamp(x, 0.0, 1.0); return x * x * (3 - 2 * x); };
+        struct Arm { size_t upper, fore, hand; };
+        const std::array<Arm, 2> arms{Arm{find("upperarm.l"), find("forearm.l"), find("hand.l")}, Arm{find("upperarm.r"), find("forearm.r"), find("hand.r")}};
+        for (const Arm &a : arms) if (!a.upper || !a.fore || !a.hand) return;
+        std::vector<std::array<double, 2>> much;
+        std::vector<double> drops;
+        for (const Follower::Moment &m : all)
+        {
+            std::array<double, 2> on{};
+            for (size_t i = 0; i < 2; ++i)
+            {
+                const Arm &a = arms[i];
+                const Vec3 wrist = m.at[a.hand] - turned(m.turns[a.hand], arm(a.hand));
+                on[i] = smooth((2.8 - wrist.y) / 1.1) * smooth((-turned(m.turns[a.fore], Vec3{0, -1, 0}).y - 0.35) / 0.35);
+            }
+            much.push_back(on);
+            const double gap = std::max(0.0, bottom(m, [&](size_t p) { return m_limb[p] < 3; }));
+            drops.push_back(gap < 2.5 ? std::max(on[0], on[1]) * gap : 0); // More is a handstand
+        }
+        const int many = static_cast<int>(all.size()), wide = 6;
+        for (int k = 0; k < many; ++k)
+        {
+            Follower::Moment &m = all[static_cast<size_t>(k)];
+            std::array<double, 2> on{};
+            double drop = 0;
+            for (int d = -wide; d <= wide; ++d) { const auto o = static_cast<size_t>(std::clamp(k + d, 0, many - 1)); for (size_t i = 0; i < 2; ++i) on[i] += much[o][i] / (2 * wide + 1); drop += drops[o] / (2 * wide + 1); }
+            if (on[0] + on[1] < 0.01) continue;
+            for (Vec3 &v : m.at) v.y -= drop;
+            const Vec3 ahead = turned(m.turns[chest], Vec3{0, 1, 0});
+            for (size_t i = 0; i < 2; ++i)
+            {
+                if (on[i] < 0.01) continue;
+                const Arm &a = arms[i];
+                const Vec3 shoulder = m.at[a.upper] - turned(m.turns[a.upper], arm(a.upper)), elbow = m.at[a.fore] - turned(m.turns[a.fore], arm(a.fore)), wrist = m.at[a.hand] - turned(m.turns[a.hand], arm(a.hand));
+                // Flat on the palm
+                const Vec3 to = unit(Vec3{ahead.x + 0.3 * (wrist.x - elbow.x) / 5 + 1e-4, 0, ahead.z + 0.3 * (wrist.z - elbow.z) / 5});
+                const Quat along = between(Vec3{0, -1, 0}, to);
+                const Vec3 palm = turned(along, Vec3{-1, 0, 0}), down{0, -1, 0};
+                Quat flat = straight(about(to, std::atan2(dot(cross(palm, down), to), dot(palm, down))) * along);
+                flat = straight(m.turns[a.hand] * fromVector(asVector(straight(back(m.turns[a.hand]) * flat)) * on[i]));
+                double low = 1e9;
+                for (const Rig::Corner &c : rig.rest) if (static_cast<size_t>(c.part) == a.hand) low = std::min(low, (wrist + turned(flat, arm(a.hand) + turned(home, c.at - rig.parts[a.hand].center))).y - c.ball);
+                // And the arm bends as far as that takes
+                const Vec3 aim = wrist - Vec3{0, low * on[i], 0};
+                const double u = length(elbow - shoulder), f = length(wrist - elbow), far = std::clamp(length(aim - shoulder), std::abs(u - f) + 0.05, u + f - 0.02);
+                const Vec3 way = unit(aim - shoulder);
+                Vec3 out = elbow - shoulder - way * dot(elbow - shoulder, way) - ahead * 0.3; // Elbows go towards the feet
+                out = unit(out - way * dot(out, way) + Vec3{0, 1e-6, 0});
+                const double cosine = std::clamp((u * u + far * far - f * f) / (2 * u * far), -1.0, 1.0);
+                const Vec3 bends = shoulder + (way * cosine + out * std::sqrt(1 - cosine * cosine)) * u, ends = shoulder + way * far;
+                m.turns[a.upper] = straight(between(unit(elbow - shoulder), unit(bends - shoulder)) * m.turns[a.upper]), m.at[a.upper] = shoulder + turned(m.turns[a.upper], arm(a.upper));
+                m.turns[a.fore] = straight(between(unit(wrist - elbow), unit(ends - bends)) * m.turns[a.fore]), m.at[a.fore] = bends + turned(m.turns[a.fore], arm(a.fore));
+                m.turns[a.hand] = flat, m.at[a.hand] = ends + turned(flat, arm(a.hand));
+            }
+            m.middle = {};
+            double heavy = 0;
+            for (size_t p = 0; p < m_parts; ++p) m.middle = m.middle + m.at[p] * (1 / rig.parts[p].lighter), heavy += 1 / rig.parts[p].lighter;
             m.middle = m.middle * (1 / heavy), m.hips = m.at[0].y;
         }
     }

@@ -527,7 +527,7 @@ namespace voxigen
                 return;
             }
         }
-        const double held = shove({0, 1, 0}, 1e30, std::min(deep, 40 * dt));
+        const double held = shove({0, 1, 0}, 1e30, std::min(deep * c.give, 40 * dt));
         c.press += held / (dt * dt);
         c.out = {now.x, now.y + deep, now.z};
         if (calm && held > 0) m_met.push_back({c.part, -1, corner - p.center, {}, {0, 1, 0}, held, 0});
@@ -536,8 +536,14 @@ namespace voxigen
         if (!c.holds)
             c.hold = p.oldAt + turned(p.oldTurn, corner - p.center), c.holds = true;
         r = turned(p.turn, corner - p.center);
+        if (c.rolls > 0) // The middle of a ball moves on as it rolls
+        {
+            const Quat d = p.turn * back(p.oldTurn);
+            c.hold = c.hold + cross(Vec3{d.x, 0, d.z} * (d.w < 0 ? -2 : 2), Vec3{0, c.rolls, 0});
+        }
         Vec3 slid = p.at + r - c.hold;
         slid.y = 0;
+        r.y -= c.rolls; // It holds on where it touches
         const double far = length(slid), most = grip * (slick ? slick(now.x, now.z) : 1) * c.skin * (c.slides ? rubs : 1) * std::max(held, std::min(0.5 * (held + c.pressed * dt * dt), rubs < 1 ? 3 * held : 1e30));
         c.slides = far > 1e-9 && shove(slid * (-1 / far), most, far) >= most;
         if (!c.slides) return;
