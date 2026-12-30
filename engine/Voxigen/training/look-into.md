@@ -33,3 +33,13 @@ Only feet were round. Everything else touched the ground with 5 to 9 sharp point
 - **Open: bodies with other proportions.** Players will train cartoon bodies. Palms, knees and elbows are fitted to any body's own size, but it was
   only tried with this one. To try: much larger hands and heads, short legs, and motions that ask such a body to be inside itself.
 - **Open:** fingers carry very little. Ways to do each motion have to be found again (`-anew`), and brains from before 30 December, 3 am, belong to the old body.
+
+## Freezing when something goes wrong (seen by Nathan, 30 December 2026; built, still to be learned)
+
+When a motion went wrong, its clock stopped, and muscles went on holding the pose of that one moment. In practice the try ended there, so nobody
+ever learned what comes after. Limbs hardly moved for 97 % of the time in which someone tipped over while crawling.
+- Now whoever is more than 4 units away from a motion stops trying (`rests`): joints give way from where they are, muscles are softer to begin
+  with, and for two and a half seconds all that counts is to come to rest well (`peace`): still, relaxed, unhurt, off the head, and near.
+- That is worth at most 0.45, less than going on. A hard fall takes that away again.
+- Exams print `DOES`: who is still at it after five seconds, how well the others come to rest, how hard they bump, and how stiff they are.
+- **Open:** they only give up once they are far off, often when they are nearly down. Noticing it earlier would leave time to put a hand out.

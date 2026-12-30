@@ -23,6 +23,7 @@ static double trembles(const Whole &w, std::vector<Vec3> &was, std::vector<doubl
 }
 // People recorded while they moved have 0.045 of that. What is above it is no good match for a motion, however close it is otherwise
 static double steady(double trembling) { return std::exp(-4 * std::max(0.0, trembling - 0.06)); }
+constexpr double GIVES = 4; // This far from a motion they no longer try to go on with it
 constexpr double SUSPECT = 0.12; // From here on it is to be looked into
 int main(int count, char **args)
 {
@@ -36,7 +37,7 @@ int main(int count, char **args)
     const std::array<Puppet, 4> LOOKS{Puppet::whole(0), Puppet::whole(1), Puppet::whole(2), Puppet::whole(3)}; // Reflexes are for all bodies
     const Puppet &who = LOOKS[3];
     struct Life { bool held{false}; double from{0}; std::unique_ptr<Whole> body; size_t lesson{0}; int lasts{0}, could{1}, waited{0};
-        bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; std::vector<Vec3> speeds; };
+        bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; std::vector<Vec3> speeds; int rested{-1}; };
     std::vector<std::vector<std::unique_ptr<Whole>>> bodies(static_cast<size_t>(LIVES)); // Every life has a body for each lesson, once it needs it
     for (auto &b : bodies) b.resize(lessons.size());
     std::vector<Life> lives(static_cast<size_t>(LIVES));
@@ -119,7 +120,7 @@ int main(int count, char **args)
             for (l.lesson = 0; l.lesson + 1 < lessons.size() && (at -= lessons[l.lesson].tempts()) > 0;) ++l.lesson;
         };
         const auto makes = [&](size_t which) -> Whole & { auto &b = bodies[k][which]; if (!b) b = std::make_unique<Whole>(who, lessons[which].motion), b->chorded(CHORDED), b->listens(LISTENS), b->follows(lessons[which].plan), b->born(REFLEX ? nullptr : born); return *b; };
-        l.lasts = l.waited = 0, l.well = 0, l.waits = false, l.held = false, l.speeds.clear();
+        l.lasts = l.waited = 0, l.well = 0, l.waits = false, l.held = false, l.rested = -1, l.speeds.clear();
         if (was && u(0, 1) < ON && std::isfinite(was->off()))
         {
             // From how they lie or stand, whichever of a few begins the most like that. It waits until they are there.
@@ -201,6 +202,56 @@ int main(int count, char **args)
         for (const auto &g : got) { for (size_t k = 0; k < 5; ++k) all[k] += g[k] / many; hard += g[0] > 15; }
         std::printf("REFLEX: the head hits the ground at %.1f on average, and hard in %d of %d falls. Back and hips %.1f, limbs %.1f, harm %.2f. Still up %.2f\n", all[0], hard, many, all[1], all[2], all[3], all[4]);
         return 0;
+    }
+    if (std::getenv("UP")) // Undisturbed, from everywhere in each motion: who is still doing it five seconds later, and how do those come to rest who aren't?
+    {
+        Brain b;
+        const bool has = read(b, args[2]) && fits(b), reflexes = born && !std::getenv("NOREFLEX");
+        int all = 0, all_ = 0;
+        double rests = 0, bumps = 0, stiff = 0;
+        int gave = 0;
+        for (const Lesson &l : lessons)
+        {
+            if (!l.plan) continue;
+            const double ends = std::min(l.motion.loops ? 12.0 : l.motion.seconds, l.ends);
+            const int many = std::max(4, static_cast<int>(ends * 2));
+            int kept = 0, gives = 0;
+            double peace = 0, bump = 0, still = 0;
+            std::mutex lock;
+            crew.each(many, [&](int i)
+            {
+                Whole w{who, l.motion};
+                w.chorded(CHORDED), w.listens(LISTENS), w.follows(l.plan);
+                const auto k = std::min(l.plan->does.size() - 1, l.plan->does.size() * static_cast<size_t>(i) / static_cast<size_t>(many));
+                w.place(l.plan->states[k], static_cast<double>(k) * l.plan->window * Whole::TICK);
+                if (reflexes) w.born(born);
+                std::vector<float> x, y(static_cast<size_t>(M), 0);
+                int rested = -1, turning = 0, stuck = 0;
+                double harm = 0, calm = 0;
+                for (int t = 0; t < (rested < 0 ? 150 : 1000) && rested < 90; ++t)
+                {
+                    if (rested < 0 && w.off() > GIVES) rested = 0, w.rests(true);
+                    if (rested < 0) w.waits(w.time() >= ends - 1e-6);
+                    w.feel(x);
+                    if (has) b.think(x.data(), y.data());
+                    w.act(y.data());
+                    if (rested < 0) continue;
+                    ++rested, harm += w.harm();
+                    if (rested > 60) calm += w.peace() / 30;
+                    double limbs = 0;
+                    const auto &r = w.rig();
+                    for (size_t p = 1; p < r.parts.size(); ++p) limbs += length(r.parts[p].spin - r.parts[static_cast<size_t>(r.joints[p].above)].spin) / static_cast<double>(r.parts.size() - 1);
+                    if (length(r.parts[0].spin) > 1) ++turning, stuck += limbs < 0.35 * length(r.parts[0].spin);
+                }
+                const std::lock_guard g{lock};
+                if (rested < 0) ++kept; else ++gives, peace += calm, bump += harm, still += turning ? static_cast<double>(stuck) / turning : 0;
+            });
+            std::printf("DOES %s: %d of %d still at it", l.name.c_str(), kept, many);
+            if (gives) std::printf(", the others rest %.2f well, bump %.2f, stiff as a board %.0f%% of the time they tip", peace / gives, bump / gives, 100 * still / gives);
+            std::puts(gives && still / gives > 0.3 ? "  LOOK INTO: freezes" : "");
+            all += many, all_ += kept, gave += gives, rests += peace, bumps += bump, stiff += still;
+        }
+        std::printf("DOES all: %d of %d still at it, the others rest %.2f well, bump %.2f, stiff %.0f%%\n", all_, all, rests / std::max(1, gave), bumps / std::max(1, gave), 100 * stiff / std::max(1, gave)), std::fflush(stdout);
     }
     if (std::getenv("UP")) // Shoved to all sides in every half second: who is still on their feet three seconds later, and who has gone on to the end?
     {
@@ -340,7 +391,7 @@ int main(int count, char **args)
                 for (int m = 0; m < M; ++m) { const float e = n(l.random); does[static_cast<size_t>(m)] = a.back()[static_cast<size_t>(m)] + shake * e, p -= 0.5f * e * e; }
                 std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
                 before[i] = p;
-                if (!l.waits && !REFLEX) b.waits(b.ended());
+                if (!l.waits && !REFLEX && l.rested < 0) b.waits(b.ended());
                 // A hand that holds them at hips and chest, as one holds a child, near where they would be. It lets go as they get better
                 if (const auto &plan = lessons[l.lesson].plan; HOLD > 0 && l.held && !l.waits && plan && l.from + l.lasts * Whole::TICK < lessons[l.lesson].ends - 0.1) // Its own time: that of a loop begins again and again
                     if (const double firm = HOLD * std::clamp((0.85 - lessons[l.lesson].goes) / 0.35, 0.0, 1.0); firm > 0.01)
@@ -374,7 +425,7 @@ int main(int count, char **args)
                 const std::vector<float> &does = lane.does;
                 float big = 0;
                 for (float d : does) big += d * d / static_cast<float>(M);
-                double well = REFLEX ? b.well() : b.well() * steady(trembles(b, l.speeds));
+                double well = REFLEX || l.rested >= 0 ? b.well() : b.well() * steady(trembles(b, l.speeds));
                 const double fair = well, off = REFLEX ? 0 : b.off();
                 if (REFLEX)
                 {
@@ -391,12 +442,24 @@ int main(int count, char **args)
                 if (LISTENS && b.caught()) gets[i] -= static_cast<float>(0.25 * well); // Waiting is fine, but going on is better, or nobody ever would
                 good_ += well, hurt_ += b.pain();
                 bool lost = !std::isfinite(off), done = false;
+                if (l.rested >= 0 && !lost) // It didn't work out. Coming to rest well is worth something, though less than going on. Falling on one's head is worth nothing
+                {
+                    const double rests = 0.45 * b.peace() * steady(trembles(b, l.speeds));
+                    gets[i] = static_cast<float>(rests - 0.4 * b.harm() - 0.02 * std::min(1.0, b.pain()) - 0.01 * std::min(3.0, b.effort()) - 0.004 * std::min(9.0f, big) - 0.03 * b.tense());
+                    over[i] = 0;
+                    if (++l.rested >= static_cast<int>(2.5 / Whole::TICK))
+                    {
+                        over[i] = 1, b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a), gets[i] += 0.97f * a.back()[0];
+                        starts(l, static_cast<size_t>(k));
+                    }
+                    return;
+                }
                 if (l.waits)
                 {
                     if (off < 1.6) l.waits = false, b.waits(false), ++came_;
                     else if (++l.waited > static_cast<int>(3 / Whole::TICK)) { ++left_; over[i] = 1; b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a); gets[i] += 0.97f * a.back()[0]; const bool was = l.waits; starts(l, static_cast<size_t>(k), was); return; } // Somebody picks them up
                 }
-                else ++l.lasts, l.well += well, lost = lost || off > 7, done = l.lasts >= l.could;
+                else ++l.lasts, l.well += well, lost = lost || off > (REFLEX ? 7 : GIVES), done = l.lasts >= l.could;
                 over[i] = lost ? 2 : done ? 1 : 0;
                 if (done && !lost) // Nothing went wrong there. It would have gone on like that.
                 {
@@ -408,7 +471,8 @@ int main(int count, char **args)
                     const double share = static_cast<double>(l.lasts) / l.could;
                     lasted_ += share, went_ += l.well / l.could, ++tries_;
                     { const std::lock_guard lock{counts}; Lesson &x_ = lessons[l.lesson]; x_.went(l.well / l.could); }
-                    starts(l, static_cast<size_t>(k));
+                    if (lost && !REFLEX && std::isfinite(off)) over[i] = 0, l.rested = 0, b.rests(true); // Before anything else begins
+                    else starts(l, static_cast<size_t>(k));
                 }
             }
         };
