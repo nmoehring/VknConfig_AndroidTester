@@ -1,46 +1,53 @@
 {
-  "about": "49 motions, muscles that need 35 ms, round bodies, nobody is pushed. Fresh, and going on from round 17.",
+  "about": "On from the best of round 18, with 49 motions. Some try things more smoothly, and some only stand and walk, so that a walk may last long enough to go somewhere.",
   "tasks": [
     {
-      "name": "fifty-1",
-      "what": "lesson-born-school-listens-many-slow",
-      "soft": 0.08,
-      "seed": 640,
-      "minutes": 80
-    },
-    {
-      "name": "fifty-2",
-      "what": "lesson-born-school-listens-many-slow",
-      "soft": 0.08,
-      "seed": 641,
-      "minutes": 80
-    },
-    {
-      "name": "fifty-3",
-      "what": "lesson-born-school-listens-many-slow",
-      "soft": 0.08,
-      "seed": 642,
-      "minutes": 80
-    },
-    {
-      "name": "fifty-knows",
+      "name": "on-1",
       "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
-      "seed": 640,
+      "seed": 650,
       "minutes": 80
     },
     {
-      "name": "fifty-knows-2",
+      "name": "on-2",
       "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
-      "seed": 641,
+      "seed": 651,
       "minutes": 80
     },
     {
-      "name": "fifty-atonce",
-      "what": "lesson-born-atonce-listens-many-slow",
+      "name": "on-smooth",
+      "what": "lesson-born-school-listens-many-slow-liked-smooth",
       "soft": 0.08,
-      "seed": 640,
+      "seed": 650,
+      "minutes": 80
+    },
+    {
+      "name": "on-smooth-2",
+      "what": "lesson-born-school-listens-many-slow-liked-smooth",
+      "soft": 0.08,
+      "seed": 651,
+      "minutes": 80
+    },
+    {
+      "name": "on-atonce",
+      "what": "lesson-born-atonce-listens-many-slow-liked",
+      "soft": 0.08,
+      "seed": 650,
+      "minutes": 80
+    },
+    {
+      "name": "strides",
+      "what": "lesson-born-strides-listens-many-slow-liked",
+      "soft": 0.08,
+      "seed": 650,
+      "minutes": 80
+    },
+    {
+      "name": "strides-smooth",
+      "what": "lesson-born-strides-listens-many-slow-liked-smooth",
+      "soft": 0.08,
+      "seed": 650,
       "minutes": 80
     }
   ]

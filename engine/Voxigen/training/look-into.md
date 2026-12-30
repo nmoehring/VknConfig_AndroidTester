@@ -73,3 +73,10 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
   So the old ones stay. Falling well can't be learned without ever falling. **Open:** let them fall by themselves, on something soft, instead of being thrown.
 - **First goal, "go there"** (`goal_whole.cpp`): a walk whose way is turned towards a place, 45 units off, by up to 0.3 radians a second. Without nerves 3 of
   16 got there, the others fell or ran out of time. Turning is not the problem: walking straight on for that long fails as well. So walking has to last first.
+
+### After 80 minutes
+
+- From the very beginning 21 to 31 of 49 motions (27, 29, 24 fresh; 28, 31 going on from round 17; 30 all at once). Still at it from anywhere: 259 to 251-272 fresh,
+  291 and 308 going on. Bumps 14 to 7-10. Trembling stays at 0.15.
+- Trying things costs little of the score in practice (0.33 instead of 0.37), counting trembling more (0.49). About 30 million thoughts for 49 motions is just
+  not much. So rounds have to build on each other.

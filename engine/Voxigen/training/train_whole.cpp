@@ -37,7 +37,7 @@ int main(int count, char **args)
     const std::array<Puppet, 4> LOOKS{Puppet::whole(0), Puppet::whole(1), Puppet::whole(2), Puppet::whole(3)}; // Reflexes are for all bodies
     const Puppet &who = LOOKS[3];
     struct Life { bool held{false}; double from{0}; std::unique_ptr<Whole> body; size_t lesson{0}; int lasts{0}, could{1}, waited{0};
-        bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; std::vector<Vec3> speeds; int rested{0}; };
+        bool waits{false}; double well{0}; std::mt19937 random; std::vector<float> senses; std::vector<Vec3> speeds; int rested{0}; std::vector<float> tries; };
     std::vector<std::vector<std::unique_ptr<Whole>>> bodies(static_cast<size_t>(LIVES)); // Every life has a body for each lesson, once it needs it
     for (auto &b : bodies) b.resize(lessons.size());
     std::vector<Life> lives(static_cast<size_t>(LIVES));
@@ -168,6 +168,7 @@ int main(int count, char **args)
     const size_t ALL = static_cast<size_t>(LIVES * LONG);
     std::vector<float> xs(ALL * static_cast<size_t>(S)), as(ALL * static_cast<size_t>(M)), before(ALL), gets(ALL), hoped(ALL + static_cast<size_t>(LIVES)), gain(ALL), target(ALL);
     std::vector<char> over(ALL);
+    const float GOES_ON = static_cast<float>(env("GOES_ON", 0));
     float shake = static_cast<float>(env("SHAKE", 0.2)), rate = static_cast<float>(env("RATE", 3e-4));
     const auto began = std::chrono::steady_clock::now();
     const auto passed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / 60; };
@@ -393,7 +394,12 @@ int main(int count, char **args)
                 float p = 0;
                 std::vector<float> &does = lane.does;
                 does.assign(static_cast<size_t>(M), 0);
-                for (int m = 0; m < M; ++m) { const float e = n(l.random); does[static_cast<size_t>(m)] = a.back()[static_cast<size_t>(m)] + shake * e, p -= 0.5f * e * e; }
+                l.tries.resize(static_cast<size_t>(M), 0);
+                for (int m = 0; m < M; ++m)
+                {
+                    // What they try goes on for a little, and is not something else thirty times a second: that would only be trembling
+                    float &e = l.tries[static_cast<size_t>(m)];
+                    e = GOES_ON * e + std::sqrt(1 - GOES_ON * GOES_ON) * n(l.random); does[static_cast<size_t>(m)] = a.back()[static_cast<size_t>(m)] + shake * e, p -= 0.5f * e * e; }
                 std::copy(does.begin(), does.end(), as.begin() + static_cast<std::ptrdiff_t>(i) * M);
                 before[i] = p;
                 if (!l.waits && !REFLEX) b.waits(b.ended());
