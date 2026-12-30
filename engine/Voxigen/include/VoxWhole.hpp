@@ -84,6 +84,9 @@ namespace voxigen
         double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
         std::string why() const; ///< What is off, in words
         double pain() const { return m_pain; }
+        double tense(size_t limb) const { return m_tenses[limb]; }
+        double works(size_t limb) const;                     ///< How much of its strength a limb is using, from 0 to 1
+        void firm(double much) { m_firm = much; }            ///< Tighter or looser than others, who have 1
         double tense() const { return m_tense; } ///< From 0, limp, to 1
         double effort() const { return m_effort; }
         bool ended() const { return !m_as.m_loops && m_time >= m_as.m_seconds - 1e-6; }
@@ -116,7 +119,8 @@ namespace voxigen
         std::vector<int> m_limb;
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
         bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false}, m_loosens{true};
-        double m_loose{0};
+        double m_loose{0}, m_firm{1};
+        std::array<double, LIMBS> m_tenses{1, 1, 1, 1, 1};
         std::vector<Quat> m_bent; ///< How they are bent while they rest
         Vec3 m_gave;              ///< Where they gave up
         std::shared_ptr<const Brain> m_born;

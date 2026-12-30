@@ -78,6 +78,9 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-gentle*) LATE=1; export LATE;; esac # No shoves before a motion goes well
     case $1 in *-pushed*) PUSH=1; export PUSH;; esac # Nobody is pushed any more, unless somebody asks for it
     case $1 in *-anew*) ANEW=1;; esac
+    case $1 in *-varied*) VARY=0.15; export VARY;; esac # Bodies a little unlike one another
+    case $1 in *-ease*) PRICE=0.15; export PRICE;; esac # And only as tense as it takes, once it goes
+    case $1 in *-weak*) WEAK=0.6; export WEAK;; esac # Weak to begin with, and stronger with use
     case $1 in *-smooth*) GOES_ON=0.8; export GOES_ON;; esac # What they try goes on for a tenth of a second
     case $1 in *-slow*) SLOW=0.035; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
     case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
@@ -168,7 +171,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     if [ -n "$BORN" ]
     then
         TEACH=/tmp/teach_train; echo "before:"; UP=1 $TEACH /tmp/list "${FROM:-none}"
-        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.4 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON|SCHOOL|LOOK/'
+        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.4 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON|SCHOOL|LOOK/ || /GROWN/ && ++g % 8 == 1'
         echo "after:"; UP=1 $TEACH /tmp/list /tmp/brain
         [ -n "$TRUST" ] && { echo "after, trusting as in practice:"; STARTLES=$TRUST UP=1 $TEACH /tmp/list /tmp/brain; }
         tar cf /tmp/all.tar -C /tmp brain plans

@@ -93,6 +93,11 @@ int main(int count, char **args)
     };
     const bool LATE = env("LATE", 0) > 0;  // Shoves only once a motion goes well
     const double HOLD = env("HOLD", 0);     // How firmly they are held in the beginning
+    const double VARY = env("VARY", 0);      // How much looser or tighter, stronger or weaker they are than one another
+    const double WEAK = env("WEAK", 0);      // As strong as that they begin, and grow with what they use
+    std::array<double, Whole::LIMBS> grown;
+    grown.fill(WEAK > 0 ? WEAK : 1);
+    const double PRICE = env("PRICE", 0);    // What tension costs once a motion goes well
     const bool ALL_STRENGTHS = env("STRENGTHS", 0) > 0;
     const bool ONE = env("ONE", 0) > 0 || REFLEX; // Bodies one by one. Reflexes are for all four of them, which are not built alike
     const double ON = env("ON", 0.25); // How often they go on from wherever they are, instead of from somewhere in the motion
@@ -157,6 +162,8 @@ int main(int count, char **args)
             const auto k = std::min(lesson.plan->does.size() - 1, static_cast<size_t>(when / Whole::TICK / lesson.plan->window));
             when = static_cast<double>(k) * lesson.plan->window * Whole::TICK, body->place(lesson.plan->states[k], when), l.held = true, l.from = when;
             if (all > 0 && !ALL_STRENGTHS) how.fill(1);
+            if (VARY > 0) { const double o = u(-VARY, VARY); for (double &h : how) h = std::exp(o + u(-0.4 * VARY, 0.4 * VARY)); body->firm(std::exp(u(-VARY, VARY))); } // Nobody is quite like anybody else
+            if (WEAK > 0) for (size_t i = 0; i < how.size(); ++i) how[i] *= grown[i];
         }
         else body->place(0, 0, u(-3, 3), when);
         body->strong(how);
@@ -172,6 +179,8 @@ int main(int count, char **args)
     float shake = static_cast<float>(env("SHAKE", 0.2)), rate = static_cast<float>(env("RATE", 3e-4));
     const auto began = std::chrono::steady_clock::now();
     const auto passed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / 60; };
+    std::array<double, Whole::LIMBS> used{};
+    double grownAt = 0;
     double lasted = 0, went = 0, tries = 0, good = 0, frames = 0, hurt = 0, came = 0, left = 0;
     long thoughts = 0;
     std::vector<Brain> now(static_cast<size_t>(LIVES));
@@ -377,11 +386,11 @@ int main(int count, char **args)
         std::vector<std::vector<double>> sums(static_cast<size_t>(LIVES), std::vector<double>(static_cast<size_t>(2 * S), 0));
         const double t0 = passed();
         // Eight lives at a time: all of them feel and think, then their bodies move together, and then it is seen what came of it
-        struct Lane { std::normal_distribution<float> n; Net::Layers a; std::vector<float> x, does; double lasted{0}, went{0}, tries{0}, good{0}, hurt{0}, came{0}, left{0}; };
+        struct Lane { std::normal_distribution<float> n; Net::Layers a; std::vector<float> x, does; double lasted{0}, went{0}, tries{0}, good{0}, hurt{0}, came{0}, left{0}; std::array<double, Whole::LIMBS> used{}; };
         const auto thinks = [&](int k, int t, Lane &lane)
         {
             Life &l = lives[static_cast<size_t>(k)];
-            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_, used_] = lane;
             {
                 const size_t i = static_cast<size_t>(k * LONG + t);
                 Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
@@ -429,7 +438,7 @@ int main(int count, char **args)
         const auto comes = [&](int k, int t, Lane &lane)
         {
             Life &l = lives[static_cast<size_t>(k)];
-            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_, used_] = lane;
             {
                 const size_t i = static_cast<size_t>(k * LONG + t);
                 Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
@@ -450,6 +459,12 @@ int main(int count, char **args)
                 }
                 gets[i] = static_cast<float>(well - 0.02 * std::min(1.0, b.pain()) - 0.01 * std::min(3.0, b.effort()) - 0.004 * std::min(9.0f, big) - 0.03 * b.tense());
                 if (born && !REFLEX) well = !LISTENS && b.surprised() > 0.5 ? 0.3 * b.up() : well + 0.15 * std::exp(-1.0 * b.startle()), gets[i] += static_cast<float>(0.5 * (well - fair));
+                if (PRICE > 0 && !REFLEX) // Arms first. Legs and back have more to do
+                {
+                    const double ripe = std::clamp((lessons[l.lesson].goes - 0.25) / 0.3, 0.0, 1.0);
+                    gets[i] -= static_cast<float>(PRICE * ripe * (0.35 * (b.tense(3) + b.tense(4)) + 0.1 * (b.tense(0) + b.tense(1) + b.tense(2))));
+                }
+                if (WEAK > 0 && !REFLEX) for (size_t m = 0; m < Whole::LIMBS; ++m) lane.used[m] += b.works(m);
                 if (LISTENS && b.caught()) gets[i] -= static_cast<float>(0.25 * well); // Waiting is fine, but going on is better, or nobody ever would
                 good_ += well, hurt_ += b.pain();
                 bool lost = !std::isfinite(off), done = false;
@@ -484,7 +499,7 @@ int main(int count, char **args)
         const auto ends = [&](int k, Lane &lane)
         {
             Life &l = lives[static_cast<size_t>(k)];
-            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_] = lane;
+            auto &[n, a, x, does_, lasted_, went_, tries_, good_, hurt_, came_, left_, used_] = lane;
             Whole &b = *bodies[static_cast<size_t>(k)][l.lesson];
             b.feel(l.senses), usual(l.senses, x.data()), hopes.forward(x.data(), 1, a), hoped[ALL + static_cast<size_t>(k)] = a.back()[0];
             for (int t = LONG - 1; t >= 0; --t)
@@ -496,6 +511,7 @@ int main(int count, char **args)
             }
             const std::lock_guard lock{counts};
             lasted += lasted_, went += went_, tries += tries_, good += good_, hurt += hurt_, came += came_, left += left_, frames += LONG;
+            for (size_t m = 0; m < used.size(); ++m) used[m] += used_[m] / static_cast<double>(LIVES * LONG), used_[m] = 0;
         };
         crew.each(LIVES / 8, [&](int g)
         {
@@ -581,6 +597,14 @@ int main(int count, char **args)
         }
         living += t1 - t0, learning += passed() - t1;
         shake = std::max(static_cast<float>(env("LEAST", 0.05)), shake * 0.9997f);
+        if (WEAK > 0) // What is used grows, by what it does, and shrinks if it has nothing to do
+        {
+            const double past = passed() - grownAt;
+            for (size_t m = 0; m < grown.size(); ++m) grown[m] = std::clamp(grown[m] + past * (0.013 * used[m] / 0.2 - 0.037 * (grown[m] - 0.4)), 0.4, 1.25);
+            if (round % 10 == 0) std::printf("GROWN %.1f min: back %.2f, legs %.2f %.2f, arms %.2f %.2f, using %.2f %.2f %.2f %.2f %.2f\n", passed(), grown[0], grown[1], grown[2], grown[3], grown[4], used[0], used[1], used[2], used[3], used[4]);
+            grownAt = passed();
+        }
+        used.fill(0);
         if (round % 10 == 0)
         {
             std::printf("RESULT %.1f min, %ld thoughts: lasts %.3f, well %.3f of all, %.3f while it lasts, pain %.2f, rate %.5f shakes %.2f, living %.0f%%, got ready by themselves %.0f of %.0f\n", passed(), thoughts, lasted / std::max(1.0, tries), went / std::max(1.0, tries), good / frames, hurt / frames, rate, shake, 100 * living / (living + learning), came, came + left);

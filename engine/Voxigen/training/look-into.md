@@ -102,3 +102,7 @@ People walk with arms that nearly swing by themselves. Ours hold every limb at 0
   can let go of. The score should also not mind where a relaxed arm hangs as much as where a foot stands.
 - **Nathan's idea, to try:** begin weak, as babies do, and let strength grow with use, muscle by muscle, within what bodies can have. Crawling with little
   strength, walking once there is enough. Whatever is not used gets weaker again.
+
+Built for the round after (30 December 2026, Nathan said yes): `-varied` bodies up to 15 % looser or tighter, stronger or weaker; `-ease` a price on tension,
+arms most, that grows with how well a motion goes; an arm that only hangs is graded 60 % less strictly, for everybody; `-weak` begins with 0.6 of the
+strength, and each limb grows with what it does, to about 1.1 at usual use, or shrinks towards 0.4.

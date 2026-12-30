@@ -632,12 +632,13 @@ namespace voxigen
         const bool slow = SLOW > 0, pulled = slow && !m_pulls.empty();
         if (pulled) for (size_t l = 0; l < tense.size(); ++l) tense[l] = m_pulled[l] + (tense[l] - m_pulled[l]) * FOLLOWS;
         if (slow) m_pulled = tense, m_pulls.resize(m_parts);
+        m_tenses = tense;
         for (size_t p = 1; p < m_parts; ++p)
         {
             const float *m = muscles + 3 * (p - 1);
             const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
             const auto l = static_cast<size_t>(m_limb[p]);
-            r.joints[p].strong = m_strong[p] * m_how[l] * tense[l], r.joints[p].stiff = m_stiff[p] * std::sqrt(m_how[l]) * tense[l];
+            r.joints[p].strong = m_strong[p] * m_how[l] * tense[l], r.joints[p].stiff = m_stiff[p] * m_firm * std::sqrt(m_how[l]) * tense[l];
             Quat pose = m_alone ? Quat{} : this->bent(p, to);
             if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
             Quat does = straight(pose * fromVector({much(m[0]), much(m[1]), much(m[2])}));
@@ -753,6 +754,20 @@ namespace voxigen
         const double calm = std::exp(-0.08 * moves), eases = std::exp(-6 * strained) * (1.3 - 0.3 * m_tense) / 1.3;
         return std::clamp(calm * (0.55 + 0.25 * eases + 0.2 * std::exp(-0.03 * (dx * dx + dz * dz))) - 0.3 * std::min(1.0, 4 * head) - std::min(1.0, this->harm()), 0.0, 1.0);
     }
+    double Whole::works(size_t limb) const
+    {
+        const Rig &r = m_as.m_rig;
+        double sum = 0;
+        int n = 0;
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            if (static_cast<size_t>(m_limb[p]) != limb) continue;
+            const Rig::Joint &j = r.joints[p];
+            const double off = apart(straight(back(r.parts[static_cast<size_t>(j.above)].turn) * r.parts[p].turn), j.aim);
+            sum += std::min(1.0, j.stiff * off / std::max(1e-9, m_strong[p] * m_how[limb])), ++n;
+        }
+        return n ? sum / n : 0;
+    }
     double Whole::base() const
     {
         const Rig &r = m_as.m_rig;
@@ -784,7 +799,16 @@ namespace voxigen
             const Want w = p ? this->wants(p, m_time) : hips;
             const double a = p ? apart(this->bend(p), this->bent(p, m_time)) : 0;
             const Vec3 d = (w.at - hips.at) - (r.parts[p].at - r.parts[0].at);
-            turns += m_size[p] * a * a, places += m_size[p] * dot(d, d);
+            // Where an arm only hangs, it may hang as it likes. That is no less like it
+            double matters = 1;
+            if (p && m_limb[p] > 2)
+            {
+                size_t upper = p;
+                while (m_limb[static_cast<size_t>(r.joints[upper].above)] == m_limb[p]) upper = static_cast<size_t>(r.joints[upper].above);
+                const double hangs = turned(this->wants(upper, m_time).turn, Vec3{0, 1, 0}).y, high = w.at.y;
+                matters = 1 - 0.6 * std::clamp((hangs - 0.75) / 0.15, 0.0, 1.0) * std::clamp((high - 3) / 2, 0.0, 1.0);
+            }
+            turns += matters * m_size[p] * a * a, places += matters * m_size[p] * dot(d, d);
         }
         const double lies = apart(straight(r.parts[0].turn * m_as.m_facing), hips.turn), high = r.parts[0].at.y - hips.at.y, far = std::hypot(r.parts[0].at.x - hips.at.x, r.parts[0].at.z - hips.at.z);
         const Follower::Moment &m = m_as.moment(m_time);
