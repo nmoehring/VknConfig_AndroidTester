@@ -236,3 +236,14 @@ little forward, and if it tips back the hips bring the torso forward. Research c
   Resting feet of recordings: toes and heel lower than the ball in some. That fits what he saw: rolling over the heel. To do first: feet that lie flat, and big and small toes that press apart.
 - Corrections may take a body away from the recording, as its build is another. What counts: balance and the way it goes, and only then the exact pose.
 - Any body can be measured like this, so monsters with strange ones find their own way to balance.
+
+## They walk (30 December 2026, after Nathan asked what was wrong with the feet)
+
+- Recordings had the feet of our body off the ground, one on its heel and the other on its toes, and the weight at 80 % of the foot. `fitSoles`: a foot that rests lies flat on heel, ball and toes,
+  knees bend for it, hips come down where a leg is too short, and who only stands has the weight a little ahead of the middle (52 %). `SOLES=0` is without.
+- Standing with ankles and toes alone, pushed by 3 and by 5: 10.0 and 5.1 s (7.2 and 3.3 before). With all joints: 10.0 and 2.5 (4.6 and 2.1).
+- Leant to the right by 3.5: 34 % of the weight goes to the outer edge of the right foot and 9 % to its outer toes, ankle 10 degrees, trunk 5, hips 4, arms 1 to 3. As Nathan described it.
+- **The town walk, no hand, no reflexes, no nerves, calculated corrections only: 12 of 12 walk for a whole minute**, 587 far, as far as the recording goes in that time. 1.2 s without corrections.
+  HAND=.2 PUSH=.3 DOES=.1 COSTS=.5 ROUNDS=8 TRIES=60000, the best after 83 s. Pushed by 5 they fall after 6.5 s. `brains/walk-stroll.bin`.
+- Flat ground, one body, one walk. Every brain and way from before belongs to the old feet.
+- **Next:** nerves that copy the corrections; other walks; then turning, uneven ground, and steps to catch oneself.

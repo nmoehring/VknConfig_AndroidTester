@@ -110,7 +110,7 @@ int main(int count, char **args)
             std::vector<float> does = calm;
             std::ofstream out{to, std::ios::binary};
             b.returns(start[0]);
-            for (int t = 0; t < 270; ++t)
+            for (int t = 0; t < static_cast<int>(env("FRAMES", 270)); ++t)
             {
                 const std::vector<float> s = b.state();
                 out.write(reinterpret_cast<const char *>(s.data()), static_cast<std::streamsize>(4 * s.size())), answer(feels(b, t % T), t % T, does), b.act(does.data());
@@ -207,6 +207,22 @@ int main(int count, char **args)
         K = best;
         std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
+        { // For a minute, from everywhere in the stride
+            int stay = 0;
+            double far = 0, lasts = 0;
+            Whole &b = one;
+            std::vector<float> does = calm;
+            for (int i = 0; i < 12; ++i)
+            {
+                const int from = i * T / 12;
+                b.returns(start[static_cast<size_t>(from)]);
+                const Vec3 at = b.rig().parts[0].at;
+                int n = 0;
+                for (; n < 1800 && !fallen(b); ++n) answer(feels(b, (from + n) % T), (from + n) % T, does), b.act(does.data());
+                stay += n == 1800, lasts += n / 30.0 / 12, far += std::hypot(b.rig().parts[0].at.x - at.x, b.rig().parts[0].at.z - at.z) / 12;
+            }
+            std::printf("  A MINUTE: %d of 12 walk all of it, %.1f s and %.0f steps' length on average\n", stay, lasts, far);
+        }
         if (count > 2) { std::ofstream out{args[2], std::ios::binary}; for (const Table &t : K) out.write(reinterpret_cast<const char *>(t.v.data()), static_cast<std::streamsize>(8 * t.v.size())); }
     }
 }

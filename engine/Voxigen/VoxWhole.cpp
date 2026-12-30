@@ -81,6 +81,8 @@ namespace voxigen
         }
         this->makeSoles(puppet), this->makeRound(puppet);
         if (motion.flies) this->fitFeet(puppet);
+        static const bool SOLES = !std::getenv("SOLES") || std::atof(std::getenv("SOLES")) > 0;
+        if (SOLES) this->fitSoles();
         // Someone who lies lies on their back or their side, and not on the one hand that a recording has below the floor
         if (motion.flies && !m_as.m_loops)
         {
@@ -321,6 +323,130 @@ namespace voxigen
             for (size_t p = 0; p < m_parts; ++p) m.at[p].y += up, m.middle = m.middle + m.at[p] * (1 / rig.parts[p].lighter), heavy += 1 / rig.parts[p].lighter;
             m.middle = m.middle * (1 / heavy), m.hips = m.at[0].y;
         }
+    }
+    // Whoever stands on a foot stands on all of it: heel, ball and toes on the ground, and not one foot on its heel and the other in the air. Recordings are a
+    // little off there, as every leg is a little longer or shorter than ours. So a foot that rests is laid flat, and knees bend for that.
+    void Whole::fitSoles()
+    {
+        const Rig &rig = m_as.m_rig;
+        const Quat home = back(m_as.m_facing);
+        auto &all = m_as.m_moments;
+        const int many = static_cast<int>(all.size());
+        const auto find = [&](const std::string &name) { for (size_t p = 0; p < m_parts; ++p) if (m_names[p] == name) return p; return size_t{0}; };
+        const auto arm = [&](size_t p) { return turned(home, rig.parts[p].center - rig.joints[p].self); };
+        const auto smooth = [](double x) { x = std::clamp(x, 0.0, 1.0); return x * x * (3 - 2 * x); };
+        struct Leg { size_t thigh, shin, foot, toes; };
+        const std::array<Leg, 2> legs{Leg{find("thigh.l"), find("shin.l"), find("foot.l"), find("toes.l")}, Leg{find("thigh.r"), find("shin.r"), find("foot.r"), find("toes.r")}};
+        for (const Leg &l : legs) if (!l.thigh || !l.shin || !l.foot || !l.toes) return;
+        const auto places = [&](const Follower::Moment &m, const Leg &l, auto &&each) { for (const Rig::Corner &c : rig.feet) { const auto p = static_cast<size_t>(c.part); if (p == l.foot || p == l.toes) each(p, c, m.at[p] + turned(m.turns[p], turned(home, c.at - rig.parts[p].center))); } };
+        struct On { double ground{0}, flat{0}; };
+        std::vector<std::array<On, 2>> on(all.size());
+        for (int k = 0; k < many; ++k)
+            for (size_t i = 0; i < 2; ++i)
+            {
+                const auto at = [&](int o) -> const Follower::Moment & { return all[static_cast<size_t>(m_as.m_loops ? (o + many) % many : std::clamp(o, 0, many - 1))]; };
+                double slow = 1e9, low = 1e9, high = 0;
+                std::vector<Vec3> a, b;
+                places(at(k - 1), legs[i], [&](size_t, const Rig::Corner &, Vec3 v) { a.push_back(v); }), places(at(k + 1), legs[i], [&](size_t, const Rig::Corner &, Vec3 v) { b.push_back(v); });
+                const double t = 2 * Follower::FRAME * (!m_as.m_loops && (k == 0 || k == many - 1) ? 0.5 : 1);
+                size_t n = 0;
+                places(at(k), legs[i], [&](size_t p, const Rig::Corner &c, Vec3 v) { slow = std::min(slow, length((b[n] - a[n]) * (1 / t) + at(k).goes)), ++n, low = std::min(low, v.y - c.ball); if (p == legs[i].foot) high = std::max(high, v.y - c.ball); });
+                on[static_cast<size_t>(k)][i] = {smooth((4 - slow) / 2.5) * smooth((1.3 - low) / 0.6), smooth((4 - slow) / 2.5) * smooth((1.5 - high) / 0.7)};
+            }
+        std::vector<double> misses(all.size(), 0); // How far a resting foot still is from the ground, with a straight leg
+        const auto lay = [&]
+        {
+        for (int k = 0; k < many; ++k)
+        {
+            Follower::Moment &m = all[static_cast<size_t>(k)];
+            misses[static_cast<size_t>(k)] = 0;
+            constexpr int WIDE = 4;
+            for (size_t i = 0; i < 2; ++i)
+            {
+                On o;
+                for (int d = -WIDE; d <= WIDE; ++d) { const auto &q = on[static_cast<size_t>(m_as.m_loops ? (k + d + many) % many : std::clamp(k + d, 0, many - 1))][i]; o.ground += q.ground / (2 * WIDE + 1), o.flat += q.flat / (2 * WIDE + 1); }
+                if (o.ground < 0.01) continue;
+                const Leg &l = legs[i];
+                const Vec3 hip = m.at[l.thigh] - turned(m.turns[l.thigh], arm(l.thigh)), knee = m.at[l.shin] - turned(m.turns[l.shin], arm(l.shin)), ankle = m.at[l.foot] - turned(m.turns[l.foot], arm(l.foot));
+                // How the sole lies: from the heel to the ball, and from its inside to its outside
+                const Rig::Corner *heel = nullptr;
+                std::vector<const Rig::Corner *> balls;
+                for (const Rig::Corner &c : rig.feet) if (static_cast<size_t>(c.part) == l.foot) { if (c.ball > 0.4) heel = &c; else balls.push_back(&c); }
+                if (!heel || balls.size() < 2) return;
+                const auto sole = [&](const Rig::Corner &c) { return turned(home, c.at - rig.parts[l.foot].center) - Vec3{0, c.ball, 0}; };
+                const Vec3 ahead = (sole(*balls.front()) + sole(*balls.back())) * 0.5 - sole(*heel), across = sole(*balls.back()) - sole(*balls.front());
+                Vec3 up = unit(cross(across, ahead));
+                if (up.y < 0) up = up * -1;
+                const Quat level = between(turned(m.turns[l.foot], up), Vec3{0, 1, 0});
+                Quat foot = straight(level * m.turns[l.foot]);
+                foot = straight(m.turns[l.foot] * fromVector(asVector(straight(back(m.turns[l.foot]) * foot)) * o.flat));
+                // Toes that carry lie flat as well
+                Quat toes = straight(foot * back(m.turns[l.foot]) * m.turns[l.toes]);
+                const Quat rests = foot; // In line with the foot
+                toes = straight(toes * fromVector(asVector(straight(back(toes) * rests)) * o.flat));
+                double low = 1e9;
+                const Vec3 ball = ankle + turned(foot, arm(l.foot)) + turned(foot, turned(home, rig.joints[l.toes].on - rig.parts[l.foot].center));
+                for (const Rig::Corner &c : rig.feet)
+                {
+                    if (static_cast<size_t>(c.part) == l.foot) low = std::min(low, (ankle + turned(foot, arm(l.foot) + turned(home, c.at - rig.parts[l.foot].center))).y - c.ball);
+                    if (static_cast<size_t>(c.part) == l.toes) low = std::min(low, (ball + turned(toes, arm(l.toes) + turned(home, c.at - rig.parts[l.toes].center))).y - c.ball);
+                }
+                const Vec3 aim = ankle - Vec3{0, low * o.ground, 0};
+                const double u = length(knee - hip), f = length(ankle - knee), far = std::clamp(length(aim - hip), std::abs(u - f) + 0.05, u + f - 0.01);
+                const Vec3 way = unit(aim - hip);
+                Vec3 out = knee - hip - way * dot(knee - hip, way) + turned(foot, ahead) * 0.05; // Knees go the way that toes point
+                out = unit(out - way * dot(out, way));
+                const double cosine = std::clamp((u * u + far * far - f * f) / (2 * u * far), -1.0, 1.0);
+                const Vec3 bends = hip + (way * cosine + out * std::sqrt(1 - cosine * cosine)) * u, ends = hip + way * far;
+                m.turns[l.thigh] = straight(between(unit(knee - hip), unit(bends - hip)) * m.turns[l.thigh]), m.at[l.thigh] = hip + turned(m.turns[l.thigh], arm(l.thigh));
+                m.turns[l.shin] = straight(between(unit(ankle - knee), unit(ends - bends)) * m.turns[l.shin]), m.at[l.shin] = bends + turned(m.turns[l.shin], arm(l.shin));
+                misses[static_cast<size_t>(k)] = std::max(misses[static_cast<size_t>(k)], ends.y - aim.y);
+                m.turns[l.foot] = foot, m.at[l.foot] = ends + turned(foot, arm(l.foot));
+                m.turns[l.toes] = toes, m.at[l.toes] = m.at[l.foot] + turned(foot, turned(home, rig.joints[l.toes].on - rig.parts[l.foot].center)) + turned(toes, arm(l.toes));
+            }
+        }
+        };
+        lay();
+        // Where a leg is too short for that, the hips come down
+        for (int again = 0; again < 2; ++again)
+        {
+            const std::vector<double> miss = misses;
+            for (int k = 0; k < many; ++k)
+            {
+                double drop = 0;
+                for (int d = -4; d <= 4; ++d) drop = std::max(drop, miss[static_cast<size_t>(m_as.m_loops ? (k + d + many) % many : std::clamp(k + d, 0, many - 1))] * (1 - std::abs(d) / 5.0));
+                if (drop > 0) for (Vec3 &v : all[static_cast<size_t>(k)].at) v.y -= drop + 0.03;
+            }
+            lay();
+        }
+        // While they only stand, their weight is a little ahead of the middle of their feet, where toes can hold it, and not out over the toes
+        double far = 0;
+        int n = 0;
+        const auto stands = [&](int k) { const auto &a = all[static_cast<size_t>(k)]; return a.low < 0.1 && length(a.goes) < 0.8 && on[static_cast<size_t>(k)][0].flat > 0.8 && on[static_cast<size_t>(k)][1].flat > 0.8; };
+        const auto weight = [&](const Follower::Moment &m) { Vec3 mid; double heavy = 0; for (size_t p = 0; p < m_parts; ++p) mid = mid + m.at[p] * (1 / rig.parts[p].lighter), heavy += 1 / rig.parts[p].lighter; return mid * (1 / heavy); };
+        const auto ahead = [&](const Follower::Moment &m) { Vec3 f = (m.at[legs[0].toes] - m.at[legs[0].foot]) + (m.at[legs[1].toes] - m.at[legs[1].foot]); f.y = 0; return unit(f); };
+        for (int k = 0; k < many; ++k)
+        {
+            if (!stands(k)) continue;
+            const Follower::Moment &m = all[static_cast<size_t>(k)];
+            const Vec3 f = ahead(m);
+            double back_ = 0, front = 0;
+            for (const Leg &l : legs) { double lo = 1e9, hi = -1e9; places(m, l, [&](size_t, const Rig::Corner &, Vec3 v) { lo = std::min(lo, dot(v, f)), hi = std::max(hi, dot(v, f)); }); back_ += lo / 2, front += hi / 2; }
+            far += dot(weight(m), f) - (back_ + 0.52 * (front - back_)), ++n;
+        }
+        if (n > 20 && n > many / 4)
+        {
+            const double lean = std::clamp(far / n / Follower::TALL, -0.12, 0.12);
+            for (Follower::Moment &m : all)
+            {
+                const Vec3 f = ahead(m), about_ = cross(f, Vec3{0, 1, 0});
+                const Quat q = turns::straight(voxigen::about(about_, lean));
+                const Vec3 ankles = (m.at[legs[0].foot] + m.at[legs[1].foot]) * 0.5;
+                for (size_t p = 0; p < m_parts; ++p) if (p != legs[0].foot && p != legs[1].foot && p != legs[0].toes && p != legs[1].toes) m.at[p] = ankles + turned(q, m.at[p] - ankles), m.turns[p] = straight(q * m.turns[p]);
+            }
+            lay(), lay();
+        }
+        for (Follower::Moment &m : all) m.middle = weight(m), m.hips = m.at[0].y;
     }
     // Recordings know where a wrist was, but seldom how it was bent. Who carries on a hand carries on the heel of a flat palm, with the fingers
     // forward, and not on fingertips. Then knees come down to the ground too, where such long hands had held them up, and elbows bend for that.

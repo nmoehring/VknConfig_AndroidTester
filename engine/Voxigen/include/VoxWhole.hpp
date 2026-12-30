@@ -121,6 +121,7 @@ namespace voxigen
         void makeSoles(const Puppet &puppet);
         void makeRound(const Puppet &puppet);
         void fitHands();
+        void fitSoles();
         void fitFeet(const Puppet &puppet);
         struct Want { Quat turn; Vec3 at; };
         Want wants(size_t part, double t) const; ///< In the world

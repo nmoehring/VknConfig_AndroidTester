@@ -109,7 +109,7 @@ int main(int count, char **args)
             std::vector<float> does = calm;
             std::ofstream out{to, std::ios::binary};
             b.returns(start);
-            for (int t = 0; t < 270; ++t)
+            for (int t = 0; t < static_cast<int>(env("FRAMES", 270)); ++t)
             {
                 if (std::getenv("PUSHED") && (t == 60 || t == 150)) for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{t == 60 ? -3.0 : 0.0, 0, t == 60 ? 0.0 : 2.0} * (p.at.y / 13);
                 const std::vector<float> s = b.state();
