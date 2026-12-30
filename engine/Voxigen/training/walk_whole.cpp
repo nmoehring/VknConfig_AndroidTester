@@ -57,7 +57,7 @@ int main(int count, char **args)
         std::vector<std::unique_ptr<Whole>> bodies;
         for (int h = 0; h < hands; ++h) bodies.push_back(std::make_unique<Whole>(who, l.motion)), bodies.back()->place(0, 0, 0, 0), bodies.back()->loosens(false);
         Whole &one = *bodies[0];
-        const int M = one.muscles() - Whole::LIMBS, P = static_cast<int>(one.rig().parts.size()), T = static_cast<int>(std::lround(l.motion.seconds / Whole::TICK));
+        const int M = one.muscles() - Whole::LIMBS, P = static_cast<int>(one.rig().parts.size()), T = static_cast<int>(std::lround((l.motion.seconds + (l.motion.loops ? 0 : env("HOLDS", 0))) / Whole::TICK)); // What is done once is followed by standing as it ends
         const std::vector<float> calm(static_cast<size_t>(M + 2 * Whole::LIMBS), 0);
         one.within(true), one.guide({}, env("HAND", 0.1));
         if (l.motion.loops) for (int t = 0; t < T * 12; ++t) one.act(calm.data());
@@ -94,8 +94,12 @@ int main(int count, char **args)
         const double USE = env("USE", 4), RISES = env("RISES", 1);
         const auto level = [&](size_t part) { const std::string &n = one.name(part); return n.starts_with("toes") || n.starts_with("foot") ? 1 : n.starts_with("shin") || n.starts_with("thigh") ? 2 : n == "belly" || n == "spine" || n == "chest" ? 3 : 4; };
         const auto dear = [&](int m) { const int k = level(static_cast<size_t>(m / 3 + 1)); return k > USE ? 1e7 : std::pow(RISES, k - 1); };
+        const double CALM = env("CALM", 0), JOLTS = env("JOLTS", 0), HEAD = env("HEAD", 0), LOST = env("LOST", 0);
+        int headed = 0;
+        for (int p = 0; p < P; ++p) if (one.name(static_cast<size_t>(p)) == "head") headed = p;
+        const auto above = [&](int p) { return static_cast<int>(one.rig().joints[static_cast<size_t>(p)].above); };
         std::vector<Table> K(static_cast<size_t>(T), Table{M, S + 1});
-        const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s, -1.5, 1.5)); } };
+        const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; const double off = std::hypot(std::hypot(x[3], x[5]), std::hypot(x[0], x[1])), hopes = LOST > 0 ? std::clamp(2 - off / LOST, 0.0, 1.0) : 1; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s * hopes, -1.5, 1.5)); } };
         const auto fallen = [&](Whole &b, int at) { return b.rig().parts[0].at.y < high[static_cast<size_t>(at)] - 3.5 || !std::isfinite(b.rig().parts[0].at.y); };
         const auto shoved = [&](Whole &b, std::mt19937 &r, double much) { std::uniform_real_distribution<double> u{0, 6.283}; const double way = u(r); for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * much * (p.at.y / 13); };
         const auto exam = [&](double much)
@@ -111,6 +115,40 @@ int main(int count, char **args)
             for (double g : got) sum += g / 24;
             return sum;
         };
+        struct Begun { int whole{0}; double got{0}; int stands{0}; };
+        const auto begins = [&](double much) // All of it, from the very beginning, and then two seconds more of standing as it ended
+        {
+            Whole &b = one;
+            std::vector<float> does = calm;
+            Begun o;
+            for (int i = 0; i < 12; ++i)
+            {
+                std::mt19937 r{static_cast<uint32_t>(i + 5)};
+                b.returns(start[0]), shoved(b, r, much);
+                int n = 0;
+                for (; n < T + 60 && !fallen(b, std::min(n, T - 1)); ++n) answer(feels(b, std::min(n, T - 1)), std::min(n, T - 2), does), b.act(does.data());
+                o.whole += n >= T - 1, o.stands += n == T + 60, o.got += std::min(1.0, n / (T - 1.0)) / 12;
+            }
+            return o;
+        };
+        const auto shakes = [&](const char *when) // How suddenly parts of the body change their turning, beside the recording. The head by itself. And after a fall
+        {
+            Whole &b = one;
+            std::vector<float> does = calm;
+            double all[3][3]{};
+            const auto adds = [&](int to, const Rig &now, const Rig &was) { double sum = 0; for (size_t p = 0; p < static_cast<size_t>(P); ++p) sum += dot(now.parts[p].spin - was.parts[p].spin, now.parts[p].spin - was.parts[p].spin) / P; const Vec3 h = now.parts[static_cast<size_t>(headed)].spin - was.parts[static_cast<size_t>(headed)].spin; all[to][0] += sum, all[to][1] += dot(h, h), ++all[to][2]; };
+            for (int t = 0; t + 1 < T; ++t) adds(0, start[static_cast<size_t>(t + 1)].rig, start[static_cast<size_t>(t)].rig);
+            for (int i = 0; i < 12; ++i)
+            {
+                std::mt19937 r{static_cast<uint32_t>(i + 5)};
+                b.returns(start[0]), shoved(b, r, 0.2);
+                bool lies = false;
+                for (int n = 0; n < (ROUND ? 300 : T + 30); ++n) { const int at = ROUND ? n % T : std::min(n, T - 1); lies |= fallen(b, at); const Rig was = b.rig(); answer(feels(b, at), ROUND ? at : std::min(at, T - 2), does), b.act(does.data()), adds(lies ? 2 : 1, b.rig(), was); }
+            }
+            const auto rms = [&](int a, int k) { return all[a][2] > 0 ? std::sqrt(all[a][k] / all[a][2]) : 0; };
+            std::printf("  SHAKES %s: body %.2f (with the hand %.2f), head %.2f (%.2f), after a fall %.2f and %.2f\n", when, rms(1, 0), rms(0, 0), rms(1, 1), rms(0, 1), rms(2, 0), rms(2, 1));
+        };
+        const auto good = [&] { return ROUND ? exam(1) + exam(3) : 10 * (begins(0.2).got + begins(1).got); }; // What is done once counts from its beginning only
         const auto films = [&](const char *to) // As they were in every thirtieth of a second, to be drawn: pushed after two seconds, and again after five
         {
             Whole &b = one;
@@ -124,11 +162,12 @@ int main(int count, char **args)
             }
         };
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-before").c_str());
+        shakes("before");
         const auto t0 = std::chrono::steady_clock::now();
         std::printf("%s: walks for %.1f s (of 10), pushed %.1f, harder %.1f\n", l.name.c_str(), exam(0.2), exam(1), exam(3)), std::fflush(stdout);
         std::vector<Table> zz(static_cast<size_t>(T), Table{Z, Z}), zy(static_cast<size_t>(T), Table{Z, S});
         std::vector<Table> best = K;
-        double most = exam(1) + exam(3);
+        double most = good();
         for (int round = 0; round < ROUNDS; ++round)
         {
             for (Table &t : zz) for (double &x : t.v) x *= FALLS;
@@ -191,6 +230,18 @@ int main(int count, char **args)
             // What matters: where the hips are over the feet, how upright, how fast; and a little that joints are as they were
             const auto matters = [&](int i) { return i < 3 ? 10.0 : i < 6 ? 10.0 : i < 9 ? 4.0 : i < 12 ? 2.0 : i < 12 + 6 * (P - 1) ? ((i - 12) % 6 < 3 ? 0.3 : 0.03) : 0.02; };
             const int N = S + 1;
+            // What jolts: muscles that change their pull at once, joints that change their speed at once, and a head that isn't held still
+            const auto jolts = [&](const Table &a, const Table &b, Table &ja, Table &jb)
+            {
+                ja = Table{2 * M + 6, N}, jb = Table{2 * M + 6, M};
+                const auto adds = [&](int row, int of, double k, bool change) { for (int j = 0; j < N; ++j) ja[row][j] += k * (a[of][j] - (change && j == of ? 1 : 0)); for (int j = 0; j < M; ++j) jb[row][j] += k * b[of][j]; };
+                for (int m = 0; m < M; ++m) adds(m, 12 + 6 * (P - 1) + m, CALM, true), adds(M + m, 12 + m / 3 * 6 + 3 + m % 3, JOLTS, true);
+                for (int x = 0; x < 3; ++x)
+                {
+                    adds(2 * M + x, 3 + x, HEAD, false), adds(2 * M + 3 + x, 9 + x, HEAD * 2, true);
+                    for (int q = headed; q > 0; q = above(q)) adds(2 * M + x, 12 + 6 * (q - 1) + x, HEAD, false), adds(2 * M + 3 + x, 12 + 6 * (q - 1) + 3 + x, HEAD * 2, true);
+                }
+            };
             Table p{N, N};
             for (int i = 0; i < S; ++i) p[i][i] = matters(i);
             for (int k = ROUND ? T * 5 : T - 1; k-- > 0;) // From far ahead back to now
@@ -202,16 +253,23 @@ int main(int count, char **args)
                 const Table bt = tipped(b), pa = times(p, a), pb = times(p, b);
                 Table g = times(bt, pb), h = times(bt, pa);
                 for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i);
+                Table ja, jb;
+                jolts(a, b, ja, jb);
+                { const Table t = tipped(jb), u = times(t, jb), w = times(t, ja); for (size_t i = 0; i < g.v.size(); ++i) g.v[i] += u.v[i]; for (size_t i = 0; i < h.v.size(); ++i) h.v[i] += w.v[i]; }
                 Table k_ = solved(g, h);
                 for (double &x : k_.v) x = -x;
-                const Table n1 = times(tipped(a), pa), n2 = times(tipped(h), k_);
+                Table n1 = times(tipped(a), pa);
+                { const Table u = times(tipped(ja), ja); for (size_t i = 0; i < n1.v.size(); ++i) n1.v[i] += u.v[i]; }
+                const Table n2 = times(tipped(h), k_);
                 for (int i = 0; i < N; ++i) for (int j = 0; j <= i; ++j) p[i][j] = p[j][i] = (n1[i][j] + n1[j][i] + n2[i][j] + n2[j][i]) / 2 + (i == j && i < S ? matters(i) : 0);
                 if (k < T) K[static_cast<size_t>(k)] = k_;
             }
-            if (const double now = exam(1) + exam(3); now > most) most = now, best = K;
-            std::printf("  round %d: from %.0f moments. Goes on %.1f of 10, pushed %.1f, harder %.1f. %.0f s\n", round + 1, all, exam(0.2), exam(1), exam(3), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()), std::fflush(stdout);
+            const double now = good();
+            if (now > most) most = now, best = K;
+            std::printf("  round %d: from %.0f moments. Goes on %.1f of 10, pushed %.1f, harder %.1f. Counts %.1f of 20. %.0f s\n", round + 1, all, exam(0.2), exam(1), exam(3), now, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()), std::fflush(stdout);
         }
         K = best;
+        shakes("after");
         std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
         { // For a minute, from everywhere in the stride
@@ -228,20 +286,7 @@ int main(int count, char **args)
                 for (; n < 1800 && !fallen(b, (from + n) % T); ++n) answer(feels(b, (from + n) % T), (from + n) % T, does), b.act(does.data());
                 stay += n == 1800, lasts += n / 30.0 / 12, far += std::hypot(b.rig().parts[0].at.x - at.x, b.rig().parts[0].at.z - at.z) / 12;
             }
-            if (!ROUND) // All of it, from the very beginning, and then two seconds more of standing as it ended
-            {
-                int whole = 0, stands = 0;
-                double got = 0;
-                for (int i = 0; i < 12; ++i)
-                {
-                    std::mt19937 r{static_cast<uint32_t>(i + 5)};
-                    b.returns(start[0]), shoved(b, r, 0.2);
-                    int n = 0;
-                    for (; n < T + 60 && !fallen(b, std::min(n, T - 1)); ++n) answer(feels(b, std::min(n, T - 1)), std::min(n, T - 2), does), b.act(does.data());
-                    whole += n >= T - 1, stands += n == T + 60, got += std::min(1.0, n / (T - 1.0)) / 12;
-                }
-                std::printf("  FROM THE BEGINNING: %d of 12 do all of it, %.0f%% on average, %d still up two seconds later\n", whole, 100 * got, stands);
-            }
+            if (!ROUND) { const auto [whole, got, stands] = begins(0.2); std::printf("  FROM THE BEGINNING: %d of 12 do all of it, %.0f%% on average, %d still up two seconds later\n", whole, 100 * got, stands); }
             if (ROUND) std::printf("  A MINUTE: %d of 12 walk all of it, %.1f s and %.0f steps' length on average\n", stay, lasts, far);
         }
         if (count > 2) { std::ofstream out{args[2], std::ios::binary}; for (const Table &t : K) out.write(reinterpret_cast<const char *>(t.v.data()), static_cast<std::streamsize>(8 * t.v.size())); }

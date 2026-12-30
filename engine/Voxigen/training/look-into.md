@@ -252,3 +252,18 @@ Other motions, 45,000 moments a round, six rounds, only counted from the very be
 the way), hop 0 (45 to 85 %), heavy walk 0 to 3 (29 to 54 %), a plain walk 0 (31 to 42 %). Better everywhere, whole only where it goes round or is short. **Trap:** the average over starts from
 everywhere is no good for what is done once, as whoever begins near the end is done soon: 9.7 of 10 for a heavy walk that falls at half of it. The film showed it.
 For Nathan's question about separate nerves: one answer for all moments is a table of 46 x 60 x 193 numbers for one walk. Nerves have to do that with far less, for all motions.
+
+### Shaking, and one set of nerves (30 December, evening)
+Nathan: "he kind of seizures during some motions", and why does the head move so much? He was right, and "stays up" didn't show it. Now `SHAKES` is measured: how suddenly parts change their
+turning from one thought to the next (rms). Balance alone: body 3 x and head 4 x the recording. Now sudden changes of pull (CALM), of joints' speed (JOLTS) and a head that isn't held still (HEAD)
+cost something, and whoever is too far off gives up softly (LOST) instead of pulling with all their might. CALM=2 JOLTS=2 HEAD=3 LOST=.5:
+| | body / head before | after | recording with the hand | whole motion |
+|---|---|---|---|---|
+| town walk | 1.54 / 3.04 | 1.05 / 1.39 | 0.84 / 1.36 | 12 of 12 a minute (another start: 10) |
+| fast walk | 4.73 / 8.01 | 2.03 / 3.23 | 1.44 / 2.01 | 12 of 12 |
+| small hop | 3.55 / 6.89 | 1.64 / 2.59 | 1.49 / 2.33 | 9 -> 12 of 12 |
+6, 6, 8 is too much (town walk falls after 6.5 s). Rounds go up and down: a motion done once is now chosen by how it goes from its beginning. Without that, the fast walk was 12 or 0 by luck.
+**Not solved:** standing on after landing (HOLDS=1.5: hop 1 of 12, jump 0), the big jump. Nathan: landings are balanced while rising, a deep squat is a place of its own (on toes, hands forward).
+**One set of nerves** (`nerves_whole.cpp`, `nerves_learn.py`, `brains/calm-three.nerves`, 372 -> 256 -> 128 -> 60, 136,000 numbers, five minutes to learn on two cores): copies three tables of 46 to 84
+moments, gets what is off and a fingerprint (where the motion pulls the joints now, in 0.1 s and 0.27 s), isn't told which motion it is. Town walk 12 of 12 a minute, hop 12, fast walk 8 (99 % of the way). As calm as the tables.
+32 cells (14,000 numbers) can do the fast walk but not the town walk. Adding the jump, whose table falls itself, made it no better.
