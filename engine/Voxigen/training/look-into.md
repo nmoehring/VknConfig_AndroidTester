@@ -28,4 +28,8 @@ Only feet were round. Everything else touched the ground with 5 to 9 sharp point
   Palms are laid flat now, with the fingers forward, knees come down, and elbows bend for that.
 - **The crawling lesson began with a drop from a crouch onto the hands.** That spoiled all of it (0.13). It is only the crawling now.
 - Search without nerves finds: crawling 0.95 (0.89 with sharp corners), getting up from all fours 0.95 (0.84). Palms carry 52 %, knees 24, toes and feet 21, fingers 3.
+- **Hands drifted together and they tipped over** (seen by Nathan): the score weighed parts by their mass, and hands are light. Now what carries
+  the weight has to be where the motion has it (`base`): hands, knees and feet. Then crawling lasts all through without nerves.
+- **Open: bodies with other proportions.** Players will train cartoon bodies. Palms, knees and elbows are fitted to any body's own size, but it was
+  only tried with this one. To try: much larger hands and heads, short legs, and motions that ask such a body to be inside itself.
 - **Open:** fingers carry very little. Ways to do each motion have to be found again (`-anew`), and brains from before 30 December, 3 am, belong to the old body.

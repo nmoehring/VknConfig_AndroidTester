@@ -719,6 +719,27 @@ namespace voxigen
         std::snprintf(out, sizeof out, "%.1f off: %.1f along the ground, %.1f too high, turned %.0f, bends %.0f", this->off(), std::hypot(h.at.x - w.at.x, h.at.z - w.at.z), h.at.y - w.at.y, apart(straight(h.turn * m_as.m_facing), w.turn) * 57.3, a * 57.3);
         return out;
     }
+    double Whole::base() const
+    {
+        const Rig &r = m_as.m_rig;
+        const Quat home = back(m_as.m_facing);
+        const Want hips = this->wants(0, m_time);
+        double sum = 0, all = 0;
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            const std::string &n = m_names[p];
+            if (!n.starts_with("hand") && !n.starts_with("foot") && !n.starts_with("shin")) continue;
+            const Want w = this->wants(p, m_time);
+            double low = 1e9;
+            for (const auto *corners : {&r.rest, &r.feet})
+                for (const Rig::Corner &c : *corners)
+                    if (c.part == static_cast<int>(p)) low = std::min(low, (w.at + turned(w.turn, turned(home, c.at - r.parts[p].center))).y - c.ball);
+            const double much = std::clamp((0.9 - low) / 0.6, 0.0, 1.0); // It carries in the motion
+            const Vec3 d = (w.at - hips.at) - (r.parts[p].at - r.parts[0].at);
+            sum += much * std::exp(-0.35 * (d.x * d.x + d.z * d.z)), all += much;
+        }
+        return all > 0.01 ? sum / all : 1;
+    }
     double Whole::well() const
     {
         const Rig &r = m_as.m_rig;
@@ -734,6 +755,6 @@ namespace voxigen
         const double lies = apart(straight(r.parts[0].turn * m_as.m_facing), hips.turn), high = r.parts[0].at.y - hips.at.y, far = std::hypot(r.parts[0].at.x - hips.at.x, r.parts[0].at.z - hips.at.z);
         const Follower::Moment &m = m_as.moment(m_time);
         const Vec3 goes = turned(about(Vec3{0, 1, 0}, -(m_way + m_as.yawAt(m_time) - m_yaw)), this->ended() ? Vec3{} : m.goes), fast = Vec3{r.speed().x, 0, r.speed().z} - goes;
-        return 0.35 * std::exp(-4 * turns) + 0.2 * std::exp(-0.12 * places) + 0.2 * std::exp(-2 * lies * lies) + 0.1 * std::exp(-0.15 * high * high) + 0.08 * std::exp(-0.03 * far * far) + 0.07 * std::exp(-0.01 * dot(fast, fast));
+        return (0.7 + 0.3 * this->base()) * (0.35 * std::exp(-4 * turns) + 0.2 * std::exp(-0.12 * places) + 0.2 * std::exp(-2 * lies * lies) + 0.1 * std::exp(-0.15 * high * high) + 0.08 * std::exp(-0.03 * far * far) + 0.07 * std::exp(-0.01 * dot(fast, fast)));
     }
 }

@@ -73,6 +73,7 @@ namespace voxigen
         static int chords();
         std::vector<double> shape(double t) const; ///< How every joint is bent in the motion, in one row
         double well() const;    ///< How much it is like it should be, from 0 to 1
+        double base() const;    ///< And how well what carries them is where it should be: hands, knees and feet, however light they are. From 0 to 1
         double tips() const;    ///< How far its weight will soon be from where the motion has it: where it is, and where that is going
         double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
         std::string why() const; ///< What is off, in words

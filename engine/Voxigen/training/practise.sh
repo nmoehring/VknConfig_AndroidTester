@@ -81,6 +81,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-slow*) SLOW=0.055; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
     case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
     case $1 in
+        lesson-ways-*) N=$(echo "$1" | sed 's/lesson-ways-\([0-9]*\).*/\1/') # Only ways to do some of the school's motions, without nerves
+            IDS=$(sed -n 's/^ *lesson-born-school[^"]*IDS="\([^"]*\)".*/\1/p' practise.sh | tr ' ' '\n' | awk -v n="$N" 'NR % 5 == n');;
         lesson-map-*) IDS=$(awk -v n="${1#lesson-map-}" 'NR % 3 == n' tries.txt);;
         lesson-born-run*) IDS="09_06 127_06 16_53 stroll.txt"; FROM=training/brains/walk.brain;;
         lesson-born-sit*) IDS="114_16 14_31 23_02"; FROM=training/brains/stand.brain;;
@@ -132,6 +134,12 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
         exit
     fi
+    case $1 in lesson-ways-*)
+        TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
+        : > /tmp/brain; tar cf /tmp/all.tar -C /tmp brain plans
+        echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
+        exit;;
+    esac
     case $1 in lesson-map-*) # How far a body gets with each of many recordings, to know what to be curious about next
         awk '{ if (NF > 2 && $3 - $2 > 4) $3 = $2 + 4; else if (NF < 3) $0 = $1 " 0 4"; print }' /tmp/list > /tmp/short
         TIPS=0 TRIES=700 KEEP=70 AGAIN=1 LIMIT=20 timeout "$(($2 * 60))" /tmp/teach_plan /tmp/short /tmp/plans
