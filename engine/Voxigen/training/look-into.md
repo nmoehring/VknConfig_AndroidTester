@@ -214,3 +214,13 @@ no nerves and no reflexes, parts change their speed by 6.2 each thirtieth of a s
 Without those efforts: 2.2, 1.0 and 2.7. As smooth as the recordings. So `does` has to go, and only the states stay, to begin from (`play_whole`).
 With that and without reflexes: standing 1 of 15 for 1.0 s, heavy walk 2 of 24 for 1.4 s. Four minutes of practice: 2 of 15 for 1.2 s, 2 of 24 for 1.4 s. So now the learner.
 `tutor_whole.cpp` works out corrections instead of trying them, and was never used in a round.
+
+## Balance can be calculated (30 December 2026)
+
+`still_whole.cpp`: no reflexes, no searched efforts, no nerves. The body settles into a pose with a steadying hand, then the hand goes. From 40,000 moments with small sways (4 cm a second)
+and small efforts it is worked out what comes of what, and then what to do about whatever is off (a straight line through what was seen, and Riccati's way).
+- Standing: 1.0 s before, 10 of 10 s after five rounds of that, 51 seconds in all. A nudge of 1 is no trouble, 3 brings them down after 5 s: feet stay where they are, no step is taken.
+- `walk_whole.cpp`, the same for each of the 46 moments of the town walk's stride: 1.0 s before, 3 to 5 s after 80 seconds of it. HAND=.2 PUSH=.3 DOES=.1 COSTS=.5. More rounds don't add to that.
+  With HAND=.1 the body had fallen before it began, and "10 s" was only lying there: look at the hips' height at the start before believing a number.
+- Beside it, trying and seeing (PPO), 80 minutes on one motion (round 23), honestly counted: town walk 0 of 24 before and after, heavy walk 1 of 24 before and after, jump 0 to 3, 3 and 4 of 6.
+- **To do:** steps that aren't in the motion, to catch oneself. Nerves that copy the answers, for all poses and motions at once.

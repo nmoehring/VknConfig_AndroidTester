@@ -1,0 +1,208 @@
+#include "VoxWhole.hpp"
+#include "lessons.hpp"
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <thread>
+#include "VoxTurns.hpp"
+using namespace voxigen;
+
+struct Table // Numbers in rows
+{
+    int rows{0}, cols{0};
+    std::vector<double> v;
+    Table() = default;
+    Table(int r, int c) : rows(r), cols(c), v(static_cast<size_t>(r) * static_cast<size_t>(c), 0) {}
+    double *operator[](int r) { return v.data() + static_cast<size_t>(r) * static_cast<size_t>(cols); }
+    const double *operator[](int r) const { return v.data() + static_cast<size_t>(r) * static_cast<size_t>(cols); }
+};
+static Table times(const Table &a, const Table &b) { Table o{a.rows, b.cols}; for (int i = 0; i < a.rows; ++i) for (int k = 0; k < a.cols; ++k) { const double x = a[i][k]; if (x == 0) continue; const double *__restrict q = b[k]; double *__restrict p = o[i]; for (int j = 0; j < b.cols; ++j) p[j] += x * q[j]; } return o; }
+static Table tipped(const Table &a) { Table o{a.cols, a.rows}; for (int i = 0; i < a.rows; ++i) for (int j = 0; j < a.cols; ++j) o[j][i] = a[i][j]; return o; }
+// x of a x = b, where a is the same tipped over and above nothing (Cholesky)
+static Table solved(Table a, Table b)
+{
+    const int n = a.rows;
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j <= i; ++j)
+        {
+            double s = a[i][j];
+            for (int k = 0; k < j; ++k) s -= a[i][k] * a[j][k];
+            a[i][j] = i == j ? std::sqrt(std::max(s, 1e-12)) : s / a[j][j];
+        }
+    for (int c = 0; c < b.cols; ++c)
+    {
+        for (int i = 0; i < n; ++i) { double s = b[i][c]; for (int k = 0; k < i; ++k) s -= a[i][k] * b[k][c]; b[i][c] = s / a[i][i]; }
+        for (int i = n; i-- > 0;) { double s = b[i][c]; for (int k = i + 1; k < n; ++k) s -= a[k][i] * b[k][c]; b[i][c] = s / a[i][i]; }
+    }
+    return b;
+}
+
+
+// Walking that goes round and round, balanced the same way as still_whole.cpp does standing. A hand that steadies them (and never lifts) lets the
+// muscles find a stride that is true to the physics. Then the hand goes. For each moment of the stride it is worked out what comes of what is off and of
+// what is done, and from that what to do about it.
+//   ./walk_whole <list> [file to write the answers to]      TRIES, ROUNDS, DOES, PUSH, COSTS, HAND
+int main(int count, char **args)
+{
+    const auto env = [](const char *n, double other) { const char *v = std::getenv(n); return v ? std::atof(v) : other; };
+    const Puppet who = Puppet::whole(3);
+    const int TRIES = static_cast<int>(env("TRIES", 20000)), ROUNDS = static_cast<int>(env("ROUNDS", 4)), hands = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    const double DOES = env("DOES", 0.1), PUSH = env("PUSH", 0.5), COSTS = env("COSTS", 0.05), WHEN = env("WHEN", 0), FALLS = env("FALLS", 0.4);
+    for (const Lesson &l : lessonsOf(args[1]))
+    {
+        std::vector<std::unique_ptr<Whole>> bodies;
+        for (int h = 0; h < hands; ++h) bodies.push_back(std::make_unique<Whole>(who, l.motion)), bodies.back()->place(0, 0, 0, 0), bodies.back()->loosens(false);
+        Whole &one = *bodies[0];
+        const int M = one.muscles() - Whole::LIMBS, P = static_cast<int>(one.rig().parts.size()), T = static_cast<int>(std::lround(l.motion.seconds / Whole::TICK));
+        const std::vector<float> calm(static_cast<size_t>(M + 2 * Whole::LIMBS), 0);
+        one.within(true), one.guide({}, env("HAND", 0.1));
+        for (int t = 0; t < T * 12; ++t) one.act(calm.data());
+        std::vector<Whole::Kept> start;
+        std::vector<std::vector<float>> should;
+        for (int t = 0; t < T; ++t) start.push_back(one.keep()), should.push_back(one.state()), one.act(calm.data());
+        { double off = 0; const auto d = one.differs(should[0]); for (size_t q = 3; q < d.size(); ++q) off = std::max(off, std::abs(d[q])); std::printf("%s: %d moments, comes back to itself within %.2f, goes %.1f on\n", l.name.c_str(), T, off, std::hypot(one.rig().parts[0].at.x - should[0][0], one.rig().parts[0].at.z - should[0][2])); }
+        one.guide({}, 0);
+        const int S = 12 + 9 * (P - 1), Z = S + M + 1;
+        const auto feels = [&](Whole &b, int at) // What is off, and what the muscles are at by now
+        {
+            std::vector<double> x = b.differs(should[static_cast<size_t>(at)]);
+            x.erase(x.begin()), x.erase(x.begin() + 1); // Where on the ground they stand doesn't matter
+            x.insert(x.begin(), {0.0, 0.0});
+            const Whole::Kept k = b.keep();
+            for (size_t p = 1; p < static_cast<size_t>(P); ++p) { const Vec3 v = turns::asVector(turns::straight(back(start[static_cast<size_t>(at)].pulls[p]) * k.pulls[p])); x.push_back(v.x), x.push_back(v.y), x.push_back(v.z); }
+            // Feet are the ground they stand on: how far hips are from between them
+            const Rig &r = b.rig();
+            Vec3 mid, was;
+            for (size_t p = 0; p < static_cast<size_t>(P); ++p) if (b.name(p).starts_with("foot")) mid = mid + r.parts[p].at * 0.5, was = was + start[static_cast<size_t>(at)].rig.parts[p].at * 0.5;
+            const Vec3 d = (r.parts[0].at - mid) - (start[static_cast<size_t>(at)].rig.parts[0].at - was);
+            x[0] = d.x * 0.3, x[1] = d.z * 0.3;
+            return x;
+        };
+        const int S1 = static_cast<int>(feels(one, 0).size());
+        if (S1 != S) { std::printf("%d %d\n", S1, S); return 1; }
+        std::vector<Table> K(static_cast<size_t>(T), Table{M, S + 1});
+        const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s, -1.5, 1.5)); } };
+        const auto fallen = [&](Whole &b) { return b.rig().parts[0].at.y < start[0].rig.parts[0].at.y - 3 || !std::isfinite(b.rig().parts[0].at.y); };
+        const auto shoved = [&](Whole &b, std::mt19937 &r, double much) { std::uniform_real_distribution<double> u{0, 6.283}; const double way = u(r); for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * much * (p.at.y / 13); };
+        const auto exam = [&](double much)
+        {
+            std::atomic<int> next{0};
+            std::vector<std::thread> crew;
+            std::vector<double> got(24, 0);
+            for (int h = 0; h < hands; ++h)
+                crew.emplace_back([&, h] { Whole &b = *bodies[static_cast<size_t>(h)]; std::vector<float> does = calm; for (int i; (i = next++) < 24;) { std::mt19937 r{static_cast<uint32_t>(i + 77)}; const int from = i * T / 24; b.returns(start[static_cast<size_t>(from)]), shoved(b, r, much); int n = 0; for (; n < 300 && !fallen(b); ++n) answer(feels(b, (from + n) % T), (from + n) % T, does), b.act(does.data()); got[static_cast<size_t>(i)] = n / 30.0; } });
+            for (auto &c : crew) c.join();
+            double sum = 0;
+            for (double g : got) sum += g / 24;
+            return sum;
+        };
+        const auto films = [&](const char *to) // As they were in every thirtieth of a second, to be drawn: pushed after two seconds, and again after five
+        {
+            Whole &b = one;
+            std::vector<float> does = calm;
+            std::ofstream out{to, std::ios::binary};
+            b.returns(start[0]);
+            for (int t = 0; t < 270; ++t)
+            {
+                const std::vector<float> s = b.state();
+                out.write(reinterpret_cast<const char *>(s.data()), static_cast<std::streamsize>(4 * s.size())), answer(feels(b, t % T), t % T, does), b.act(does.data());
+            }
+        };
+        if (const char *to = std::getenv("FILM")) films((std::string{to} + "-before").c_str());
+        const auto t0 = std::chrono::steady_clock::now();
+        std::printf("%s: walks for %.1f s (of 10), pushed %.1f, harder %.1f\n", l.name.c_str(), exam(0.2), exam(1), exam(3)), std::fflush(stdout);
+        std::vector<Table> zz(static_cast<size_t>(T), Table{Z, Z}), zy(static_cast<size_t>(T), Table{Z, S});
+        std::vector<Table> best = K;
+        double most = exam(1) + exam(3);
+        for (int round = 0; round < ROUNDS; ++round)
+        {
+            for (Table &t : zz) for (double &x : t.v) x *= FALLS;
+            for (Table &t : zy) for (double &x : t.v) x *= FALLS;
+            std::vector<std::mutex> own(static_cast<size_t>(T));
+            std::atomic<int> next{0};
+            std::vector<std::thread> crew;
+            for (int h = 0; h < hands; ++h)
+                crew.emplace_back([&, h]
+                {
+                    Whole &b = *bodies[static_cast<size_t>(h)];
+                    std::vector<float> does = calm;
+                    std::vector<double> z(static_cast<size_t>(Z));
+                    for (int i; (i = next++) < TRIES / 12;) // Wherever in the stride
+                    {
+                        std::mt19937 r{static_cast<uint32_t>(round * 1000003 + i)};
+                        std::normal_distribution<double> n;
+                        int at = i % T;
+                        b.returns(start[static_cast<size_t>(at)]), shoved(b, r, std::abs(n(r)) * PUSH);
+                        for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{n(r), n(r) * 0.3, n(r)} * (0.2 * PUSH), p.spin = p.spin + Vec3{n(r), n(r), n(r)} * (0.4 * PUSH);
+                        std::vector<double> e(static_cast<size_t>(M), 0);
+                        for (int j = 0; j < 12 && !fallen(b); ++j, at = (at + 1) % T)
+                        {
+                            const std::vector<double> x = feels(b, at);
+                            answer(x, at, does);
+                            for (int m = 0; m < M; ++m) { auto &q = e[static_cast<size_t>(m)]; q = 0.5 * q + 0.87 * n(r); auto &d = does[static_cast<size_t>(m)]; d += static_cast<float>(DOES * q); }
+                            b.act(does.data());
+                            const std::vector<double> y = feels(b, (at + 1) % T);
+                            std::copy(x.begin(), x.end(), z.begin());
+                            for (int m = 0; m < M; ++m) z[static_cast<size_t>(S + m)] = does[static_cast<size_t>(m)];
+                            z.back() = 1;
+                            double far = 0;
+                            for (double q : y) far = std::max(far, std::abs(q));
+                            if (far > 1.5) break;
+                            const std::lock_guard lock{own[static_cast<size_t>(at)]};
+                            Table &A = zz[static_cast<size_t>(at)], &B = zy[static_cast<size_t>(at)];
+                            for (int a = 0; a < Z; ++a) { const double w = z[static_cast<size_t>(a)]; if (w == 0) continue; double *__restrict p = A[a], *__restrict q = B[a]; for (int c = 0; c < Z; ++c) p[c] += w * z[static_cast<size_t>(c)]; for (int c = 0; c < S; ++c) q[c] += w * (y[static_cast<size_t>(c)] - x[static_cast<size_t>(c)]); }
+                        }
+                    }
+                });
+            for (auto &c : crew) c.join();
+            double all = 0;
+            for (const Table &t : zz) all += t[Z - 1][Z - 1];
+            std::vector<Table> line(static_cast<size_t>(T));
+            next = 0, crew.clear();
+            for (int h = 0; h < hands; ++h)
+                crew.emplace_back([&]
+                {
+                    for (int k; (k = next++) < T;)
+                    {
+                        Table A = zz[static_cast<size_t>(k)], B = zy[static_cast<size_t>(k)]; // The moments beside it are much like it
+                        for (int o : {(k + 1) % T, (k + T - 1) % T}) { for (size_t i = 0; i < A.v.size(); ++i) A.v[i] += 0.3 * zz[static_cast<size_t>(o)].v[i]; for (size_t i = 0; i < B.v.size(); ++i) B.v[i] += 0.3 * zy[static_cast<size_t>(o)].v[i]; }
+                        for (int i = 0; i < Z; ++i) A[i][i] += 1e-5 * A[Z - 1][Z - 1] + 1e-9;
+                        Table f = tipped(solved(A, B));
+                        for (int i = 0; i < S; ++i) f[i][i] += 1;
+                        line[static_cast<size_t>(k)] = std::move(f);
+                    }
+                });
+            for (auto &c : crew) c.join();
+            // What matters: where the hips are over the feet, how upright, how fast; and a little that joints are as they were
+            const auto matters = [&](int i) { return i < 3 ? 10.0 : i < 6 ? 10.0 : i < 9 ? 4.0 : i < 12 ? 2.0 : i < 12 + 6 * (P - 1) ? ((i - 12) % 6 < 3 ? 0.3 : 0.03) : 0.02; };
+            const int N = S + 1;
+            Table p{N, N};
+            for (int i = 0; i < S; ++i) p[i][i] = matters(i);
+            for (int k = T * 5; k-- > 0;) // From far ahead back to now
+            {
+                const Table &f = line[static_cast<size_t>(k % T)];
+                Table a{N, N}, b{N, M};
+                for (int i = 0; i < S; ++i) std::copy_n(f[i], S, a[i]), std::copy_n(f[i] + S, M, b[i]), a[i][S] = f[i][Z - 1];
+                a[S][S] = 0.98;
+                const Table bt = tipped(b), pa = times(p, a), pb = times(p, b);
+                Table g = times(bt, pb), h = times(bt, pa);
+                for (int i = 0; i < M; ++i) g[i][i] += COSTS;
+                Table k_ = solved(g, h);
+                for (double &x : k_.v) x = -x;
+                const Table n1 = times(tipped(a), pa), n2 = times(tipped(h), k_);
+                for (int i = 0; i < N; ++i) for (int j = 0; j <= i; ++j) p[i][j] = p[j][i] = (n1[i][j] + n1[j][i] + n2[i][j] + n2[j][i]) / 2 + (i == j && i < S ? matters(i) : 0);
+                if (k < T) K[static_cast<size_t>(k)] = k_;
+            }
+            if (const double now = exam(1) + exam(3); now > most) most = now, best = K;
+            std::printf("  round %d: from %.0f moments. Walks for %.1f s, pushed %.1f, harder %.1f. %.0f s\n", round + 1, all, exam(0.2), exam(1), exam(3), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()), std::fflush(stdout);
+        }
+        K = best;
+        std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
+        if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
+        if (count > 2) { std::ofstream out{args[2], std::ios::binary}; for (const Table &t : K) out.write(reinterpret_cast<const char *>(t.v.data()), static_cast<std::streamsize>(8 * t.v.size())); }
+    }
+}
