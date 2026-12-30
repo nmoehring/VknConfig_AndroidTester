@@ -158,3 +158,7 @@ A motion must not carry anybody. It is a program played on the nerves, muscles d
   change over in the middle. Then places to practise in take over from motions. Senses for the ground around them have to be there from the beginning.
 - Goals of a motion's own: so far, so high.
 - Kindred: all as strong as one another, and strength grows with use within limits (`-weak`).
+
+Seen by Nathan: the jump kick (75_16) isn't one. With their own muscles they step through it and never leave the ground (0.6, recorded 10.8, hips 13 and not 19).
+Ankles, hips and knees 1.5 times as strong: 2.7 off the ground. Twice: 4.9. Three times: 11.1. A jump straight up needs about twice as well (3.6 of 4.6, or 4.7 if
+muscles follow in 15 ms). So a kicker needs legs of two to three times the strength: something for a character's body, or to grow into.
