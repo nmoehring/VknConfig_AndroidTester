@@ -162,3 +162,15 @@ A motion must not carry anybody. It is a program played on the nerves, muscles d
 Seen by Nathan: the jump kick (75_16) isn't one. With their own muscles they step through it and never leave the ground (0.6, recorded 10.8, hips 13 and not 19).
 Ankles, hips and knees 1.5 times as strong: 2.7 off the ground. Twice: 4.9. Three times: 11.1. A jump straight up needs about twice as well (3.6 of 4.6, or 4.7 if
 muscles follow in 15 ms). So a kicker needs legs of two to three times the strength: something for a character's body, or to grow into.
+
+## What a motion asks of a body (Nathan's idea, 30 December 2026)
+
+`needs_whole.cpp` works out from a recording alone how hard the ground has to push, and how strong each joint has to be for that, next to what it has. Where both
+feet are down it tries 21 ways to share the work between the legs and keeps the easiest. All of them: `needs.txt`. It only knows of feet, so whatever lies,
+crawls or rolls comes out too high.
+- The jump kick is as Nathan said, who has practised flying knees: the back leg alone pushes forward (1.2 times their weight), then the front leg pushes up (5 times)
+  and brakes, which turns the run into height. It asks for 2.5 to 2.9 times the strength of the front leg. Tried on bodies, it took three times.
+- Standing jumps and walks ask for 0.9 to 1.1. Start to run 2.3, run 1.8.
+- Ankles are the limit nearly everywhere: a town walk takes 0.9 of all they have, which leaves little to balance with.
+- **To do:** close variations of a motion (more lean, a deeper crouch, another share between the legs), to find which are possible with little strength, and to keep
+  those with the motion. For one standard body, and again only for bodies that are very different. Whatever asks for more than somebody has stays locked for them.

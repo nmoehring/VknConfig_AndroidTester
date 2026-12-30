@@ -33,6 +33,9 @@ namespace voxigen
         int senses() const { return 10 + LIMBS + 8 * static_cast<int>(m_parts - 1) + 2 * static_cast<int>(m_parts) + 2 * (3 * static_cast<int>(m_parts - 1) + 7); }
         int muscles() const { return 3 * static_cast<int>(m_parts - 1) + LIMBS; } ///< Where every joint should be, and how tense each limb is
 
+        /// The motion as it is shown, from beginning to end, on its way over the ground: where every part is and how it is turned (as a rig has it), every dt
+        struct Shown { std::vector<Vec3> at; std::vector<Quat> turn; };
+        std::vector<Shown> shown(double dt) const;
         void place(double x, double z, double way, double when); ///< As it is at that moment of the motion, moving
         void begins(double when = 0);                             ///< The motion begins there, wherever the body is and whichever way it lies
         void goesOnFrom(const Whole &other);                      ///< The same body, as another motion had it

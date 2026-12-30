@@ -423,6 +423,22 @@ namespace voxigen
         const Follower::Moment &m = m_as.moment(t);
         return straight(back(m.turns[static_cast<size_t>(m_as.m_rig.joints[p].above)]) * m.turns[p]);
     }
+    std::vector<Whole::Shown> Whole::shown(double dt) const
+    {
+        std::vector<Shown> all;
+        Vec3 on;
+        const Quat away = back(m_as.m_facing);
+        const auto faces = [&](double t) { return about(Vec3{0, 1, 0}, -m_as.yawAt(t)); };
+        for (double t = 0; t < m_as.m_seconds - 1e-6; t += dt)
+        {
+            const Follower::Moment &m = m_as.moment(t);
+            Shown s;
+            for (size_t p = 0; p < m_parts; ++p) s.at.push_back(on + turned(faces(t), m.at[p])), s.turn.push_back(straight(faces(t) * m.turns[p] * away));
+            all.push_back(std::move(s));
+            on = on + (turned(faces(t), m.goes) + turned(faces(t + dt), m_as.moment(std::min(m_as.m_seconds - 1e-6, t + dt)).goes)) * (0.5 * dt);
+        }
+        return all;
+    }
     void Whole::place(double x, double z, double way, double when)
     {
         m_as.place(x, z, way, std::clamp(when / m_as.m_seconds, 0.0, 1.0));
