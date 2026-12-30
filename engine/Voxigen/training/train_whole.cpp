@@ -337,7 +337,8 @@ int main(int count, char **args)
     double living = 0, learning = 0;
     // School: begin with the first few on the list. When all of them have turned the corner where practice brings less and less, taste
     // everything else for a moment, and go on with what made them most curious, next to what they know
-    const int SCHOOL = static_cast<int>(env("SCHOOL", 0)), MORE = static_cast<int>(env("MORE", 3));
+    const int SCHOOL = static_cast<int>(env("SCHOOL", 0));
+    const double CURIOUS = env("CURIOUS", 1.1); // Whatever makes them this curious is taken up, however much that is. Or else the one that does most
     if (SCHOOL) for (size_t i = 0; i < lessons.size(); ++i) lessons[i].school = true, lessons[i].open = static_cast<int>(i) < SCHOOL;
     const auto school = [&]
     {
@@ -358,7 +359,7 @@ int main(int count, char **args)
         {
             std::sort(tasted.begin(), tasted.end(), [](Lesson *a, Lesson *b) { return a->curious() > b->curious(); });
             std::printf("SCHOOL %.1f min: tasted", passed());
-            for (size_t i = 0; i < tasted.size(); ++i) { std::printf(" %s%s %.2f>%.2f", static_cast<int>(i) < MORE ? "+" : "", tasted[i]->name.c_str(), tasted[i]->early, tasted[i]->late); if (static_cast<int>(i) < MORE) tasted[i]->opens(); else tasted[i]->tasting = false; }
+            for (size_t i = 0; i < tasted.size(); ++i) { std::printf(" %s%s %.2f>%.2f", !i || tasted[i]->curious() > CURIOUS ? "+" : "", tasted[i]->name.c_str(), tasted[i]->early, tasted[i]->late); if (!i || tasted[i]->curious() > CURIOUS) tasted[i]->opens(); else tasted[i]->tasting = false; }
             std::printf("\n"), std::fflush(stdout);
         }
         else if (!climbing && rest) for (Lesson &x : lessons) if (!x.open) x.tastes();

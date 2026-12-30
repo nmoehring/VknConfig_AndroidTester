@@ -83,6 +83,8 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in
         lesson-ways-*) N=$(echo "$1" | sed 's/lesson-ways-\([0-9]*\).*/\1/') # Only ways to do some of the school's motions, without nerves
             IDS=$(sed -n 's/^ *lesson-born-school[^"]*IDS="\([^"]*\)".*/\1/p' practise.sh | tr ' ' '\n' | awk -v n="$N" 'NR % 5 == n');;
+        lesson-more-*) N=$(echo "$1" | sed 's/lesson-more-\([0-9]*\).*/\1/') # And of more that may make them curious
+            IDS=$(echo "69_37 91_10 36_12 07_05 20_06 113_09 132_41 142_02 137_39 104_42 54_26 54_19 90_35 127_31 13_30 75_16 124_01 64_03 06_14 126_04 13_15 76_01 143_03 09_02 32_06" | tr ' ' '\n' | awk -v n="$N" 'NR % 5 == n');;
         lesson-map-*) IDS=$(awk -v n="${1#lesson-map-}" 'NR % 3 == n' tries.txt);;
         lesson-born-run*) IDS="09_06 127_06 16_53 stroll.txt"; FROM=training/brains/walk.brain;;
         lesson-born-sit*) IDS="114_16 14_31 23_02"; FROM=training/brains/stand.brain;;
@@ -134,8 +136,9 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
         echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
         exit
     fi
-    case $1 in lesson-ways-*)
-        TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
+    case $1 in lesson-ways-*|lesson-more-*)
+        sed -i 's/^\(.*\/\(90_35\|13_30\|54_26\|54_19\|13_15\|137_39\|142_02\|132_41\|32_06\|69_37\|91_10\)\.bvh\)$/\1 0 9/' /tmp/list # Nine seconds of the longest are enough
+        TIPS=${TIPS:-0.05} TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/list /tmp/plans
         : > /tmp/brain; tar cf /tmp/all.tar -C /tmp brain plans
         echo "LEARNED $1"; gzip -9c /tmp/all.tar | base64 -w 4000; echo "END"
         exit;;
@@ -151,6 +154,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     # What it goes on from has to be a brain. If it can't be read, practice would quietly begin from nothing
     [ -z "$FROM" ] || [ "$(head -c 4 "$FROM")" = VOXS ] || { echo "$FROM is not a brain"; exit 1; }
     # The ways to do it that it learned with, if they are kept: other ways would have to be learned again
+    [ -z "$SLOW" ] || KEEPS=$KEEPS-slow # Slow muscles need ways of their own
     KEPT=training/brains/plans/$KEEPS; [ -d "$KEPT" ] && [ -z "$FRESH$ANEW" ] && cp "$KEPT"/* /tmp/plans/
     LACKS=; for i in $IDS; do case $i in *.txt) f=$i;; *) f=$i.bvh;; esac; [ -f "/tmp/plans/$f.plan" ] || { LACKS=1; grep -F "/$f" /tmp/list >> /tmp/lacks || true; }; done
     if [ -n "$LACKS" ] && [ -s /tmp/lacks ]; then TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/lacks /tmp/plans; else echo "PLAN kept: $(ls /tmp/plans | tr '\n' ' ')"; fi

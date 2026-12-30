@@ -46,3 +46,12 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
 - Exams print `DOES`: who is still at it after five seconds, how well the others end, how hard they bump, and how stiff they are.
 - **Measured:** bodies that don't react tip like a board with any tone down to a fifth (90 to 98 %), and even nearly limp for half of the time. Joint
   damping makes no difference. So it only looks natural once nerves react: put out a hand, bend an elbow, sit back. That is what has to be learned.
+
+## Round 16, without pushing (old body, 30 December 2026)
+
+- Trembling: 0.38 with muscles that obey at once, though it counted against them, and 0.09 with natural ones. So natural muscles it is.
+- On feet undisturbed, of 285: 130 and 124 with instant muscles (149 and 150 with pushes the round before), 67, 59 and 63 with natural ones, 85 from
+  experienced nerves. Those had 42 at the beginning and got better; the ones with instant muscles hardly learned, as the noise of trying trembles too.
+- **Open:** with natural muscles they still fall in standing and walking. Is 55 ms too slow for this body, or do they just need time and ways of their own?
+- Ways for the round bodies: 25 of 25, 5 of them only in part with natural muscles (113_08, 111_07, 17_08, 142_22, 09_06). The last half second before a
+  search broke off is cut away, so that nobody learns how a fall begins.
