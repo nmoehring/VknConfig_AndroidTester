@@ -183,7 +183,8 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
     // the blue of the night only shapes are left, of one colour, in front of the light that is still there far away.
     float gone = smoothstep(0.34, 0.76, dark.x) * mix(0.66, 0.95, smoothstep(6.0, 60.0, far));
     gone *= 1.0 - 0.45 * smoothstep(0.15, 0.7, near_) * step(0.01, lamp.r);
-    color = mix(color, mix(vec3(0.075, 0.018, 0.150), vec3(0.008, 0.034, 0.175), smoothstep(0.50, 0.76, dark.x)), gone);
+    // The shapes are a blue that glows. Dark would be nothing at all on glasses that you see through.
+    color = mix(color, mix(vec3(0.150, 0.050, 0.300), vec3(0.052, 0.090, 0.400), smoothstep(0.50, 0.76, dark.x)), gone);
     // By lamplight things have their own colours again, only warmer
     color = mix(color, base * (0.30 + 0.85 * lamplight / max(lamped, 0.01)) * min(1.15, 0.30 + lamped), smoothstep(0.02, 0.55, lamped) * 0.92);
     if (lamped > 6.0) color = lamplight / lamped * 1.2;
@@ -495,7 +496,7 @@ void main() {}`;
     // changing colour, as a film does with a filter, and never go below a glow.
     dusk: { sun: [0.62, 0.24, 0.52], sunColor: [1.3, 0.46, 0.26], dim: [0.46, 0.20, 0.17], high: [0.30, 0.05, 0.09], low: [0.95, 0.30, 0.16], lamp: [0, 0, 0, 1], filter: [0.95, 0.42, 0.34, 0.35], dark: 0.28 },
     purple: { sun: [0.70, 0.30, 0.30], sunColor: [0.46, 0.22, 0.62], dim: [0.30, 0.17, 0.48], high: [0.09, 0.025, 0.24], low: [0.42, 0.16, 0.52], lamp: [0.5, 0.25, 0.3, 60], filter: [0.66, 0.40, 1.0, 0.6], dark: 0.55 },
-    blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.10, 0.25, 0.62], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8], dark: 0.80 }
+    blue: { sun: [-0.42, 0.62, 0.50], sunColor: [0.04, 0.10, 0.26], dim: [0.12, 0.21, 0.52], high: [0.012, 0.03, 0.17], low: [0.09, 0.22, 0.58], lamp: [0.5, 0.36, 0.22, 60], filter: [0.30, 0.55, 1.0, 0.8], dark: 0.80 }
   };
   LIGHTS.plain = { ...LIGHTS.day, dark: null }; // Where shade is only less light
   // Indoors the sun comes from over your shoulder, or all you see would be in the shade
@@ -976,7 +977,7 @@ void main() {
     const h = minutes / 60, turn = (h - 6) / 12 * Math.PI, e = Math.sin(turn), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), soft = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
     const day = LIGHTS.day, low = { ...LIGHTS.dusk, filter: [1, 0.72, 0.62, 0.16], dark: 0.14 };
     // The moon is white, with barely any pink in it
-    const night = { sunColor: [0.34, 0.31, 0.35], dim: [0.13, 0.15, 0.29], high: [0.012, 0.018, 0.075], low: [0.085, 0.15, 0.36], lamp: [0.5, 0.36, 0.22, 60], filter: [0.42, 0.55, 1, 0.55], dark: 0.74 };
+    const night = { sunColor: [0.34, 0.31, 0.35], dim: [0.13, 0.15, 0.29], high: [0.012, 0.018, 0.075], low: [0.09, 0.18, 0.46], lamp: [0.5, 0.36, 0.22, 60], filter: [0.42, 0.55, 1, 0.55], dark: 0.74 };
     const up = e > -0.03, toDay = soft(0.05, 0.5, e), toNight = soft(0.04, -0.2, e), out = {};
     for (const k of ['sunColor', 'dim', 'high', 'low', 'lamp', 'filter']) out[k] = mix(mix(low[k], day[k], toDay), night[k], toNight);
     out.dark = (low.dark * (1 - toDay)) * (1 - toNight) + night.dark * toNight;
