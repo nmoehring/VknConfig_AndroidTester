@@ -38,8 +38,11 @@ Only feet were round. Everything else touched the ground with 5 to 9 sharp point
 
 When a motion went wrong, its clock stopped, and muscles went on holding the pose of that one moment. In practice the try ended there, so nobody
 ever learned what comes after. Limbs hardly moved for 97 % of the time in which someone tipped over while crawling.
-- Now whoever is more than 4 units away from a motion stops trying (`rests`): joints give way from where they are, muscles are softer to begin
-  with, and for two and a half seconds all that counts is to come to rest well (`peace`): still, relaxed, unhurt, off the head, and near.
-- That is worth at most 0.45, less than going on. A hard fall takes that away again.
-- Exams print `DOES`: who is still at it after five seconds, how well the others come to rest, how hard they bump, and how stiff they are.
-- **Open:** they only give up once they are far off, often when they are nearly down. Noticing it earlier would leave time to put a hand out.
+- **Why:** near a motion, every joint is pulled into the pose of the recording, and nerves only add to that. Off course, that pull went on.
+- First they went limp instead. Nathan: no, they should go on trying, off course, with the tone that anybody has, and whatever comes has to be natural.
+- Now a motion lets go the further off they are (`loose`: from 2.5 units on, all of it at 5). Joints then start from how they are bent, muscles have a
+  normal tone, and nerves decide. They still know what they were doing and may find back. After two and a half seconds off course the try ends.
+- Off course counts less: 0.3 of how well they do it anyway, and up to 0.4 for being calm, at ease, unhurt and off the head. No resting pose is given.
+- Exams print `DOES`: who is still at it after five seconds, how well the others end, how hard they bump, and how stiff they are.
+- **Measured:** bodies that don't react tip like a board with any tone down to a fifth (90 to 98 %), and even nearly limp for half of the time. Joint
+  damping makes no difference. So it only looks natural once nerves react: put out a hand, bend an elbow, sit back. That is what has to be learned.

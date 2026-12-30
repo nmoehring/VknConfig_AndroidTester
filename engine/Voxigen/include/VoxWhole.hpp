@@ -56,10 +56,10 @@ namespace voxigen
         void born(std::shared_ptr<const Brain> reflexes) { m_born = std::move(reflexes); }
         double surprised() const { return m_surprised; } ///< From 0, as expected, to 1, when only the reflexes are left
         bool up() const;                                 ///< On their feet
-        /// It can't go on. Nothing is asked of them any more but to come to rest, near where they are: joints start from how they are bent and give
-        /// way, instead of holding on to a pose that no longer fits. Whoever begins something else is asked for that again.
-        void rests(bool yes);
-        bool resting() const { return m_rests; }
+        /// How far a motion has let go of them, from 0 to 1. It holds them in its pose while they are near it. Off course it pulls less and less, and
+        /// their joints start from how they are bent, with the tone that anybody has. They still know what they were doing, and may find back to it.
+        double loose() const { return m_loose; }
+        void loosens(bool may) { m_loosens = may; } ///< Without it a motion holds on whatever happens
         double peace() const;                                     ///< How well they do that, from 0 to 1: still, carried, relaxed, nothing hurt, and not far away
         void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
         void feel(std::vector<float> &out) const;
@@ -114,7 +114,8 @@ namespace voxigen
         std::vector<double> m_size, m_strong, m_stiff;
         std::vector<int> m_limb;
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
-        bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false}, m_rests{false};
+        bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false}, m_loosens{true};
+        double m_loose{0};
         std::vector<Quat> m_bent; ///< How they are bent while they rest
         Vec3 m_gave;              ///< Where they gave up
         std::shared_ptr<const Brain> m_born;

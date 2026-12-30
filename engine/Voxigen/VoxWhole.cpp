@@ -420,13 +420,12 @@ namespace voxigen
     void Whole::place(double x, double z, double way, double when)
     {
         m_as.place(x, z, way, std::clamp(when / m_as.m_seconds, 0.0, 1.0));
-        m_pulls.clear(), m_rests = false;
+        m_pulls.clear(), m_loose = 0;
         m_time = when, m_way = way, m_yaw = m_as.yawAt(when), m_pain = m_effort = 0, m_surprised = 0, m_calm = 0, m_caught = false;
         m_from = Vec3{x, 0, z} - this->placed(when);
     }
     void Whole::begins(double when)
     {
-        m_rests = false;
         // It turns and moves the motion to where the hips are, so that only what has to change does
         const Rig::Part &hips = m_as.m_rig.parts[0];
         const Quat is = straight(hips.turn * m_as.m_facing), wants_ = m_as.moment(when).turns[0];
@@ -462,7 +461,7 @@ namespace voxigen
             const Vec3 at = turned(home, r.parts[p].at - hips.at);
             out.push_back(static_cast<float>(at.y / Follower::TALL)), out.push_back(static_cast<float>(r.joints[p].strained));
         }
-        if (m_alone || m_rests) { out.resize(static_cast<size_t>(this->senses()), 0.0f); return; } // Nothing is asked of them
+        if (m_alone) { out.resize(static_cast<size_t>(this->senses()), 0.0f); return; }
         for (const double later : {TICK, 0.3})
         {
             const double t = m_waits ? m_time : m_as.m_loops ? m_time + later : std::min(m_time + later, m_as.m_seconds);
@@ -497,7 +496,6 @@ namespace voxigen
     }
     double Whole::startle() const
     {
-        if (m_rests) return 0; // They no longer expect anything
         const Follower::Moment &m = m_as.moment(m_time);
         const Vec3 goes = m_waits || m_caught || this->ended() ? m.goes * std::sqrt(Follower::TALL / Follower::GRAVITY) : Vec3{};
         return length(this->leans() - this->expects(m_time) + flat(goes));
@@ -563,17 +561,17 @@ namespace voxigen
         std::array<double, LIMBS> hears{};
         if (listens)
         {
-            const bool low = m_rests || m_as.moment(m_time).low > 0.4;
-            const double startled = std::clamp(3 * ((low ? 0 : this->startle()) - 1.5), -4.0, 4.0);
+            const bool low = m_as.moment(m_time).low > 0.4;
+            const double startled = std::clamp(3 * ((low ? 0 : this->startle() * (1 - m_loose)) - 1.5), -4.0, 4.0); // Off course they no longer expect to be in balance
             double sum = 0;
             for (size_t l = 0; l < LIMBS; ++l) hears[l] = 1 / (1 + std::exp(-startled - 2 * muscles[this->muscles() + (m_chorded ? chords() : 0) + static_cast<int>(l)])), sum += hears[l] / LIMBS;
             m_surprised = sum;
             const bool was = m_caught;
-            m_caught = !m_rests && (was ? sum > 0.35 : sum > 0.6);
-            if (was && !m_caught && !m_rests) this->begins(this->fits());
+            m_caught = was ? sum > 0.35 : sum > 0.6;
+            if (was && !m_caught) this->begins(this->fits());
             else if (m_caught) this->begins(m_time);
         }
-        else if (m_born && !m_alone && !m_rests) this->startles();
+        else if (m_born && !m_alone) this->startles();
         if (!listens) hears.fill(m_surprised);
         if (m_born && (listens || m_surprised > 0))
         {
@@ -582,7 +580,7 @@ namespace voxigen
             m_alone = true, this->feel(senses), m_alone = was;
             reflex.resize(static_cast<size_t>(this->muscles())), m_born->think(senses.data(), reflex.data());
         }
-        const bool waits = m_waits || m_caught || m_rests;
+        const bool waits = m_waits || m_caught;
         std::vector<float> all(muscles, muscles + this->muscles());
         if (m_chorded)
         {
@@ -591,11 +589,18 @@ namespace voxigen
             for (size_t k = 0; k < CHORDS.size(); ++k)
                 if (const float loud = muscles[static_cast<size_t>(this->muscles()) + k]; loud != 0) for (size_t i = 0; i < joints; ++i) all[i] += loud * CHORDS[k][i];
         }
-        if (m_rests) for (size_t p = 1; p < m_parts; ++p) m_bent[p] = straight(m_bent[p] * fromVector(asVector(straight(back(m_bent[p]) * this->bend(p))) * 0.15));
-        if (m_plan && !m_plan->does.empty() && !m_rests)
+        if (m_loosens && !m_alone)
+        {
+            const double was = m_loose, far = std::clamp((this->off() - 2.5) / 2.5, 0.0, 1.0);
+            m_loose += (far * far * (3 - 2 * far) - m_loose) * 0.25;
+            if (m_loose < 0.001) m_loose = 0;
+            if (m_loose > 0 && (was <= 0 || m_bent.empty())) { m_bent.assign(m_parts, Quat{}); for (size_t p = 1; p < m_parts; ++p) m_bent[p] = this->bend(p); m_gave = m_as.m_rig.parts[0].at; }
+            if (m_loose > 0) for (size_t p = 1; p < m_parts; ++p) m_bent[p] = straight(m_bent[p] * fromVector(asVector(straight(back(m_bent[p]) * this->bend(p))) * 0.08)); // Held, but not like a statue
+        }
+        if (m_plan && !m_plan->does.empty())
         {
             const auto &d = m_plan->does[std::min(m_plan->does.size() - 1, static_cast<size_t>(m_time / TICK / m_plan->window + 0.01))];
-            for (size_t i = 0; i < all.size(); ++i) all[i] += d[i];
+            for (size_t i = 0; i < all.size(); ++i) all[i] += d[i] * static_cast<float>(1 - m_loose);
         }
         muscles = all.data();
         Rig &r = m_as.m_rig;
@@ -606,7 +611,7 @@ namespace voxigen
         m_tense = 0;
         for (size_t l = 0; l < tense.size(); ++l)
         {
-            const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp((m_rests ? 1 : -2) - 2 * m[3 * (m_parts - 1) + l])); }; // Whoever rests is softer to begin with
+            const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 + (m_alone ? 0 : 2 * m_loose) - 2 * m[3 * (m_parts - 1) + l])); }; // From how they hold a pose to the tone that anybody has
             tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - hears[l]) + how(reflex.data()) * hears[l], m_tense += tense[l] / LIMBS;
         }
         // Nerves can change their mind thirty times a second. Muscles that obeyed at once would make everybody tremble, so they follow
@@ -621,7 +626,9 @@ namespace voxigen
             const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
             const auto l = static_cast<size_t>(m_limb[p]);
             r.joints[p].strong = m_strong[p] * m_how[l] * tense[l], r.joints[p].stiff = m_stiff[p] * std::sqrt(m_how[l]) * tense[l];
-            Quat does = straight((m_alone ? Quat{} : m_rests ? m_bent[p] : this->bent(p, to)) * fromVector({much(m[0]), much(m[1]), much(m[2])}));
+            Quat pose = m_alone ? Quat{} : this->bent(p, to);
+            if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
+            Quat does = straight(pose * fromVector({much(m[0]), much(m[1]), much(m[2])}));
             if (!reflex.empty())
             {
                 const float *q = &reflex[3 * (p - 1)];
@@ -721,16 +728,6 @@ namespace voxigen
         char out[160];
         std::snprintf(out, sizeof out, "%.1f off: %.1f along the ground, %.1f too high, turned %.0f, bends %.0f", this->off(), std::hypot(h.at.x - w.at.x, h.at.z - w.at.z), h.at.y - w.at.y, apart(straight(h.turn * m_as.m_facing), w.turn) * 57.3, a * 57.3);
         return out;
-    }
-    void Whole::rests(bool yes)
-    {
-        if (yes && !m_rests)
-        {
-            m_bent.assign(m_parts, Quat{});
-            for (size_t p = 1; p < m_parts; ++p) m_bent[p] = this->bend(p);
-            m_gave = m_as.m_rig.parts[0].at;
-        }
-        m_rests = yes, m_caught = false;
     }
     double Whole::peace() const
     {
