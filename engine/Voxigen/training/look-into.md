@@ -206,3 +206,11 @@ fifth of the time). The motion stood still for 50 to 80 % of the time, in every 
 - `really_whole.cpp` counts honestly. The heavy walk without reflexes and nerves: 6 of 24, for 2.2 s. The town walk: 0 of 24, for 2.0 s.
 - First trial without reflexes, one walk, a steadying hand, 8 minutes: 2 of 24, 1.55 s. So the learner has to be looked into as well.
 - Round 23 still has the reflexes in it: to be read with `really_whole` only.
+
+## Where the bouncing came from (Nathan: "some miscalculated feature", 30 December 2026)
+
+It was in the ways that a search found (`plans`, `does`): random efforts, a new one every tenth of a second, added underneath all nerves since 28 December. With a steadying hand,
+no nerves and no reflexes, parts change their speed by 6.2 each thirtieth of a second in the heavy walk (recording 2.3), 6.8 standing (1.4), 6.6 in the town walk (2.6).
+Without those efforts: 2.2, 1.0 and 2.7. As smooth as the recordings. So `does` has to go, and only the states stay, to begin from (`play_whole`).
+With that and without reflexes: standing 1 of 15 for 1.0 s, heavy walk 2 of 24 for 1.4 s. Four minutes of practice: 2 of 15 for 1.2 s, 2 of 24 for 1.4 s. So now the learner.
+`tutor_whole.cpp` works out corrections instead of trying them, and was never used in a round.
