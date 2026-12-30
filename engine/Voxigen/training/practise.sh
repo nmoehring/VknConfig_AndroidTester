@@ -76,6 +76,9 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     case $1 in *-trust*) TRUST=$(echo "$1" | sed 's/.*-trust\([0-9]*\).*/\1/');; esac # How much they let happen while they practise, before reflexes take over
     case $1 in *-many*) LIVES=256; export LIVES;; esac
     case $1 in *-gentle*) LATE=1; export LATE;; esac # No shoves before a motion goes well
+    case $1 in *-pushed*) PUSH=1; export PUSH;; esac # Nobody is pushed any more, unless somebody asks for it
+    case $1 in *-anew*) ANEW=1;; esac
+    case $1 in *-slow*) SLOW=0.055; export SLOW;; esac # Muscles need a moment to do what they are told, as anybody's do. Ways to do it are found again for them with -anew
     case $1 in *-held*) LATE=1; HOLD=1; export LATE HOLD;; esac # And a hand that holds them until then
     case $1 in
         lesson-map-*) IDS=$(awk -v n="${1#lesson-map-}" 'NR % 3 == n' tries.txt);;
@@ -107,6 +110,7 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     esac
     KEEPS=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ "$KEEPS" != atonce ] || KEEPS=school
     OWN=$(echo "$1" | sed "s/lesson-born-\\([a-z]*\\).*/\\1/"); [ ! -f "../training/brains/$OWN.brain" ] || FROM=training/brains/$OWN.brain # What it knew of just that
+    case $1 in *-liked*) FROM=training/brains/liked.brain;; esac # The ones Nathan liked: less able, but calm
     [ -z "$FRESH" ] || FROM=
     APP=$(cd -P ../../.. && pwd -P) # The recordings are with the app
     mkdir -p /tmp/bvh /tmp/o /tmp/plans
@@ -138,14 +142,14 @@ case $1 in lesson-*) # The whole body's nerves: first a search finds how a body 
     # What it goes on from has to be a brain. If it can't be read, practice would quietly begin from nothing
     [ -z "$FROM" ] || [ "$(head -c 4 "$FROM")" = VOXS ] || { echo "$FROM is not a brain"; exit 1; }
     # The ways to do it that it learned with, if they are kept: other ways would have to be learned again
-    KEPT=training/brains/plans/$KEEPS; [ -d "$KEPT" ] && [ -z "$FRESH" ] && cp "$KEPT"/* /tmp/plans/
+    KEPT=training/brains/plans/$KEEPS; [ -d "$KEPT" ] && [ -z "$FRESH$ANEW" ] && cp "$KEPT"/* /tmp/plans/
     LACKS=; for i in $IDS; do case $i in *.txt) f=$i;; *) f=$i.bvh;; esac; [ -f "/tmp/plans/$f.plan" ] || { LACKS=1; grep -F "/$f" /tmp/list >> /tmp/lacks || true; }; done
     if [ -n "$LACKS" ] && [ -s /tmp/lacks ]; then TIPS=0 TRIES=2400 KEEP=220 /tmp/teach_plan /tmp/lacks /tmp/plans; else echo "PLAN kept: $(ls /tmp/plans | tr '\n' ' ')"; fi
     PLANS=/tmp/plans; export PLANS
     if [ -n "$BORN" ]
     then
         TEACH=/tmp/teach_train; echo "before:"; UP=1 $TEACH /tmp/list "${FROM:-none}"
-        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.2 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON|SCHOOL/'
+        MINUTES=$(($2 - ($(date +%s) - BEGAN) / 60)) RATE=$([ -n "$FROM" ] && echo 0.00004 || echo 0.0003) ON=0.4 SHAKE=$3 LEAST=$3 STARTLES=${TRUST:-1.5} $TEACH /tmp/list /tmp/brain $FROM | awk 'NR % 10 == 1 || /LESSON|SCHOOL|LOOK/'
         echo "after:"; UP=1 $TEACH /tmp/list /tmp/brain
         [ -n "$TRUST" ] && { echo "after, trusting as in practice:"; STARTLES=$TRUST UP=1 $TEACH /tmp/list /tmp/brain; }
         tar cf /tmp/all.tar -C /tmp brain plans

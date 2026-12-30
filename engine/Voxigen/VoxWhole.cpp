@@ -114,6 +114,7 @@ namespace voxigen
             mine.at = o.at, mine.turn = o.turn, mine.speed = o.speed, mine.spin = o.spin;
             m_as.m_rig.joints[p].aim = other.rig().joints[p].aim;
         }
+        m_pulls = other.m_pulls, m_pulled = other.m_pulled;
         this->strong(other.m_how);
         m_pain = m_effort = 0;
     }
@@ -286,6 +287,7 @@ namespace voxigen
     void Whole::place(double x, double z, double way, double when)
     {
         m_as.place(x, z, way, std::clamp(when / m_as.m_seconds, 0.0, 1.0));
+        m_pulls.clear();
         m_time = when, m_way = way, m_yaw = m_as.yawAt(when), m_pain = m_effort = 0, m_surprised = 0, m_calm = 0, m_caught = false;
         m_from = Vec3{x, 0, z} - this->placed(when);
     }
@@ -471,6 +473,12 @@ namespace voxigen
             const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 - 2 * m[3 * (m_parts - 1) + l])); };
             tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - hears[l]) + how(reflex.data()) * hears[l], m_tense += tense[l] / LIMBS;
         }
+        // Nerves can change their mind thirty times a second. Muscles that obeyed at once would make everybody tremble, so they follow
+        // with a delay of SLOW seconds. Without it they are as they were for whoever learned before that.
+        static const double SLOW = std::getenv("SLOW") ? std::atof(std::getenv("SLOW")) : 0, FOLLOWS = SLOW > 0 ? 1 - std::exp(-TICK / SLOW) : 1;
+        const bool slow = SLOW > 0, pulled = slow && !m_pulls.empty();
+        if (pulled) for (size_t l = 0; l < tense.size(); ++l) tense[l] = m_pulled[l] + (tense[l] - m_pulled[l]) * FOLLOWS;
+        if (slow) m_pulled = tense, m_pulls.resize(m_parts);
         for (size_t p = 1; p < m_parts; ++p)
         {
             const float *m = muscles + 3 * (p - 1);
@@ -484,6 +492,8 @@ namespace voxigen
                 const Quat own = fromVector({much(q[0]), much(q[1]), much(q[2])});
                 does = straight(does * fromVector(asVector(straight(back(does) * own)) * hears[l]));
             }
+            if (pulled) does = straight(m_pulls[p] * fromVector(asVector(straight(back(m_pulls[p]) * does)) * FOLLOWS));
+            if (slow) m_pulls[p] = does;
             r.joints[p].aim = straight(home * does * away);
         }
         if (m_born && !m_caught) // Where on the ground it happens doesn't matter to them, only how

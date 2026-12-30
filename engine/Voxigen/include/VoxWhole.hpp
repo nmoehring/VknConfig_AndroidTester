@@ -36,9 +36,9 @@ namespace voxigen
         void place(double x, double z, double way, double when); ///< As it is at that moment of the motion, moving
         void begins(double when = 0);                             ///< The motion begins there, wherever the body is and whichever way it lies
         void goesOnFrom(const Whole &other);                      ///< The same body, as another motion had it
-        struct Kept { Rig rig; double time, way, yaw; Vec3 from; };
-        Kept keep() const { return {m_as.m_rig, m_time, m_way, m_yaw, m_from}; }              ///< All there is to say of this moment
-        void returns(const Kept &k) { m_as.m_rig = k.rig, m_time = k.time, m_way = k.way, m_yaw = k.yaw, m_from = k.from; } ///< And to go on from it
+        struct Kept { Rig rig; double time, way, yaw; Vec3 from; std::vector<Quat> pulls; std::array<double, LIMBS> pulled; };
+        Kept keep() const { return {m_as.m_rig, m_time, m_way, m_yaw, m_from, m_pulls, m_pulled}; }              ///< All there is to say of this moment
+        void returns(const Kept &k) { m_as.m_rig = k.rig, m_time = k.time, m_way = k.way, m_yaw = k.yaw, m_from = k.from, m_pulls = k.pulls, m_pulled = k.pulled; } ///< And to go on from it
         /// How a body did it once, found by trying: what the muscles were told in each tenth of a second, and how it lay then. Nerves only add to that.
         struct Plan { int window{3}; std::vector<std::vector<float>> does, states; };
         void follows(std::shared_ptr<const Plan> plan);
@@ -108,6 +108,8 @@ namespace voxigen
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
         bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false};
         std::shared_ptr<const Brain> m_born;
+        std::vector<Quat> m_pulls; ///< What the muscles are doing by now. They need a moment to do what they are told, as anybody's do
+        std::array<double, LIMBS> m_pulled{};
         double m_surprised{0};
         int m_calm{0};
         bool m_caught{false}; ///< The reflexes have them

@@ -1,46 +1,53 @@
 {
-  "about": "Nathan: support them, give them a lot to do, and shove them later. The same school as the round before (seeds 610 to 612), without shoves until a motion goes well, and with a hand at hips and chest that lets go as they get better.",
+  "about": "Nathan: nobody is pushed any more, and trembling counts against them. School with muscles as they were, and with muscles that need a moment (slow); from the calm nerves he liked, from experienced ones, and with ways to move found anew for slow muscles.",
   "tasks": [
     {
-      "name": "gentle",
-      "what": "lesson-born-school-listens-many-gentle",
+      "name": "peace",
+      "what": "lesson-born-school-listens-many",
       "soft": 0.08,
       "seed": 610,
       "minutes": 75
     },
     {
-      "name": "gentle-2",
-      "what": "lesson-born-school-listens-many-gentle",
+      "name": "peace-2",
+      "what": "lesson-born-school-listens-many",
       "soft": 0.08,
       "seed": 611,
       "minutes": 75
     },
     {
-      "name": "held",
-      "what": "lesson-born-school-listens-many-held",
+      "name": "slow",
+      "what": "lesson-born-school-listens-many-slow",
       "soft": 0.08,
       "seed": 610,
       "minutes": 75
     },
     {
-      "name": "held-2",
-      "what": "lesson-born-school-listens-many-held",
+      "name": "slow-2",
+      "what": "lesson-born-school-listens-many-slow",
       "soft": 0.08,
       "seed": 611,
       "minutes": 75
     },
     {
-      "name": "held-atonce",
-      "what": "lesson-born-atonce-listens-many-held",
+      "name": "slow-liked",
+      "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
       "seed": 610,
       "minutes": 75
     },
     {
-      "name": "held-few",
-      "what": "lesson-born-school-listens-held",
+      "name": "slow-wise",
+      "what": "lesson-born-school-listens-many-slow-wise",
       "soft": 0.08,
-      "seed": 612,
+      "seed": 610,
+      "minutes": 75
+    },
+    {
+      "name": "slow-anew",
+      "what": "lesson-born-turn-listens-many-slow-fresh",
+      "soft": 0.08,
+      "seed": 610,
       "minutes": 75
     }
   ]
