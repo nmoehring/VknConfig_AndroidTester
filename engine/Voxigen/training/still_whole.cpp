@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <random>
 #include <thread>
@@ -81,6 +82,11 @@ int main(int count, char **args)
         };
         const int S1 = static_cast<int>(feels(one).size());
         if (S1 != S) { std::printf("%d %d\n", S1, S); return 1; }
+        // USE: which joints may balance, from the ground up. 1 toes and ankles, 2 knees and hips too, 3 the back too, 4 arms and head as well.
+        // RISES: how much dearer each of these is than the one below it
+        const double USE = env("USE", 4), RISES = env("RISES", 1);
+        const auto level = [&](size_t part) { const std::string &n = one.name(part); return n.starts_with("toes") || n.starts_with("foot") ? 1 : n.starts_with("shin") || n.starts_with("thigh") ? 2 : n == "belly" || n == "spine" || n == "chest" ? 3 : 4; };
+        const auto dear = [&](int m) { const int k = level(static_cast<size_t>(m / 3 + 1)); return k > USE ? 1e7 : std::pow(RISES, k - 1); };
         Table K{M, S + 1};
         const auto answer = [&](const std::vector<double> &x, std::vector<float> &out) { for (int m = 0; m < M; ++m) { double s = K[m][S]; for (int i = 0; i < S; ++i) s += K[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s, -1.5, 1.5)); } };
         const auto fallen = [&](Whole &b) { return b.rig().parts[0].at.y < start.rig.parts[0].at.y - 3 || !std::isfinite(b.rig().parts[0].at.y); };
@@ -139,7 +145,7 @@ int main(int count, char **args)
                         {
                             const std::vector<double> x = feels(b);
                             answer(x, does);
-                            for (int m = 0; m < M; ++m) { auto &q = e[static_cast<size_t>(m)]; q = 0.5 * q + 0.87 * n(r); auto &d = does[static_cast<size_t>(m)]; d += static_cast<float>(DOES * q); }
+                            for (int m = 0; m < M; ++m) { auto &q = e[static_cast<size_t>(m)]; q = 0.5 * q + 0.87 * n(r); auto &d = does[static_cast<size_t>(m)]; d += static_cast<float>(dear(m) > 1e6 ? 0 : DOES * q); }
                             b.act(does.data());
                             const std::vector<double> y = feels(b);
                             std::copy(x.begin(), x.end(), z.begin());
@@ -170,7 +176,7 @@ int main(int count, char **args)
             {
                 const Table pa = times(p, a), pb = times(p, b);
                 Table g = times(bt, pb), h = times(bt, pa);
-                for (int i = 0; i < M; ++i) g[i][i] += COSTS;
+                for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i);
                 Table k_ = solved(g, h);
                 for (double &x : k_.v) x = -x;
                 Table n1 = times(at, pa), n2 = times(tipped(h), k_);
@@ -185,6 +191,42 @@ int main(int count, char **args)
         K = best;
         std::printf("  best: stands for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
+        for (double much : {1.0, 2.0, 3.0, 4.0, 5.0}) std::printf("  STAYS pushed %.0f: %.1f s\n", much, exam(much));
+        if (std::getenv("LOOK")) // What moves, when they are leant to one side
+            for (const char *way : {"ahead", "back", "right", "left"}) for (double much : {0.5, 1.5, 2.5, 3.5})
+            {
+                Whole &b = one;
+                std::vector<float> does = calm;
+                b.returns(start);
+                Vec3 toes, feet;
+                for (size_t q = 0; q < static_cast<size_t>(P); ++q) { if (b.name(q).starts_with("toes")) toes = toes + start.rig.parts[q].at; if (b.name(q).starts_with("foot")) feet = feet + start.rig.parts[q].at; }
+                Vec3 f = toes - feet;
+                f.y = 0, f = turns::unit(f);
+                const Vec3 side{-f.z, 0, f.x}; // Their right
+                const std::string w{way};
+                const Vec3 to = (w == "ahead" ? f : w == "back" ? f * -1.0 : w == "right" ? side : side * -1.0) * much;
+                for (Rig::Part &q : b.rig().parts) q.speed = q.speed + to * (q.at.y / 13);
+                std::map<std::string, double> moves, press;
+                int n = 0;
+                for (; n < 90 && !fallen(b); ++n)
+                {
+                    answer(feels(b), does), b.act(does.data());
+                    const Rig &r = b.rig();
+                    for (size_t q = 1; q < static_cast<size_t>(P); ++q)
+                    {
+                        const auto a = static_cast<size_t>(r.joints[q].above);
+                        const double bent = turns::apart(turns::straight(back(r.parts[a].turn) * r.parts[q].turn), turns::straight(back(start.rig.parts[a].turn) * start.rig.parts[q].turn)) * 57.3;
+                        std::string name = b.name(q);
+                        if (n < 45) moves[name] = std::max(moves[name], bent);
+                    }
+                    if (n < 25) for (const Rig::Corner &c : r.feet) { const auto q = static_cast<size_t>(c.part); const Vec3 at = r.parts[q].at + turned(r.parts[q].turn, c.at - r.parts[q].center); const double z = dot(at - r.parts[q].at, side); press[b.name(q) + (b.name(q).starts_with("foot") && c.ball > 0.4 ? " heel" : z > 0.25 ? " right" : z < -0.25 ? " left" : " middle")] += c.press / 25 / (r.mass() * Follower::GRAVITY); }
+                }
+                std::printf("  LEANT %s %.1f: %.1f s%s. Degrees:", way, much, n / 30.0, n < 90 ? ", falls" : "");
+                for (const char *j : {"toes.l", "toes.r", "foot.l", "foot.r", "shin.l", "shin.r", "thigh.l", "thigh.r", "belly", "spine", "chest", "upperarm.l", "upperarm.r"}) std::printf(" %s %.0f", j, moves[j]);
+                std::printf(" | carries %%:");
+                for (const auto &[k, v] : press) if (v > 0.03) std::printf(" %s %.0f", k.c_str(), 100 * v);
+                std::puts("");
+            }
         if (count > 2) { std::ofstream out{args[2], std::ios::binary}; out.write(reinterpret_cast<const char *>(K.v.data()), static_cast<std::streamsize>(8 * K.v.size())); }
     }
 }

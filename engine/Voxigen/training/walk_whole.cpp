@@ -84,6 +84,10 @@ int main(int count, char **args)
         };
         const int S1 = static_cast<int>(feels(one, 0).size());
         if (S1 != S) { std::printf("%d %d\n", S1, S); return 1; }
+        // As in still_whole.cpp: which joints may balance, from the ground up, and how much dearer each kind is than the one below it
+        const double USE = env("USE", 4), RISES = env("RISES", 1);
+        const auto level = [&](size_t part) { const std::string &n = one.name(part); return n.starts_with("toes") || n.starts_with("foot") ? 1 : n.starts_with("shin") || n.starts_with("thigh") ? 2 : n == "belly" || n == "spine" || n == "chest" ? 3 : 4; };
+        const auto dear = [&](int m) { const int k = level(static_cast<size_t>(m / 3 + 1)); return k > USE ? 1e7 : std::pow(RISES, k - 1); };
         std::vector<Table> K(static_cast<size_t>(T), Table{M, S + 1});
         const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s, -1.5, 1.5)); } };
         const auto fallen = [&](Whole &b) { return b.rig().parts[0].at.y < start[0].rig.parts[0].at.y - 3 || !std::isfinite(b.rig().parts[0].at.y); };
@@ -143,7 +147,7 @@ int main(int count, char **args)
                         {
                             const std::vector<double> x = feels(b, at);
                             answer(x, at, does);
-                            for (int m = 0; m < M; ++m) { auto &q = e[static_cast<size_t>(m)]; q = 0.5 * q + 0.87 * n(r); auto &d = does[static_cast<size_t>(m)]; d += static_cast<float>(DOES * q); }
+                            for (int m = 0; m < M; ++m) { auto &q = e[static_cast<size_t>(m)]; q = 0.5 * q + 0.87 * n(r); auto &d = does[static_cast<size_t>(m)]; d += static_cast<float>(dear(m) > 1e6 ? 0 : DOES * q); }
                             b.act(does.data());
                             const std::vector<double> y = feels(b, (at + 1) % T);
                             std::copy(x.begin(), x.end(), z.begin());
@@ -190,7 +194,7 @@ int main(int count, char **args)
                 a[S][S] = 0.98;
                 const Table bt = tipped(b), pa = times(p, a), pb = times(p, b);
                 Table g = times(bt, pb), h = times(bt, pa);
-                for (int i = 0; i < M; ++i) g[i][i] += COSTS;
+                for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i);
                 Table k_ = solved(g, h);
                 for (double &x : k_.v) x = -x;
                 const Table n1 = times(tipped(a), pa), n2 = times(tipped(h), k_);

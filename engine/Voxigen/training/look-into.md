@@ -224,3 +224,15 @@ and small efforts it is worked out what comes of what, and then what to do about
   With HAND=.1 the body had fallen before it began, and "10 s" was only lying there: look at the hips' height at the start before believing a number.
 - Beside it, trying and seeing (PPO), 80 minutes on one motion (round 23), honestly counted: town walk 0 of 24 before and after, heavy walk 1 of 24 before and after, jump 0 to 3, 3 and 4 of 6.
 - **To do:** steps that aren't in the motion, to catch oneself. Nerves that copy the answers, for all poses and motions at once.
+
+## Balance from the ground up (Nathan, 30 December 2026)
+
+Nathan, from how it feels: small leans are caught by the outer toe pads and the ankle, larger ones bow the leg, then the hips lean the torso the other way, then the arms go. Rest is a
+little forward, and if it tips back the hips bring the torso forward. Research calls these ankle, hip and stepping strategies. `still_whole.cpp` and `walk_whole.cpp` can be told which joints may balance (`USE`):
+- Standing, how long they stay up when pushed by 3 and by 5: ankles and toes alone 7.2 and 3.3 s, with knees and hips 5.2 and 1.7, with the back 1.3 and 1.4, all 4.6 and 2.1.
+  So ankles and toes alone are the best at it. Each level 3 or 10 times dearer than the one below (`RISES`): 5.6 and 2.3, 2.8 and 1.1.
+- The town walk without help: ankles and toes 1.5 s, with knees and hips 2.1, all with each level 4 times dearer 3.5, all alike 3 to 5. Walking needs the whole body.
+- **A fault of the feet:** in the standing pose about half of the weight is on the tips of the left toes, a quarter on the right heel, and the left ball of the foot is in the air. Leant aside or not, outer pads carry little.
+  Resting feet of recordings: toes and heel lower than the ball in some. That fits what he saw: rolling over the heel. To do first: feet that lie flat, and big and small toes that press apart.
+- Corrections may take a body away from the recording, as its build is another. What counts: balance and the way it goes, and only then the exact pose.
+- Any body can be measured like this, so monsters with strange ones find their own way to balance.
