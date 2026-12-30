@@ -247,3 +247,8 @@ little forward, and if it tips back the hips bring the torso forward. Research c
   HAND=.2 PUSH=.3 DOES=.1 COSTS=.5 ROUNDS=8 TRIES=60000, the best after 83 s. Pushed by 5 they fall after 6.5 s. `brains/walk-stroll.bin`.
 - Flat ground, one body, one walk. Every brain and way from before belongs to the old feet.
 - **Next:** nerves that copy the corrections; other walks; then turning, uneven ground, and steps to catch oneself.
+
+Other motions, 45,000 moments a round, six rounds, only counted from the very beginning to the end: fast walk 0 to 12 of 12 (it ends in the middle of a step), jump 0 to 2 (48 to 78 % of
+the way), hop 0 (45 to 85 %), heavy walk 0 to 3 (29 to 54 %), a plain walk 0 (31 to 42 %). Better everywhere, whole only where it goes round or is short. **Trap:** the average over starts from
+everywhere is no good for what is done once, as whoever begins near the end is done soon: 9.7 of 10 for a heavy walk that falls at half of it. The film showed it.
+For Nathan's question about separate nerves: one answer for all moments is a table of 46 x 60 x 193 numbers for one walk. Nerves have to do that with far less, for all motions.
