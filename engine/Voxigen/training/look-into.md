@@ -174,3 +174,16 @@ crawls or rolls comes out too high.
 - Ankles are the limit nearly everywhere: a town walk takes 0.9 of all they have, which leaves little to balance with.
 - **To do:** close variations of a motion (more lean, a deeper crouch, another share between the legs), to find which are possible with little strength, and to keep
   those with the motion. For one standard body, and again only for bodies that are very different. Whatever asks for more than somebody has stays locked for them.
+
+Hands, knees, elbows, back and head count now too when they are on the ground (`needs.txt` is new). Crawling: arms 37 %, knees 39 %, feet 24 % of the work, and wrists
+are the weak place (1.4). Getting up from the floor asks 3 to 9 times what wrists have, for a moment: recordings put a palm flat where a body would use a fist or an elbow.
+
+### Power and balance (Nathan, 30 December 2026)
+
+Some muscles make the power, others balance, and those are often the ones that have little else to do. `balance_whole.cpp` bends one joint after the other a little for a
+tenth of a second and measures how far that moves where the body will tip to, half a second later (ahead / to the side):
+- Standing and walking: hips 1.3 to 1.8 / 1.3 to 1.6, ankles and knees about 1, belly 0.7 to 1.3. Upper arms 0.3, forearms 0.2, toes 0.2, hands nearly nothing.
+- Landing: hips to the side 1.8, and only 0.4 ahead. In the air it is the trunk: belly 1.0, spine 0.9, and legs and feet hardly.
+- The belly and back have much to say and little to do in a walk. That is where balance can come from without costing power.
+- Not seen by this: the three places of a foot, elbows in or out for longer, knees that give after a landing.
+- **To do:** nerves leave power to the motion and try things mostly with what balances just then. Far fewer things to try.
