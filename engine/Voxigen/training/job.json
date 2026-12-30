@@ -1,89 +1,47 @@
 {
-  "about": "Muscles that need 35 ms: with 55 the reflexes, which hold everybody up, were too late. New ways to move for 50 motions, and reflexes that learn with such muscles, without anybody being thrown.",
+  "about": "49 motions, muscles that need 35 ms, round bodies, nobody is pushed. Fresh, and going on from round 17.",
   "tasks": [
     {
-      "name": "ways-0",
-      "what": "lesson-ways-0-slow",
+      "name": "fifty-1",
+      "what": "lesson-born-school-listens-many-slow",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
+      "seed": 640,
+      "minutes": 80
     },
     {
-      "name": "ways-1",
-      "what": "lesson-ways-1-slow",
+      "name": "fifty-2",
+      "what": "lesson-born-school-listens-many-slow",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
+      "seed": 641,
+      "minutes": 80
     },
     {
-      "name": "ways-2",
-      "what": "lesson-ways-2-slow",
+      "name": "fifty-3",
+      "what": "lesson-born-school-listens-many-slow",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
+      "seed": 642,
+      "minutes": 80
     },
     {
-      "name": "ways-3",
-      "what": "lesson-ways-3-slow",
+      "name": "fifty-knows",
+      "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
+      "seed": 640,
+      "minutes": 80
     },
     {
-      "name": "ways-4",
-      "what": "lesson-ways-4-slow",
+      "name": "fifty-knows-2",
+      "what": "lesson-born-school-listens-many-slow-liked",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
+      "seed": 641,
+      "minutes": 80
     },
     {
-      "name": "more-0",
-      "what": "lesson-more-0-slow",
+      "name": "fifty-atonce",
+      "what": "lesson-born-atonce-listens-many-slow",
       "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
-    },
-    {
-      "name": "more-1",
-      "what": "lesson-more-1-slow",
-      "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
-    },
-    {
-      "name": "more-2",
-      "what": "lesson-more-2-slow",
-      "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
-    },
-    {
-      "name": "more-3",
-      "what": "lesson-more-3-slow",
-      "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
-    },
-    {
-      "name": "more-4",
-      "what": "lesson-more-4-slow",
-      "soft": 0.08,
-      "seed": 1,
-      "minutes": 60
-    },
-    {
-      "name": "reflex",
-      "what": "lesson-reflex-slow",
-      "soft": 0.08,
-      "seed": 630,
-      "minutes": 40
-    },
-    {
-      "name": "reflex-2",
-      "what": "lesson-reflex-slow",
-      "soft": 0.08,
-      "seed": 631,
-      "minutes": 40
+      "seed": 640,
+      "minutes": 80
     }
   ]
 }

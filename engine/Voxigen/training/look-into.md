@@ -64,3 +64,10 @@ ever learned what comes after. Limbs hardly moved for 97 % of the time in which 
   reflexes learned with muscles that obey at once, and 55 ms is too late for them. The same nerves with 35 ms: 17 to 36 of 80, trembling 0.16 (0.50 at once).
 - So muscles need 35 ms from now on, all ways are searched again for that, and reflexes learn with it, from where recordings put them and without throws.
 - **Open:** nerves should learn balance themselves. They don't feel what their muscles are doing by now, and the noise of trying is smoothed away by them.
+
+## Round 18: 35 ms, 49 motions (30 December 2026)
+
+- Ways found with 35 ms: 49 of 50 are used (09_06, a run, broke off after 0.7 s). Before any practice 259 of 563 tries are still at it after five seconds
+  and 21 of 49 motions work from their very beginning. Standing and walking alone: 50 of 80, where 55 ms had 15.
+- Reflexes that learned again without throws: no better balance (51 and 49 of 80), and they fall harder (60 hard hits of the head in 300 falls, the old ones 16).
+  So the old ones stay. Falling well can't be learned without ever falling. **Open:** let them fall by themselves, on something soft, instead of being thrown.

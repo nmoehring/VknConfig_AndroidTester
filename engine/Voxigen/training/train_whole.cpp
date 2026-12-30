@@ -208,7 +208,7 @@ int main(int count, char **args)
     {
         Brain b;
         const bool has = read(b, args[2]) && fits(b), reflexes = born && !std::getenv("NOREFLEX");
-        int all = 0, all_ = 0;
+        int all = 0, all_ = 0, begun = 0;
         double rests = 0, bumps = 0, stiff = 0;
         int gave = 0;
         for (const Lesson &l : lessons)
@@ -217,6 +217,7 @@ int main(int count, char **args)
             const double ends = std::min(l.motion.loops ? 12.0 : l.motion.seconds, l.ends);
             const int many = std::max(4, static_cast<int>(ends * 2));
             int kept = 0, gives = 0;
+            bool first = false;
             double peace = 0, bump = 0, still = 0;
             std::mutex lock;
             crew.each(many, [&](int i)
@@ -246,14 +247,15 @@ int main(int count, char **args)
                     if (length(r.parts[0].spin) > 1) ++turning, stuck += limbs < 0.35 * length(r.parts[0].spin);
                 }
                 const std::lock_guard g{lock};
+                first |= !i && rested < 0;
                 if (rested < 0) ++kept; else ++gives, peace += calm, bump += harm, still += turning ? static_cast<double>(stuck) / turning : 0;
             });
-            std::printf("DOES %s: %d of %d still at it", l.name.c_str(), kept, many);
+            std::printf("DOES %s: %d of %d still at it%s", l.name.c_str(), kept, many, first ? ", from the beginning too" : "");
             if (gives) std::printf(", the others rest %.2f well, bump %.2f, stiff as a board %.0f%% of the time they tip", peace / gives, bump / gives, 100 * still / gives);
             std::puts(gives && still / gives > 0.6 ? "  LOOK INTO: freezes" : "");
-            all += many, all_ += kept, gave += gives, rests += peace, bumps += bump, stiff += still;
+            begun += first, all += many, all_ += kept, gave += gives, rests += peace, bumps += bump, stiff += still;
         }
-        std::printf("DOES all: %d of %d still at it, the others rest %.2f well, bump %.2f, stiff %.0f%%\n", all_, all, rests / std::max(1, gave), bumps / std::max(1, gave), 100 * stiff / std::max(1, gave)), std::fflush(stdout);
+        std::printf("DOES all: %d of %d still at it, %d of %zu from the beginning, the others rest %.2f well, bump %.2f, stiff %.0f%%\n", all_, all, begun, lessons.size(), rests / std::max(1, gave), bumps / std::max(1, gave), 100 * stiff / std::max(1, gave)), std::fflush(stdout);
     }
     if (std::getenv("UP")) // Shoved to all sides in every half second: who is still on their feet three seconds later, and who has gone on to the end?
     {
