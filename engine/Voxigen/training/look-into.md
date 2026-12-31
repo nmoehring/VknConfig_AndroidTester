@@ -446,3 +446,7 @@ Hands almost entirely by reflex: push the hand in, the fingers wrap around until
 - The sky is worked out from sunlight going through air (scattering, ozone), so sunrise, day, sunset come by themselves. The purple of dusk and the night's blue are helped along by hand. Clouds: a layer round a planet, marched a few rows a frame into a panorama; damp and dry air as slowly changing noise (not yet a real weather). Mesas stand in the haze. The ground falls away (small planet).
 - To do in the app: mountains are painted behind the fog and never touched by it; use the same sky; fog lies low, so tops stick out when seen from above.
 - Clothes: one surface, corners near a seam follow both parts, slight parts (neck slices) are bridged. A garment is what touches and is of one material.
+- Darkness is a colour, everywhere and by default (also on this page now): own colour, red, purple, blue; never black, so it works on glasses. Whatever stands before the sun (a mesa, a cloud) takes its light away. To do in the app: the same sky.
+
+## Old skills (Nathan, 31 December)
+Learning something new wears old skills down; going back to them brings them back, and may make one network that is hardier and does double and triple duty. So every merge looks at the old skills again (a third of what it is shown), and is tested on all of them, not only on the new one.

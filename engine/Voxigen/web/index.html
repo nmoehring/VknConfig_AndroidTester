@@ -44,9 +44,19 @@ const NOISE = `
 float hash3(vec3 p) { p = fract(p*.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y)*p.z); }
 float noise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); 
  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+// Darkness is never black, which glasses that you see through can't show. It is a colour: the darker, the further it goes from a thing's own colour to red, to purple, to blue
+const DARK = `
+uniform float dark_, vis;
+vec3 darken(vec3 base, float d) { vec3 hue = d < .64 ? mix(vec3(1.0, .13, .10), vec3(.40, .07, .62), smoothstep(.32, .64, d)) : mix(vec3(.40, .07, .62), vec3(.03, .10, .66), smoothstep(.64, .96, d));
+ return mix(base, (.10 + 1.25*dot(base, vec3(.30, .55, .15)))*hue, mix(.60, .88, smoothstep(0.0, .5, dark_))*smoothstep(.02, .34, d))*mix(1.15, .42, d); }
+// How dark it is where that much of the sun gets, and the sky is that open. By day, shade stops at red and purple. Blue is for the night
+float darkness(float lit, float open, vec3 n, float high) { float d = (1.0 - min(lit*vis/clamp(high*.95, .2, .38), 1.0))*(.90 - .10*n.y)*mix(1.0, .82, open); return clamp(mix(dark_, 1.0, d*mix(.62, 1.0, smoothstep(0.0, .28, dark_))), 0.0, 1.0); }
+vec3 shows(vec3 base, float lit, float open, vec3 n, float high, vec3 sunlight, float far) { float d = darkness(lit, open, n, high); vec3 warm = sunlight/max(.2, max(sunlight.r, max(sunlight.g, sunlight.b)));
+ vec3 c = darken(base, d)*mix(vec3(1), warm*1.18, min(lit*3.0, 1.0)*vis*(1.0 - dark_*.6))*mix(.72, 1.0, open)*(.86 + .34*lit*vis);
+ return mix(c, mix(vec3(.150, .050, .300), vec3(.052, .090, .400), smoothstep(.50, .76, dark_))*(.55 + .6*dot(base, vec3(.33))), smoothstep(.34, .76, dark_)*mix(.45, .92, smoothstep(60.0, 420.0, far))); }`;
 const AIR = `
-uniform vec3 eye, sun, sunColor, skyHigh, skyLow; uniform float round_; uniform sampler2D skyTex; ${PANO}
-vec3 horizon(vec3 dir) { return opens(texture(skyTex, onSky(normalize(vec3(dir.x, .012, dir.z)))).rgb); }
+uniform vec3 eye, sun, sunColor, skyHigh, skyLow; uniform float round_, haze_; uniform sampler2D skyTex; ${PANO} ${DARK}
+vec3 horizon(vec3 dir) { return mix(darken(vec3(.30), .30 + .62*dark_)*.62, opens(texture(skyTex, onSky(normalize(vec3(dir.x, .012, dir.z)))).rgb), haze_); } // Air in front of things only shines while the sun is on it
 vec3 throughAir(vec3 c, vec3 at) { vec3 way = at - eye; float far = length(way); return mix(c, horizon(way), .82*(1.0 - exp(-pow(far/620.0, 2.0)))); }`;
 const FULL = `#version 300 es
 precision highp float; uniform vec3 side, up, ahead; uniform vec2 lens; out vec3 way; out vec2 q; void main(){ vec2 p = vec2(gl_VertexID == 1, gl_VertexID == 2)*4.0 - 1.0; q = p*.5 + .5; way = ahead + side*p.x*lens.x + up*p.y*lens.y; gl_Position = vec4(p, .9999, 1); }`;
@@ -63,7 +73,7 @@ void main(){ vec3 d = fromSky(q); d.y = max(d.y, .003); d = normalize(d); vec3 p
   vec3 left = exp(-(RAY*(deep.x + sees.x) + MIE*1.1*(deep.y + sees.y) + OZONE*(deep.z + sees.z))); ray += left*m.x*ds; mie += left*m.y*ds; }
  float g = .76; vec3 c = 22.0*(ray*RAY*.0597*(1.0 + mu*mu) + mie*MIE*.119*(1.0 - g*g)*(1.0 + mu*mu)/((2.0 + g*g)*pow(1.0 + g*g - 2.0*g*mu, 1.5)) + ray*(RAY*.034 + vec3(.0, .00004, .00022)));
  c *= bright; c *= mix(vec3(1), vec3(.84, .94, 1.13), smoothstep(.05, .4, real.y)*(1.0 - d.y)); // Light that bounced many times in the air is bluer than one bounce tells
- { float low = smoothstep(.42, .02, real.y)*smoothstep(-.10, .0, real.y), near = .5 + .5*dot(normalize(vec2(d.x, d.z)), normalize(real.xz)); c *= mix(vec3(1), mix(vec3(.34, .40, .62), vec3(1), pow(near, 5.0)), low*smoothstep(.75, .0, d.y)); } // Low sun: the fire is on its side of the sky
+ { float low = smoothstep(.42, .02, real.y)*smoothstep(-.10, .0, real.y), near = .5 + .5*dot(normalize(vec2(d.x, d.z)), normalize(real.xz)); c *= mix(vec3(1), mix(vec3(.34, .40, .62), vec3(1), pow(near, 5.0)), low*smoothstep(.75, .0, d.y)); c *= mix(vec3(1), vec3(1.12, .50, .46), smoothstep(.10, -.03, real.y)*smoothstep(-.25, -.08, real.y)*smoothstep(.55, .0, d.y)); } // Low sun: the fire is on its side of the sky
  // Dust far up is still in red light when the ground has none, before the blue: that is the purple between sunset and night
  float dusk = smoothstep(.06, -.035, real.y)*smoothstep(-.235, -.085, real.y), side_ = .5 + .5*dot(normalize(vec2(d.x, d.z)), normalize(real.xz)); c += vec3(.250, .072, .265)*dusk*(.35 + .65*side_)*(.30 + .70*exp(-pow((d.y - .22)*2.4, 2.0)))*mix(1.0, smoothstep(-.02, .30, d.y), side_*smoothstep(-.12, -.01, real.y)); // First above, with the red still low over the sun
  float after = smoothstep(-.06, -.17, real.y); c += vec3(.0045, .0095, .0330)*(.35 + after)*(1.35 - .7*d.y); // And the blue of the night
@@ -107,7 +117,7 @@ void main(){ vec3 d = normalize(way); float e = asin(d.y); if (retro > .5) { vec
  // Mesas, one row behind another, and the air in front of them
  vec2 ring = vec2(cos(atan(d.z, d.x)), sin(atan(d.z, d.x))); vec3 haze = horizon(d); float low_ = smoothstep(.35, .06, real.y); haze *= 1.0 - .30*low_; // Against a low sun they are dark shapes
  for (int j = 0; j < 3; j++) { float z = float(j)*17.0 + 3.0, big = noise3(vec3(ring*(2.6 + float(j)*1.3) + z, 1.0)), steps = big*5.0, flat_ = (floor(steps) + smoothstep(.72, 1.0, fract(steps)))/5.0, crumbs = noise3(vec3(ring*(38.0 + 12.0*float(j)) + z, 2.0));
-  float top = (j == 0 ? .085 : j == 1 ? .060 : .030)*flat_*flat_*1.5 + .006*crumbs - .012*float(j) - .002; if (e < top) { float low = clamp((top - e)/.05, 0.0, 1.0), rock = noise3(vec3(ring*70.0 + z, e*(j == 2 ? 240.0 : 320.0))); vec3 out_ = normalize(vec3(-d.x, .55, -d.z) + vec3(crumbs - .5, 0, .5 - crumbs)); vec3 hill = vec3(.36, .19, .17)*(.7 + .6*rock)*(dim*1.1 + sunColor*max(dot(out_, sun), 0.0)*.9); c = mix(hill, haze, ((j == 0 ? .74 : j == 1 ? .60 : .42) + .22*low*(1.0 - .3*float(j)))*(1.0 - .34*low_)); } }
+  float top = (j == 0 ? .085 : j == 1 ? .060 : .030)*flat_*flat_*1.5 + .006*crumbs - .012*float(j) - .002; if (e < top) { float low = clamp((top - e)/.05, 0.0, 1.0), rock = noise3(vec3(ring*70.0 + z, e*(j == 2 ? 240.0 : 320.0))); vec3 out_ = normalize(vec3(-d.x, .55, -d.z) + vec3(crumbs - .5, 0, .5 - crumbs)); vec3 hill = shows(vec3(.30, .15, .12)*(.7 + .6*rock), max(dot(out_, sun), 0.0), .8, vec3(0), sun.y, sunColor, 240.0); c = mix(hill, haze, ((j == 0 ? .74 : j == 1 ? .60 : .42) + .22*low*(1.0 - .3*float(j)))*(1.0 - .34*low_)); } }
  c = sqrt(c/(1.0 + c*.28)); o = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453) - .5)/255.0, 1); if (retro > .5) o.rgb = floor(o.rgb*26.0 + .5)/26.0; }`;
 const VERT = `#version 300 es
 precision highp float;
@@ -121,8 +131,10 @@ void main(){ int p = int(whose.x), t = int(whose.y), s = int(side); float part =
  vec3 l = retro > .5 ? out_ : lies.xyz; n = own(mix(turned(turn[p], l), turned(turn[t], l), part)); open = lies.w; c = colour*colour; world = w; vec2 far = w.xz - eye.xz; w.y -= dot(far, far)*round_; gl_Position = view*vec4(w, 1); }`;
 const LIT = `#version 300 es
 precision highp float; in vec3 c, n, world; in float open; out vec4 o; uniform float shade, dusk; uniform vec3 dim; ${AIR}
-void main(){ if (shade > .5) { o = vec4(.05, .05, .14, .46*dusk); return; } vec3 m = normalize(n); float dark = clamp(open, 0.0, 1.0), sees = mix(.38, 1.0, dark); vec3 to = normalize(eye - world); // Creases see less of the sky. Then light from the grass below, and the sky along his edges
- vec3 l = dim*(.80 + .34*m.y)*sees + sunColor*max(dot(m, sun), 0.0)*.98*mix(.55, 1.0, dark) + vec3(.20, .28, .10)*.35*max(-m.y, 0.0)*sees + skyLow*.16*pow(1.0 - max(dot(m, to), 0.0), 6.0)*sees; vec3 d = throughAir(c*l, world); o = vec4(sqrt(d/(1.0 + d*.28)), 1); }`;
+void main(){ if (shade > .5) { vec3 g = vec3(.13, .27, .035)*1.35; float d = darkness(sun.y, 1.0, vec3(0, 1, 0), sun.y); o = vec4(mix(vec3(1), sqrt(darken(g, mix(d, max(d, mix(.62, 1.0, smoothstep(0.0, .28, dark_))*.96), vis))/darken(g, d)), mix(.72, 1.0, vis)*dusk), 1); return; } // A shadow goes to purple, not to black
+ vec3 m = normalize(n), to = normalize(eye - world); float o_ = clamp(open, 0.0, 1.0), far = length(eye - world); // Creases see less of the sky
+ vec3 l = shows(c*.92, max(dot(m, sun), 0.0), o_, m, sun.y, sunColor, far); l += skyLow*.13*pow(1.0 - max(dot(m, to), 0.0), 6.0)*o_; // And the sky along his edges
+ vec3 d = throughAir(l, world); o = vec4(sqrt(d/(1.0 + d*.28)), 1); }`;
 const GROUND = `#version 300 es
 precision highp float; layout(location=0) in vec4 strip; layout(location=1) in float jump; uniform mat4 view; uniform vec3 eye; uniform float round_; out vec3 world; out float w;
 void main(){ int k = gl_VertexID % 6, seg = gl_VertexID/6; bool wall = seg >= 20; if (wall) seg -= 20; vec2 q = vec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5); float s = float(seg) + q.y - 10.0; // Fine near him, coarse far away
@@ -133,7 +145,7 @@ float grain(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
 void main(){ vec3 m = normalize(cross(dFdx(world), dFdy(world))); if (dot(m, eye - world) < 0.0) m = -m; vec2 q = floor(world.xz); float g = grain(mod(q, 971.0)), big = grain(mod(floor(world.xz/7.0), 973.0)), far = length(world - eye);
  vec3 grass = mix(vec3(.27, .46, .16), vec3(.44, .58, .22), g*.6 + big*.4); if (g > .985) grass = big > .5 ? vec3(.93, .62, .72) : vec3(.96, .86, .52); // Flowers
  vec3 c = w > .5 ? mix(vec3(.30, .18, .13), vec3(.40, .25, .17), grain(floor(vec2(world.z, world.y*3.0)))) : grass; c = mix(c, w > .5 ? c : vec3(.355, .52, .19), smoothstep(60.0, 130.0, far));
- c = throughAir(c*c*1.5*(dim + sunColor*max(dot(m, sun), 0.0)), world); o = vec4(sqrt(c/(1.0 + c*.28)), 1); }`;
+ c = throughAir(shows(c*c*1.35, max(dot(m, sun), 0.0), mix(.55, 1.0, vis), m, sun.y, sunColor, far), world); o = vec4(sqrt(c/(1.0 + c*.28)), 1); }`;
 const EYEAT = `#version 300 es
 precision highp float; uniform mat4 view; uniform vec4 ball; uniform vec3 eye; out vec3 world; void main(){ vec2 c = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4, gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5)*2.0 - 1.0; vec3 to = normalize(eye - ball.xyz), a = normalize(cross(to, vec3(.03, 1, .02))), b = cross(a, to); world = ball.xyz + (a*c.x + b*c.y)*ball.w*1.12 + to*ball.w; gl_Position = view*vec4(world, 1); }`;
 const EYE = `#version 300 es
@@ -142,7 +154,7 @@ void main(){ vec3 way = normalize(world - eye), from = eye - ball.xyz; float b =
  vec3 at = eye + way*(-b - sqrt(d)), n = (at - ball.xyz)/ball.w, own = transpose(mat3(head))*n; if (own.x < .15) discard; float off = acos(clamp(dot(own, gaze), -1.0, 1.0)), soft = .7*fwidth(off);
  vec3 c = mix(vec3(.80, .77, .74), vec3(.62, .36, .34), smoothstep(.55, 1.25, off)*.6), iris = vec3(.36, .58, .36); c = mix(c, iris*iris*(.75 - 1.1*clamp(own.y - gaze.y, -.5, .5)), 1.0 - smoothstep(.6 - soft, .6 + soft, off)); c = mix(c, vec3(.012, .008, .02), 1.0 - smoothstep(.31 - soft, .31 + soft, off));
  float lid = mix(.60, -.85, closed) + .10*gaze.y - .16*own.z*own.z, low = -.72, e = fwidth(own.y); c *= mix(.42, 1.0, smoothstep(0.0, .42, lid - own.y)); float shut = max(smoothstep(lid - e, lid + e, own.y), smoothstep(low + e, low - e, own.y)); vec3 skin = vec3(.76, .51, .33); skin *= skin; skin = mix(skin*.86, vec3(.02, .012, .02), (1.0 - smoothstep(0.0, .16, own.y - lid))*step(lid - e, own.y)); c = mix(c, skin, shut);
- c = c*(dim*1.1 + sunColor*(.25 + .55*max(dot(n, sun), 0.0))); vec3 lamp = normalize(sun + mat3(head)*vec3(.9, .35, 0)*.9); c = mix(c, vec3(1, .98, .94), min(1.0, dim.g*3.6)*smoothstep(.955, .975, dot(n, normalize(lamp - way*.6)))*(1.0 - shut)); o = vec4(sqrt(max(c, 0.0)), 1); vec4 clip = view*vec4(at, 1); gl_FragDepth = clip.z/clip.w*.5 + .5; }`;
+ c = shows(c, max(dot(n, sun), .12), .8, n, sun.y, sunColor, 66.0); vec3 lamp = normalize(sun + mat3(head)*vec3(.9, .35, 0)*.9); c = mix(c, vec3(1, .98, .94), min(1.0, dim.g*3.6)*smoothstep(.955, .975, dot(n, normalize(lamp - way*.6)))*(1.0 - shut)); o = vec4(sqrt(max(c, 0.0)), 1); vec4 clip = view*vec4(at, 1); gl_FragDepth = clip.z/clip.w*.5 + .5; }`;
 const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c*4+r] += a[k*4+r]*b[c*4+k]; return o; };
 let retro = false, held = false, steer = 0, behind = false, heading, yaw = .95, pitch = 0.05, many = 1, flat = false;
@@ -160,7 +172,7 @@ const run = m => {
   const wx = m._wayX(), wz = m._wayZ(), programs = { man: program(VERT, LIT), land: program(GROUND, LAND), sky: program(FULL, SKY), scatter: program(FULL, SCATTER), clouds: program(FULL, CLOUDS), eye: program(EYEAT, EYE) }, U = {};
   for (const [k, p] of Object.entries(programs)) { U[k] = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); U[k][name] = gl.getUniformLocation(p, name); } }
   // What the sky says about the light on everything below it: the same air, worked out for one way
-  const LIGHT = { hour: 10.5, when: 700 }, unit3 = v => { const l = Math.hypot(...v); return v.map(q => q/l); }, soft = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a)/(b - a))); return k*k*(3 - 2*k); };
+  const LIGHT = { hour: 10.5, when: 700, cloud: 0 }, unit3 = v => { const l = Math.hypot(...v); return v.map(q => q/l); }, soft = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a)/(b - a))); return k*k*(3 - 2*k); };
   const RG = 6360, RT = 6420, RAY = [.0058, .0135, .0331], OZ = [.00065, .00188, .000085], MIE = .0040;
   const leaves = (p, d, r) => { const b = p[0]*d[0] + p[1]*d[1] + p[2]*d[2], c = p[0]**2 + p[1]**2 + p[2]**2 - r*r, h = b*b - c; return h < 0 ? -1 : -b + Math.sqrt(h); };
   const through = (p, d) => { const n = 24, far = leaves(p, d, RT)/n, m = [0, 0, 0]; for (let i = 0; i < n; i++) { const q = p.map((v, k) => v + d[k]*far*(i + .5)), h = Math.max(-.5, Math.hypot(...q) - RG); m[0] += Math.exp(-h/8)*far; m[1] += Math.exp(-h/1.2)*far; m[2] += Math.max(0, 1 - Math.abs(h - 25)/15)*far; } return RAY.map((v, k) => Math.exp(-(v*m[0] + MIE*1.1*m[1] + OZ[k]*m[2]))); };
@@ -171,7 +183,15 @@ const run = m => {
     const m = soft(.02, .12, moon[1])*soft(-.08, -.19, high); LIGHT.sun = m > 0 && high < -.05 ? moon : [real[0], Math.max(real[1], .07), real[2]]; { const l = Math.hypot(...LIGHT.sun); LIGHT.sun = LIGHT.sun.map(v => v/l); }
     LIGHT.sunColor = seen.map((v, k) => v*day*1.22 + [.11, .15, .25][k]*m); LIGHT.cloudSun = high < -.055 ? [.10*m, .13*m, .20*m] : clouds.map(v => v*(1.75 + .5*dusk)); LIGHT.cloudWay = high < -.055 ? LIGHT.sun : real;
     const low = soft(-.14, .30, high), glow = soft(-.12, .0, high)*(1 - soft(.05, .35, high)), purple = soft(.05, -.04, high)*soft(-.235, -.09, high); LIGHT.dim = [.024 + .235*low + .14*glow + .060*purple, .030 + .282*low + .055*glow + .012*purple, .115 + .31*low + .07*glow + .085*purple]; // What comes from the whole of the sky
-    LIGHT.high = [.13*low, .30*low, .62*low + .02]; LIGHT.low = [.03 + .62*low + .3*glow, .04 + .66*low + .06*glow, .09 + .72*low]; LIGHT.dusk = .35 + .65*Math.max(day, m); };
+    LIGHT.high = [.13*low, .30*low, .62*low + .02]; LIGHT.low = [.03 + .62*low + .3*glow, .04 + .66*low + .06*glow, .09 + .72*low]; LIGHT.dusk = .35 + .65*Math.max(day, m);
+    const toDay = soft(.02, .34, high), toNight = soft(.03, -.20, high); LIGHT.dark = .16*(1 - toDay)*(1 - toNight) + .74*toNight;
+    // What stands before the sun takes its light away: a mesa, or a cloud
+    const behind = high < -.05 ? 1 : soft(-.045, .035, Math.asin(high) - mesa(Math.atan2(real[2], real[0]))), sees = behind*(1 - .5*LIGHT.cloud); LIGHT.vis = LIGHT.vis === undefined ? sees : LIGHT.vis + (sees - LIGHT.vis)*.06; LIGHT.haze = soft(-.03, .13, high)*(.35 + .65*behind); LIGHT.behind = behind;
+    LIGHT.sunColor = LIGHT.sunColor.map(v => v*(high < -.05 ? 1 : .15 + .85*LIGHT.vis)); };
+  // How high the mesas stand there, the same as in the sky's own program
+  const fr = v => v - Math.floor(v), h3 = (x, y, z) => { x = fr(x*.1031); y = fr(y*.1031); z = fr(z*.1031); const q = x*(z + 31.32) + y*(y + 31.32) + z*(x + 31.32); x += q; y += q; z += q; return fr((x + y)*z); };
+  const n3 = (x, y, z) => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), s = v => v*v*(3 - 2*v), a = s(x - X), b = s(y - Y), c = s(z - Z), m = (p, q, k) => p + (q - p)*k; return m(m(m(h3(X, Y, Z), h3(X+1, Y, Z), a), m(h3(X, Y+1, Z), h3(X+1, Y+1, Z), a), b), m(m(h3(X, Y, Z+1), h3(X+1, Y, Z+1), a), m(h3(X, Y+1, Z+1), h3(X+1, Y+1, Z+1), a), b), c); };
+  function mesa(a) { let top = 0; for (let j = 0; j < 3; j++) { const z = j*17 + 3, k = 2.6 + j*1.3, t = n3(Math.cos(a)*k + z, Math.sin(a)*k + z, 1 + z*0)*5, f = fr(t), g = Math.max(0, Math.min(1, (f - .72)/.28)), flat_ = (Math.floor(t) + g*g*(3 - 2*g))/5; top = Math.max(top, [.085, .060, .030][j]*flat_*flat_*1.5 - .012*j); } return top; }
   lights();
   const faces = m._cubesMany(), first = m._coarseMany(), data = m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + faces*28), mids = m.HEAPF32.slice(m._middlesAt() >> 2, (m._middlesAt() >> 2) + n*3), balls = m.HEAPF32.slice(m._eyesAt() >> 2, (m._eyesAt() >> 2) + 10);
   const attr = (i, k, stride, off, each = 0) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(i, each); };
@@ -189,7 +209,8 @@ const run = m => {
   // The clouds are worked out a few rows at a time, and the sky slowly goes over from the last ones to the next
   const paints = (t, rows) => { gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(none);
     if (whole < 1 || ++turn_ % 4 === 0) { const u = U.scatter; gl.useProgram(programs.scatter); gl.bindFramebuffer(gl.FRAMEBUFFER, air.f); gl.viewport(0, 0, air.w, air.h); gl.uniform3f(u.real, ...LIGHT.real); gl.uniform1f(u.bright, LIGHT.bright); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-    { const s = skies[fresh], u = U.clouds; gl.useProgram(programs.clouds); bind(0, air.x); gl.uniform1i(u.skyTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.viewport(0, 0, s.w, s.h); if (row === 0) begunAt = LIGHT.when; gl.uniform3f(u.sun, ...LIGHT.cloudWay); gl.uniform3f(u.sunColor, ...LIGHT.cloudSun); gl.uniform3f(u.dim, ...LIGHT.dim); gl.uniform1f(u.when, begunAt); gl.uniform1f(u.damp, .455); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, row, s.w, rows); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); row += rows; if (row >= s.h) { row = 0; fresh = (fresh + 1) % 3; whole++; } }
+    { const s = skies[fresh], u = U.clouds; gl.useProgram(programs.clouds); bind(0, air.x); gl.uniform1i(u.skyTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, s.f); gl.viewport(0, 0, s.w, s.h); if (row === 0) begunAt = LIGHT.when; gl.uniform3f(u.sun, ...LIGHT.cloudWay); gl.uniform3f(u.sunColor, ...LIGHT.cloudSun); gl.uniform3f(u.dim, ...LIGHT.dim); gl.uniform1f(u.when, begunAt); gl.uniform1f(u.damp, .455); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, row, s.w, rows); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); row += rows; if (row >= s.h) { // And is there a cloud before the sun?
+        const e = Math.asin(Math.max(0, LIGHT.cloudWay[1])), x = Math.floor((Math.atan2(LIGHT.cloudWay[2], LIGHT.cloudWay[0])/6.28318 + .5)*s.w) % s.w, y = Math.min(s.h - 1, Math.floor(Math.sqrt((e + .1)/1.6708)*s.h)), px = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); LIGHT.cloud = px[3]/255; row = 0; fresh = (fresh + 1) % 3; whole++; } }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.BLEND); };
   m._people(many);
   let was = null, now = null, due = 0, last = performance.now(), cost = 0, brain = 0, speed = 1, seen = [0, 11, 0];
@@ -219,7 +240,7 @@ const run = m => {
     const back = 66 + Math.min(40, many*2.5), f = [-Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch)], s = [Math.cos(yaw), 0, -Math.sin(yaw)], up = [s[1]*f[2]-s[2]*f[1], s[2]*f[0]-s[0]*f[2], s[0]*f[1]-s[1]*f[0]], eye = seen.map((v, k) => v - f[k]*back), d = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
     const see = new Float32Array([s[0], up[0], -f[0], 0, s[1], up[1], -f[1], 0, s[2], up[2], -f[2], 0, -d(s, eye), -d(up, eye), d(f, eye), 1]), g = 1/Math.tan(.26*Math.max(1, .62*H/W + .55)), view = mul(new Float32Array([g*H/W, 0, 0, 0, 0, g, 0, 0, 0, 0, -1.002, -1, 0, 0, -4, 0]), see);
     const sun = LIGHT.sun, bends = (x, z) => ((x - eye[0])**2 + (z - eye[2])**2)*ROUND;
-    const use = k => { const u = U[k]; gl.useProgram(programs[k]); if (u.view) gl.uniformMatrix4fv(u.view, false, view); if (u.eye) gl.uniform3f(u.eye, ...eye); if (u.sun) gl.uniform3f(u.sun, ...sun); if (u.round_) gl.uniform1f(u.round_, ROUND); if (u.skyTex) gl.uniform1i(u.skyTex, 0); for (const [n, v] of [['sunColor', LIGHT.sunColor], ['dim', LIGHT.dim], ['skyHigh', LIGHT.high], ['skyLow', LIGHT.low]]) if (u[n]) gl.uniform3f(u[n], ...v); return u; };
+    const use = k => { const u = U[k]; gl.useProgram(programs[k]); if (u.view) gl.uniformMatrix4fv(u.view, false, view); if (u.eye) gl.uniform3f(u.eye, ...eye); if (u.sun) gl.uniform3f(u.sun, ...sun); if (u.round_) gl.uniform1f(u.round_, ROUND); if (u.dark_) gl.uniform1f(u.dark_, LIGHT.dark); if (u.vis) gl.uniform1f(u.vis, LIGHT.vis); if (u.haze_) gl.uniform1f(u.haze_, LIGHT.haze); if (u.skyTex) gl.uniform1i(u.skyTex, 0); for (const [n, v] of [['sunColor', LIGHT.sunColor], ['dim', LIGHT.dim], ['skyHigh', LIGHT.high], ['skyLow', LIGHT.low]]) if (u[n]) gl.uniform3f(u[n], ...v); return u; };
     bind(0, air.x); bind(1, skies[(fresh + 1) % 3].x); bind(2, skies[(fresh + 2) % 3].x); gl.activeTexture(gl.TEXTURE0);
     // Sky
     { const u = use('sky'); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); gl.uniform1i(u.cloudA, 1); gl.uniform1i(u.cloudB, 2); gl.uniform1f(u.mix_, row/640); gl.uniform1f(u.t, t/1000 % 100000); gl.uniform1f(u.night, LIGHT.night); gl.uniform3f(u.real, ...LIGHT.real); gl.uniform3f(u.moon, ...LIGHT.moon); gl.uniform3f(u.flash, ...LIGHT.flash); gl.uniform3f(u.side, ...s); gl.uniform3f(u.up, ...up); gl.uniform3f(u.ahead, ...f); gl.uniform2f(u.lens, W/H/g, 1/g); gl.uniform1f(u.retro, retro ? 1 : 0); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); }
@@ -230,7 +251,7 @@ const run = m => {
       for (let p = 0; p < n; p++) { for (let k = 0; k < 3; k++) parts[p*4+k] = at(i, p, k); let dotted = 0; for (let k = 3; k < 7; k++) dotted += was[(i*n+p)*7+k]*now[(i*n+p)*7+k]; let l = 0; for (let k = 0; k < 4; k++) { const o = (i*n+p)*7+3+k, q = was[o]*(1-a) + now[o]*a*(dotted < 0 ? -1 : 1); turns[p*4+k] = q; l += q*q; } l = Math.sqrt(l); for (let k = 0; k < 4; k++) turns[p*4+k] /= l; }
       const here = place(i), near = Math.hypot(here[0] - eye[0], here[1] - eye[1], here[2] - eye[2]) < 95, who = men[near ? 1 : 0], o = [0, 0], h0 = m._high(here[0]), slope = Math.max(-.2, Math.min(.2, (m._high(here[0] + 1.5) - m._high(here[0] - 1.5))/3));
       const u = use('man'); gl.uniform3fv(u.mid, mids); gl.uniform4fv(u.at, parts); gl.uniform4fv(u.turn, turns); gl.uniform4f(u.lane, wx, wz, ...o); gl.uniform4f(u.floor_, h0, slope, here[0], 0); gl.bindVertexArray(body); gl.uniform1f(u.retro, retro ? 1 : 0); gl.uniform1f(u.unit, unit);
-      if (!pass) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform1f(u.shade, 1); gl.uniform1f(u.dusk, LIGHT.dusk); gl.depthMask(false); draw(men[0]); gl.depthMask(true); gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); continue; }
+      if (!pass) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform1f(u.shade, 1); gl.uniform1f(u.dusk, LIGHT.dusk*LIGHT.vis); gl.blendFunc(gl.ZERO, gl.SRC_COLOR); gl.depthMask(false); draw(men[0]); gl.depthMask(true); gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); continue; }
       gl.uniform1f(u.shade, 0); draw(who);
       if (!near) continue;
       const e = use('eye'), look = looks[i] ??= { gaze: [1, 0, 0], next: 0, blink: t + Math.random()*3000 }; gl.bindVertexArray(none);
