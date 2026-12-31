@@ -138,6 +138,8 @@ namespace voxigen
             bool slides{false}; ///< It is not held now, but rubs
             double ball{0};     ///< How round it is: at is the middle of a ball that wide from there. It rolls over the ground, and only holds against sliding.
             double rolls{0};    ///< And how wide the ball is that really rolls along, as a knee does. 0: the middle of it stays above the same place.
+            double left{1e30};  ///< How high it was when the ground last let go of it, so that whatever has pressed it down since is stopped too
+            double soft{0};     ///< From 1, when it has just hit the ground hard, to 0: soles and flesh give, and take the bounce out of it. Whoever stands, stands on hard ground
             double give{1};     ///< How much of the way out it is pushed at once. Below 1 it gives a little, like fingers.
             double rubbed{0};   ///< What that took in the last frame: how hard it was held back, times how far it went
         };

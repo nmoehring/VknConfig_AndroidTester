@@ -338,3 +338,17 @@ Standing on for 0.7 s more: 0 of 12. He leans further and further to one side wi
 NEXT: hand over to the balance of standing once he is slow enough; a real step; FLUID from the push-off on.
 Senses: stones on hairs can't tell tilting from jolts, canals feel turning, neck tells head from body, and the trunk has its own sense of gravity (Mittelstaedt, near the last ribs). Ours is at the hips, so it is that one.
 Expected weightlessness is calm, unexpected is alarm: arms out, make ready to land.
+
+### The first cure for the trampoline was a mattress (30 December, 23:00)
+On the ground of 19:00 (LETS_OUT=1 then) feet sank in by half a voxel and nobody could stand: 1.3 s, against 10 s on the old one. What joints pressed down after a push was never given back. Now:
+- `Corner::left`: ground holds a foot where it stopped it. Sinks 0.02, stands 10 s. But that alone bounces again (50 %).
+- `Corner::soft`: whoever comes down faster than 8 (HARDLY) has soles that give for 0.4 s (SOFT), less and less so. Up again after landing at 35: 5.3, where the old ground gave 17.5 and the recording has about 5.
+- Flock (eight at once, for practice on GitHub) has `left` and NOT YET `soft`. Do that before any practice there.
+Learned anew (LETS_OUT=1 WEIGHS=1): walk 12 of 12 a minute, body 0.72, head 0.38. Push-off 12 of 12. Hop as long as the recording 9 of 12 (6 before), and 0.7 s more 2 of 12 (0 before).
+**Handover** (STANDS in walk_whole.cpp): standing takes over from the hop, more in each moment, tried from 1.80 to 2.70 s and merged for 0.05 to 0.8 s. 0 of 12 stand on, all fall at about 3.1 s. The merge isn't the matter: after landing the hips are
+2.2 behind the middle of feet that reach 1.8 back. Nobody can stand like that. NEXT: a step to where they are going to fall.
+
+### Senses and expectation (Nathan, 22:00)
+Head: how it turns, tilts, speeds up, gravity from the head, angle to the body. Trunk: gravity. How weightless. Expectation: what a motion makes one feel, next to what is felt. Only the difference alarms, measured against how much it usually differs. A jolt or a sound can alarm as well.
+System: the senses, and expectation as the average and spread of each sense at each moment of a motion, gathered while it is practised. Network: learns to predict the next moment of its senses from what it does; the system's table guides that until its own guess is better, then fades (as strings do).
+Three steps up: ignore, turn towards it (curious), startle. Sounds: how sudden, how loud, from where, how unlike anything known.

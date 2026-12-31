@@ -385,6 +385,50 @@ int main(int count, char **args)
             if (!ROUND) { const auto [whole, got, stands, leans, recorded] = begins(0.2); std::printf("  AS LONG AS THE RECORDING: %d of 12\n", recorded); std::printf("  FROM THE BEGINNING: %d of 12 do all of it, %.0f%% on average, %d still up two seconds later, hips tilt %.0f degrees more than they should at most\n", whole, 100 * got, stands, leans); }
             if (ROUND) std::printf("  A MINUTE: %d of 12 walk all of it, %.1f s and %.0f steps' length on average\n", stay, lasts, far);
         }
+        // From one thing they can do to the next: the balance of standing (still_whole.cpp, WHEN at the end of this motion) takes over, a little more in each moment
+        if (const char *with = std::getenv("STANDS"); with && !ROUND)
+        {
+            Whole &b = one;
+            b.place(0, 0, 0, l.motion.seconds), b.waits(true), b.within(true), b.guide({}, 0.1);
+            for (int t = 0; t < 150; ++t) b.act(calm.data());
+            b.guide({}, 0);
+            const Whole::Kept rest = b.keep();
+            const std::vector<float> rests = b.state();
+            b.waits(false);
+            Table k{M, S + 1};
+            std::ifstream{with, std::ios::binary}.read(reinterpret_cast<char *>(k.v.data()), static_cast<std::streamsize>(8 * k.v.size()));
+            const auto off = [&]
+            {
+                std::vector<double> x = b.differs(rests);
+                x.erase(x.begin()), x.erase(x.begin() + 1), x.insert(x.begin(), {0.0, 0.0});
+                const Whole::Kept is = b.keep();
+                for (size_t p = 1; p < static_cast<size_t>(P); ++p) { const Vec3 v = turns::asVector(turns::straight(back(rest.pulls[p]) * is.pulls[p])); x.push_back(v.x), x.push_back(v.y), x.push_back(v.z); }
+                Vec3 mid, was;
+                for (size_t p = 0; p < static_cast<size_t>(P); ++p) if (b.name(p).starts_with("foot")) mid = mid + b.rig().parts[p].at * 0.5, was = was + rest.rig.parts[p].at * 0.5;
+                const Vec3 d = (b.rig().parts[0].at - mid) - (rest.rig.parts[0].at - was);
+                x[0] = d.x * 0.3, x[1] = d.z * 0.3;
+                return x;
+            };
+            const auto goes = [&](int i, double from, double merge, std::ofstream *film)
+            {
+                std::mt19937 r{static_cast<uint32_t>(i + 5)};
+                again(b, start[0]), shoved(b, r, film ? 0 : 0.2);
+                std::vector<float> does = calm;
+                int n = 0;
+                for (; n < static_cast<int>(env("UNTIL", 240)) && b.rig().parts[0].at.y > rest.rig.parts[0].at.y - (n > T - 20 ? 3.5 : 7); ++n)
+                {
+                    if (film) { const std::vector<float> s = b.state(); film->write(reinterpret_cast<const char *>(s.data()), static_cast<std::streamsize>(4 * s.size())); }
+                    const double u = std::clamp((n / 30.0 - from) / merge, 0.0, 1.0), much = u * u * (3 - 2 * u);
+                    answer(feels(b, std::min(n, T - 1)), std::min(n, T - 2), does);
+                    if (much > 0) { const std::vector<double> x = off(); for (int m = 0; m < M; ++m) { double v = k[m][S]; for (int q = 0; q < S; ++q) v += k[m][q] * x[static_cast<size_t>(q)]; does[static_cast<size_t>(m)] = static_cast<float>((1 - much) * does[static_cast<size_t>(m)] + much * std::clamp(v, -1.5, 1.5)); } }
+                    b.act(does.data());
+                }
+                return n;
+            };
+            double top = -1, best_ = 0, long_ = 0;
+            for (double merge : {0.05, 0.4, 0.8}) for (double from = 1.8; from < 2.75; from += 0.15) { int all = 0; double sum = 0; for (int i = 0; i < 12; ++i) { const int n = goes(i, from, merge, nullptr); all += n >= static_cast<int>(env("UNTIL", 240)), sum += n / 360.0; } std::printf("  HANDOVER from %.2f s, merging for %.2f: %d of 12 still stand at %.0f s, up for %.1f s\n", from, merge, all, env("UNTIL", 240) / 30, sum); if (all * 10 + sum > top) top = all * 10 + sum, best_ = from, long_ = merge; }
+            if (const char *to = std::getenv("FILM")) { std::ofstream film{std::string{to} + "-handover", std::ios::binary}; std::printf("  filmed %d moments\n", goes(0, best_, long_, &film)); }
+        }
         if (count > 2) { std::ofstream out{args[2], std::ios::binary}; for (const Table &t : K) out.write(reinterpret_cast<const char *>(t.v.data()), static_cast<std::streamsize>(8 * t.v.size())); }
     }
 }

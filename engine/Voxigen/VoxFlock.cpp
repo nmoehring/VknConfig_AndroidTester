@@ -38,7 +38,7 @@ namespace voxigen
                 const auto of = [&](int i) -> const Rig::Corner & { return (rigs[static_cast<size_t>(i)]->*which)[c]; };
                 Corner &k = to[c];
                 k.part = of(0).part, k.at = eachV([&](int i) { return of(i).at; }), k.hold = eachV([&](int i) { return of(i).hold; });
-                k.pressed = each([&](int i) { return of(i).press; }), k.press = k.rubbed = f(0), k.skin = each([&](int i) { return of(i).skin; }), k.ball = each([&](int i) { return of(i).ball; }), k.rolls = each([&](int i) { return of(i).rolls; }), k.give = each([&](int i) { return of(i).give; });
+                k.pressed = each([&](int i) { return of(i).press; }), k.left = each([&](int i) { return of(i).left; }), k.press = k.rubbed = f(0), k.skin = each([&](int i) { return of(i).skin; }), k.ball = each([&](int i) { return of(i).ball; }), k.rolls = each([&](int i) { return of(i).rolls; }), k.give = each([&](int i) { return of(i).give; });
                 for (int i = 0; i < N; ++i) k.holds[i] = of(i).holds ? -1 : 0, k.slides[i] = of(i).slides ? -1 : 0;
             }
         };
@@ -66,7 +66,7 @@ namespace voxigen
                 {
                     const Corner &k = from[c];
                     Rig::Corner &t = to[c];
-                    t.hold = one(k.hold, i), t.out = one(k.out, i), t.pressed = k.pressed[i], t.press = k.press[i] / static_cast<float>(substeps), t.rubbed = k.rubbed[i], t.holds = k.holds[i], t.slides = k.slides[i], t.was = true;
+                    t.hold = one(k.hold, i), t.out = one(k.out, i), t.left = k.left[i], t.pressed = k.pressed[i], t.press = k.press[i] / static_cast<float>(substeps), t.rubbed = k.rubbed[i], t.holds = k.holds[i], t.slides = k.slides[i], t.was = true;
                 }
             };
             corners(feet, r.feet), corners(rest, r.rest);
@@ -247,9 +247,12 @@ namespace voxigen
         c.holds = in ? c.holds : c.holds & (deep > -0.06f);
         c.slides = in ? c.slides : c.slides & c.holds;
         c.out = {now.x, pick(in, c.ball, now.y), now.z};
+        const F had = c.left;
+        c.left = now.y;
         if (!any(in)) return;
-        const F came = pick(lets > 0, max(f(0), (p.oldAt + turned(p.oldTurn, arm)).y - now.y) + lets * dt, 40 * dt); // As in Rig::pushApart
+        const F came = pick(lets > 0, max(f(0), pick(had < 1e29f, had, (p.oldAt + turned(p.oldTurn, arm)).y) - now.y) + lets * dt, 40 * dt); // As in Rig::pushApart
         const F dt2 = dt * dt, held = this->shove(p, r, {f(0), f(1), f(0)}, min(deep * c.give, came), f(1e30f), in);
+        c.left = (p.at + turned(p.turn, arm)).y;
         c.press += held / dt2;
         met.push_back(Met{c.part, -1, arm, V{}, V{f(0), f(1), f(0)}, held});
         c.hold = pick(in & ~c.holds, p.oldAt + turned(p.oldTurn, arm), c.hold), c.holds |= in;

@@ -485,6 +485,7 @@ namespace voxigen
         }
     }
 
+    static const double HARD = std::getenv("HARDLY") ? std::atof(std::getenv("HARDLY")) : 8, SOFT = std::getenv("SOFT") ? std::atof(std::getenv("SOFT")) : 0.4; // How fast is a hard landing, and for how long it gives
     // Moves a corner that has gone into the ground back out, and holds it there by friction
     void Rig::pushApart(Corner &c, double dt)
     {
@@ -496,7 +497,7 @@ namespace voxigen
         if (deep <= 0)
         {
             c.holds = c.holds && deep > -0.06, c.slides = c.slides && c.holds; // Rests are full of tiny hops
-            c.out = now, c.was = true;
+            c.out = now, c.was = true, c.left = now.y, c.soft = std::max(0.0, c.soft - dt / SOFT);
             return;
         }
         const auto shove = [&](Vec3 n, double most, double far)
@@ -528,9 +529,13 @@ namespace voxigen
             }
         }
         // Ground stops what comes down, and lets what is in it out again slowly. Let out fast, it throws whoever lands back up like a trampoline
-        const double came = lets > 0 ? std::max(0.0, (p.oldAt + turned(p.oldTurn, corner - p.center)).y - now.y) + lets * dt : 40 * dt;
+        const double fell = (p.oldAt + turned(p.oldTurn, corner - p.center)).y - now.y;
+        c.soft = !c.holds && fell > HARD * dt ? 1 : std::max(0.0, c.soft - dt / SOFT);
+        const double pressed = std::max(0.0, c.left < 1e29 ? c.left - now.y : fell);
+        const double came = lets > 0 ? pressed + (std::max(0.0, fell) - pressed) * c.soft + lets * dt : 40 * dt;
         const double held = shove({0, 1, 0}, 1e30, std::min(deep * c.give, came));
         c.press += held / (dt * dt);
+        c.left = (p.at + turned(p.turn, corner - p.center)).y;
         c.out = {now.x, now.y + deep, now.z};
         if (calm && held > 0) m_met.push_back({c.part, -1, corner - p.center, {}, {0, 1, 0}, held, 0});
         // It holds on to the place where it touched down, and not only to where it was a moment ago,
