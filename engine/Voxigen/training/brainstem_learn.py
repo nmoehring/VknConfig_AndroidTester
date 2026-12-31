@@ -47,6 +47,11 @@ while time.time()-t0<mins*60:
         with torch.no_grad():
             kl=float(((p(x)-mu0)**2).sum(1).mean()/(2*S*S))
         if kl>.03:stop=True
-    save(p,out+'/now',mean,wide);r+=1;hist.append(up)
+    # Steps that go too far wreck what was learned: slower when they do, and the best is kept
+    if r>2:
+        for q in op.param_groups:q['lr']=min(3e-4,max(1e-5,q['lr']*(.9 if kl>.12 else 1.05)))
+    hist.append(up)
+    if len(hist)>=8 and np.mean(hist[-8:])>best and os.path.exists(out+'/now'):best=np.mean(hist[-8:]);open(out+'/best','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+'/best.pt')
+    save(p,out+'/now',mean,wide);r+=1
     if r%5==0:print(f'round {r} {int(time.time()-t0)}s: {np.mean(hist[-5:]):.0f}% while trying, good {float(rew.mean()):.3f}, adds {float(mu0.pow(2).mean().sqrt()):.3f}, kl {kl:.3f}, {len(x)} moments',flush=True)
 torch.save({'p':p.state_dict(),'v':v.state_dict(),'mean':mean,'wide':wide},out+'/brain.pt')

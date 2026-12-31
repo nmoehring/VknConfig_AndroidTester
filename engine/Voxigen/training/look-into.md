@@ -419,3 +419,9 @@ Only for the town walk, only for steps down. Next: the network does all of it (t
 - **Web page** (`web/`): body and nerves in the browser, an endless course. One walker needs 2 to 3 % of one core here, his brain a tenth to a quarter of a millisecond per thought. Course: a fall about every 16 m, most right after the second step up, when downhill comes before he has settled.
   He practised one thing at a time. NEXT: practise the course.
 Parked (Nathan): a brain that can ask the system "What is that?".
+
+### Whole courses (31 December, 12:30)
+Nathan on his phone: runs well, but all fall at the same time. They were copies. Now each begins at another moment of the stride, sways and trembles a little by themselves, on a course (`course.hpp`) that is new each time.
+Practised random courses (GROUND=-2) as a layer on top, 45 + 40 minutes, then merged (`walk-course.nerves`). A minute each on 60 new courses (GROUND=5): fall every 18 s -> 62 -> 155, merged 183; 0 -> 22 -> 41 -> 43 of 60 walk all of it. Single obstacles: 100 % of 200, all five kinds.
+Learning went down again after an hour when its steps got too far (kl 0.5 and more). Now they get shorter by themselves, and the best is kept (`best`).
+Thoughts (Nathan): more connections, not fewer, so that unrelated things affect each other; higher networks slower. Agreed, but nothing may switch reflexes off. 30 a second for reflexes, a few for feelings and habits, about one for slow thought or when surprised.

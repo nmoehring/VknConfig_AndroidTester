@@ -1,4 +1,5 @@
 #include "../training/known.hpp"
+#include "../training/course.hpp"
 #include <emscripten.h>
 #include <string>
 
@@ -7,20 +8,9 @@
 __attribute__((constructor(101))) static void settings() { setenv("SLOW", ".035", 1), setenv("LETS_OUT", "1", 1), setenv("WEIGHS", "1", 1); }
 namespace
 {
-    // How high the course is, from how far along it is. 130 long, and then again, as high as where it began
-    double course(double d)
-    {
-        d -= 130 * std::floor(d / 130);
-        double h = 0;
-        if (d > 16) h -= 0.9;                                          // A curb
-        if (d > 30) h += 0.45;                                         // Two low steps up
-        if (d > 48) h += 0.45;
-        h -= 0.1 * std::clamp(d - 58, 0.0, 16.0);                      // Down
-        h += 0.09 * std::clamp(d - 82, 0.0, 1.6 / 0.09);               // Up
-        if (d > 106 && d < 126) h += 0.3 * std::sin((d - 106) * 0.9) * std::sin((d - 106) * 3.14159265 / 20);
-        return h;
-    }
-    struct One { std::unique_ptr<Whole> body; Inner in; double floor{0}, began{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}; bool flat{false}; };
+    std::unique_ptr<Course> ways; // Another one each time
+    double course(double d) { return ways->high(d); }
+    struct One { std::unique_ptr<Whole> body; Inner in; double floor{0}, began{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}; std::mt19937 chance; };
     std::unique_ptr<Known> known;
     Nerves nerves;
     Expectation usual;
@@ -32,7 +22,9 @@ namespace
     void begins(One &o, double d)
     {
         Whole &b = *o.body;
-        o.at = 0, b.returns(known->start[0]);
+        // Nobody is anybody's copy: each begins at another moment of the stride, and sways in their own way. Where it's level for a while
+        o.at = static_cast<int>(o.chance() % static_cast<unsigned>(known->T)), b.returns(known->start[static_cast<size_t>(o.at)]), Known::sways(b, o.chance, 0.4);
+        if (!level) for (;; d += 1) { const double h = course(d); bool even = true; for (double u = -4; u < 9; u += 0.5) even &= std::abs(course(d + u) - h) < 0.01; if (even) break; }
         o.began = along(o) - d;
         const double began = o.began, h0 = level ? 0 : course(d);
         for (Rig::Part &p : b.rig().parts) p.at.y += h0;
@@ -43,8 +35,9 @@ namespace
 }
 extern "C"
 {
-    EMSCRIPTEN_KEEPALIVE int start()
+    EMSCRIPTEN_KEEPALIVE int start(int seed)
     {
+        ways = std::make_unique<Course>(static_cast<uint32_t>(seed));
         const Puppet who = Puppet::whole(3);
         if (!nerves.read("/nerves")) return -1;
         known = std::make_unique<Known>(who, lessonsOf("/list")[0], 0.2, "/none", 1);
@@ -80,12 +73,12 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE double wayX() { return wx; }
     EMSCRIPTEN_KEEPALIVE double wayZ() { return wz; }
     EMSCRIPTEN_KEEPALIVE double high(double d) { return level ? 0 : course(d); }
-    EMSCRIPTEN_KEEPALIVE void flat(int yes) { level = yes; for (One &o : all) begins(o, 0); }
+    EMSCRIPTEN_KEEPALIVE void flat(int yes) { level = yes; double d = 3; for (One &o : all) begins(o, d), d += 4; }
     EMSCRIPTEN_KEEPALIVE void people(int n)
     {
         const Puppet who = Puppet::whole(3);
         while (static_cast<int>(all.size()) > n) all.pop_back();
-        while (static_cast<int>(all.size()) < n) { One o; o.body = std::make_unique<Whole>(who, known->lesson.motion), o.body->place(0, 0, 0, 0), o.body->loosens(false), o.body->within(true), o.body->guide({}, 0); all.push_back(std::move(o)), begins(all.back(), 3.0 * static_cast<double>(all.size() - 1)); }
+        while (static_cast<int>(all.size()) < n) { One o; o.chance.seed(static_cast<unsigned>(emscripten_random() * 4e9)); o.body = std::make_unique<Whole>(who, known->lesson.motion), o.body->place(0, 0, 0, 0), o.body->loosens(false), o.body->within(true), o.body->guide({}, 0); all.push_back(std::move(o)), begins(all.back(), 3.0 + 4.0 * static_cast<double>(all.size() - 1)); }
         places.resize(all.size() * known->bodies[0]->rig().parts.size() * 7);
     }
     // One thought for everybody, a thirtieth of a second
@@ -108,7 +101,7 @@ extern "C"
             for (double q : s) asked.push_back(static_cast<float>(std::clamp(q / 5, -3.0, 3.0)));
             std::vector<float> does = known->calm;
             const std::vector<float> a = nerves.think(std::move(asked));
-            for (size_t m = 0; m < a.size(); ++m) does[m] = o.lies ? 0 : std::clamp(a[m], -1.5F, 1.5F);
+            for (size_t m = 0; m < a.size(); ++m) does[m] = o.lies ? 0 : std::clamp(a[m] + 0.012F * std::normal_distribution<float>{}(o.chance), -1.5F, 1.5F);
             spent += emscripten_get_now() - before;
             b.act(does.data()), b.feels(o.in);
             o.surprise = o.ticks > 6 ? Expectation::all(s) : 0;
@@ -116,7 +109,7 @@ extern "C"
             const Rig::Part &h = b.rig().parts[0];
             o.far = along(o) - o.began;
             if (!o.lies && !(h.at.y >= known->high[static_cast<size_t>(o.at)] - 4 + b.rig().ground(h.at.x, h.at.z) - 0.9)) o.lies = 1, ++o.falls;
-            if (o.lies && ++o.lies > 60) begins(o, 130 * std::floor(o.far / 130) + 130); // Up again where the next course begins
+            if (o.lies && ++o.lies > 60) begins(o, std::max(3.0, o.far)); // Up again where it's level
             for (const Rig::Part &p : b.rig().parts) for (double q : {p.at.x, p.at.y, p.at.z, p.turn.x, p.turn.y, p.turn.z, p.turn.w}) places[n++] = static_cast<float>(q);
         }
         return places.data();

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Walking on his own</title>
-<meta name="claude:search" content="A 3D test page where a small voxel cowboy walks an endless course of curbs, steps, slopes and bumps. His body is simulated with real physics and a small neural network moves every muscle. You add more walkers, drag to look around, and see how much of the phone's processor each one needs.">
+<meta name="claude:search" content="A 3D test page where a small voxel cowboy walks an endless random course of curbs, steps, slopes and bumps. His body is simulated with real physics and a small neural network moves every muscle. You add more walkers, drag to look around, and see how much of the phone's processor each one needs.">
 <style>
 :root{--sky:#f7c9d6;--ink:#35122f;--slab:#35122f;--on:#ffeef2;--hot:#ffd45c}
 *{box-sizing:border-box;min-width:0}
@@ -48,7 +48,7 @@ let yaw = 1.05, pitch = 0.24, many = 1, flat = false;
   canvas.onpointermove = e => { if (!canvas.hasPointerCapture(e.pointerId)) return; yaw += (e.clientX - x)*.008; pitch = Math.max(.03, Math.min(1.3, pitch + (e.clientY - y)*.006)); x = e.clientX, y = e.clientY; }; }
 
 const run = m => {
-  const n = m._start();
+  const n = m._start((Math.random()*2**31) | 0);
   if (n < 0 || !gl) { $('says').textContent = 'This browser can\'t show him.'; return; }
   const wx = m._wayX(), wz = m._wayZ(), body = program(VERT, `#version 300 es
 precision highp float; in vec3 c; out vec4 o; void main(){ o = vec4(c,1); }`), plain = program(PLAIN, `#version 300 es

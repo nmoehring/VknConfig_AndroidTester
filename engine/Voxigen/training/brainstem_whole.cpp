@@ -1,4 +1,5 @@
 #include "known.hpp"
+#include "course.hpp"
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -7,8 +8,8 @@
 // motion it is. They add to the balance that was worked out, and learn what to add by trying, on steps down that nobody told them of. brainstem_learn.py is the other half.
 //   ./brainstem_whole tries <file to write> <nerves or none> <how much they try> <seed> <list hand answers>
 //   ./brainstem_whole look <nerves or none> <list hand answers>                                          DEEP, TRIES, TESTS
-// Grounds nobody told them of: 0 a step down, 1 a step up, 2 downhill, 3 uphill, 4 bumpy (up and down by a little, every stride or so). -1: any of them
-static int GROUND = 0;
+// Grounds nobody told them of: 0 a step down, 1 a step up, 2 downhill, 3 uphill, 4 bumpy (up and down by a little, every stride or so). -1: any of them. 5: a whole course, -2: mostly that
+static int GROUND = 0, LONG = 0; // LONG: how many thoughts they live, if they don't fall
 static double groundAt(int kind, double d, double much, double wave) // d: how far beyond where it begins
 {
     if (d <= 0) return 0;
@@ -45,9 +46,10 @@ struct Life
         b.returns(k.start[static_cast<size_t>(from)]), Known::sways(b, r, 0.3);
         const Vec3 o = b.rig().parts[0].at, on = k.start[static_cast<size_t>(T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
         const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = 5 + 9 * u(r), low = deep * (0.4 + 0.6 * u(r));
-        const int kind = GROUND < 0 ? i % 5 : GROUND;
+        const int kind = GROUND == -2 ? i % 4 ? 5 : i / 4 % 5 : GROUND < 0 ? i % 5 : GROUND;
+        const auto ways = std::make_shared<Course>(static_cast<uint32_t>(i) * 2654435761U + 1);
         const double wave = 0.5 + 0.8 * u(r);
-        if (deep > 0) b.rig().ground = [=](double x, double z) { return groundAt(kind, (x - o.x) * wx + (z - o.z) * wz - far, low, wave); };
+        if (deep > 0) b.rig().ground = [=](double x, double z) { const double d = (x - o.x) * wx + (z - o.z) * wz; return kind == 5 ? ways->high(d) : groundAt(kind, d - far, low, wave); };
         std::vector<float> does = k.calm;
         std::vector<float> &right = worked();
         Inner in;
@@ -55,7 +57,7 @@ struct Life
         double floor = 0;
         int since = 0;
         std::vector<float> held;
-        for (int n = 0, at = from; n < 400 && since < AFTER; ++n, at = k.after(at))
+        for (int n = 0, at = from; n < (LONG ? LONG : 400) && since < (LONG ? LONG : kind == 5 && deep > 0 ? 2 * AFTER : AFTER); ++n, at = k.after(at))
         {
             const Vec3 h = b.rig().parts[0].at;
             since += (h.x - o.x) * wx + (h.z - o.z) * wz > far - 2;
@@ -209,6 +211,15 @@ int main(int count, char **args)
             const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = 5 + 9 * u(r), low = deep * (0.4 + 0.6 * u(r));
             std::printf("CURB %.4f %.4f %.4f %.4f\n", o.x * wx + o.z * wz + far, low, wx, wz);
         }
+        return 0;
+    }
+    if (GROUND == 5) // A minute each on courses they have never seen
+    {
+        LONG = 1800;
+        std::atomic<int> up{0}, lived{0};
+        const int n = static_cast<int>(env("TESTS", 60));
+        grows(1000000000, n, 1, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [&](const auto &, const auto &, double, bool) { ++lived; }); });
+        std::printf("  %d of %d walk a whole minute of new courses. A fall every %.0f s\n", static_cast<int>(up), n, lived / 30.0 / std::max(1, n - up));
         return 0;
     }
     if (GROUND < 0)
