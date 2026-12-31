@@ -325,3 +325,16 @@ painting. Matter hardly holds them, wind moves them a little. No gender needed. 
 `voices.py`: a voice out of two lengths, vocal folds (pitch, 120 Hz at 15 mm) and throat to lips (resonances, of 17 cm). Six resonators and a buzz, no network. First film: five bodies, the same words. The two lengths were set by hand there;
 next they come out of the neck and the head of a model. Also: breath, age, roughness, a mouth that closes for m.
 PERSON GENERATOR (his original wish): a few seeds grow a body over time. Traits hang together as each seed touches many of them. Who drags one trait gets the nearest seeds that have it, so others move along. No genitals.
+
+### The hop lands, half of the time (30 December, 21:30)
+| | as long as the recording (2.8 s) |
+|---|---|
+| place where he stood, in the air too | 0 |
+| no place in the air (reached ahead with his legs), a new place where he touches down, half of practice from his own real jumps (REAL=1 FAR=3), 12 rounds | 2 |
+| the same, head free to dip (HEAD=1 STILL=0, Nathan's idea) | 3, too close to 2 to say |
+| the same, up felt 0.05 s late (FLUID=.05, Nathan's idea) | 0, NOT FAIR: the push-off he keeps was learned without that delay |
+| 20 rounds, then kept until 2.07 s, and only coming to rest learned (KNOWS=62) | **6 of 12** (`brains/hop-lands.bin`) |
+Standing on for 0.7 s more: 0 of 12. He leans further and further to one side with small steps. Keeping what works and learning the next piece is what helped each time.
+NEXT: hand over to the balance of standing once he is slow enough; a real step; FLUID from the push-off on.
+Senses: stones on hairs can't tell tilting from jolts, canals feel turning, neck tells head from body, and the trunk has its own sense of gravity (Mittelstaedt, near the last ribs). Ours is at the hips, so it is that one.
+Expected weightlessness is calm, unexpected is alarm: arms out, make ready to land.
