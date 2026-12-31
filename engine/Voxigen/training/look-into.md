@@ -267,3 +267,18 @@ cost something, and whoever is too far off gives up softly (LOST) instead of pul
 **One set of nerves** (`nerves_whole.cpp`, `nerves_learn.py`, `brains/calm-three.nerves`, 372 -> 256 -> 128 -> 60, 136,000 numbers, five minutes to learn on two cores): copies three tables of 46 to 84
 moments, gets what is off and a fingerprint (where the motion pulls the joints now, in 0.1 s and 0.27 s), isn't told which motion it is. Town walk 12 of 12 a minute, hop 12, fast walk 8 (99 % of the way). As calm as the tables.
 32 cells (14,000 numbers) can do the fast walk but not the town walk. Adding the jump, whose table falls itself, made it no better.
+
+### A still head, and is that what the fast walk looks like? (30 December, 18:00)
+Nathan: "is that what the fast walk really looks like? It looks more like a drunk stumble", and the head is still too shaky. Right twice.
+- The recording is a brisk upright walk that starts from standing (0.1 to 1.8 m/s). He leant 36 degrees at most, the recording 18. Muscles are 1/30 s late, 3 degrees off with a hand: not the reason.
+  **Reason: nothing after the end counted,** so falling just after it was free. ENDS=30 makes how he ends matter.
+- The "recording" in the table above is the body with the hand, not the recording. The recording's own head shakes 0.17 (town walk), 0.57 (fast), 0.78 (hop).
+- The head was summed along the wrong directions unless he faced along z. Now each joint in the directions of what it hangs on, and still in the world, not as with the hand (STILL=2; 10 is too much).
+- Rounds are chosen by calmness too; efforts to learn from are halved in the second half (DOES).
+| one set of nerves, on its own | body | head | recording's head | whole motion | leans at most |
+|---|---|---|---|---|---|
+| town walk | 0.80 | 0.36 (this afternoon 3.0) | 0.17 | 12 of 12 a minute | |
+| fast walk | 1.51 | 0.92 (8.0) | 0.57 | 12 of 12 | 24 (36; recording 18) |
+| hop | 1.79 | 2.13 (6.9) | 0.78 | 3 of 12, 96 % on average: tips over backwards after landing. The version before landed upright 12 of 12 |
+Next: the landing. Come up out of the crouch, stand, and a step as the last way out (Nathan: toes to shoulders first, then a foot out, then from the toes up again; also twisting the shoulders).
+Nathan's wishes: practice in a house with a garden (trees, bushes, flowers, fence, grass), hearing one's own steps.
