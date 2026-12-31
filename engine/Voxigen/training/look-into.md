@@ -309,3 +309,14 @@ Later: warmth as a sense (a coarse grid of heat in the world, a few numbers on t
 ### Puppet strings (Nathan, 30 December, 19:24)
 Whoever is guided through a motion hangs on glowing strings, though their own muscles do it. The less help, the dimmer. On their own: no strings. They show `guide`'s hand and limbs as they are, never a guess, so nobody can
 be shown as free who is held. Later, whenever there is time: a rogue, ethereal puppet master who wanders the worlds. First film: town walk, help from 100 % to 0 in seven seconds, and he walks on.
+
+### The push-off works (30 December, 20:00)
+- `weight_whole.cpp`: where would ground have to push for this body to move like the recording? In the crouch of the hop from behind the heels for 0.2 s. WEIGHS=1 (fitSoles) moves the weight, 1 cm is enough. By itself it was not what failed.
+- LOST=.5 gave up when hips were 1.6 off. 1.2 is right for motions that leave a stance: 0 -> 12 of 12 for the push-off, but shuffling backwards at 10 to 15 while he should only stand (Nathan had seen that).
+- **PLACE=1:** what is done once has a place. Hips over feet didn't mind where the feet went. Now 12 of 12, 22 forward at take-off (should 22), tilt 16 degrees at most. `brains/hop-push-off.bin`, clip 0.90 to 2.33, HAND=.35 ENDS=10.
+- FROM=<answers> keeps what was learned before and learns only what comes after it. Landing on top of the push-off: 0 of 12, 59 %. He comes down with his feet well ahead (5 instead of 0) and goes over SIDEWAYS (22 to the side after landing).
+  The recording asks him to stop dead in 0.1 s. NEXT: a step after the landing (Nathan: that is what people do), and sideways balance in the air.
+Environment for practice from now on: SLOW=.035 LETS_OUT=1 WEIGHS=1 LOST=1.2, PLACE=1 for what is done once.
+
+Nathan's ideas: kind ghosts, themes only and nobody's name, face, voice or sayings: a neighbour (being good to each other), one for animals, one for nature and its secrets (whose model is alive, so no ghost of him), one for
+painting. Matter hardly holds them, wind moves them a little. No gender needed. A character creator, where imported models go too. Objects aren't blocked: whoever has joints and can hold themselves up can be a character.

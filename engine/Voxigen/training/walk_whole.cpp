@@ -73,6 +73,7 @@ int main(int count, char **args)
         std::vector<double> high;
         { const auto film = one.shown(Whole::TICK); double worst = 0; int at = 0; for (int t = 0; t < T; ++t) { high.push_back(film[std::min(film.size() - 1, static_cast<size_t>(t))].at[0].y); if (const double low = high.back() - start[static_cast<size_t>(t)].rig.parts[0].at.y; low > worst) worst = low, at = t; } std::printf("  with the hand, hips are %.1f lower than they should be at most, at %.1f s\n", worst, at / 30.0); if (worst > 2.5) { std::puts("  THEY FALL even with that hand. Nothing to learn from"); continue; } }
         const int S = 12 + 9 * (P - 1), Z = S + M + 1;
+        const bool PLACE = env("PLACE", 0) > 0;
         const auto feels = [&](Whole &b, int at) // What is off, and what the muscles are at by now
         {
             std::vector<double> x = b.differs(should[static_cast<size_t>(at)]);
@@ -86,6 +87,8 @@ int main(int count, char **args)
             for (size_t p = 0; p < static_cast<size_t>(P); ++p) if (b.name(p).starts_with("foot")) mid = mid + r.parts[p].at * 0.5, was = was + start[static_cast<size_t>(at)].rig.parts[p].at * 0.5;
             const Vec3 d = (r.parts[0].at - mid) - (start[static_cast<size_t>(at)].rig.parts[0].at - was);
             x[0] = d.x * 0.3, x[1] = d.z * 0.3;
+            // What is done once has a place where it is done: whoever only minds their hips over their feet shuffles away backwards
+            if (PLACE && !ROUND) { const Vec3 off = r.parts[0].at - start[static_cast<size_t>(at)].rig.parts[0].at; x[0] = off.x * 0.3, x[1] = off.z * 0.3; }
             return x;
         };
         const int S1 = static_cast<int>(feels(one, 0).size());
@@ -112,6 +115,9 @@ int main(int count, char **args)
             }
         }
         std::vector<Table> K(static_cast<size_t>(T), Table{M, S + 1});
+        // What was learned before stays as it is, and only what comes after it is learned: a landing on top of a take-off (FROM, a file with answers)
+        int knows = 0;
+        if (const char *from = std::getenv("FROM")) { std::ifstream in{from, std::ios::binary}; for (Table &t : K) { Table was{M, S + 1}; if (!in.read(reinterpret_cast<char *>(was.v.data()), static_cast<std::streamsize>(8 * was.v.size()))) break; t = was, ++knows; } knows = std::max(0, knows - 3), std::printf("  knows %d moments of %d already\n", knows, T); }
         const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; const double off = std::hypot(std::hypot(x[3], x[5]), std::hypot(x[0], x[1])), hopes = LOST > 0 ? std::clamp(2 - off / LOST, 0.0, 1.0) : 1; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s * hopes, -1.5, 1.5)); } };
         const auto fallen = [&](Whole &b, int at) { return b.rig().parts[0].at.y < high[static_cast<size_t>(at)] - 3.5 || !std::isfinite(b.rig().parts[0].at.y); };
         const auto shoved = [&](Whole &b, std::mt19937 &r, double much) { std::uniform_real_distribution<double> u{0, 6.283}; const double way = u(r); for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * much * (p.at.y / 13); };
@@ -295,7 +301,7 @@ int main(int count, char **args)
                 { const Table u = times(tipped(ja), ja); for (size_t i = 0; i < n1.v.size(); ++i) n1.v[i] += u.v[i]; }
                 const Table n2 = times(tipped(h), k_);
                 for (int i = 0; i < N; ++i) for (int j = 0; j <= i; ++j) p[i][j] = p[j][i] = (n1[i][j] + n1[j][i] + n2[i][j] + n2[j][i]) / 2 + (i == j && i < S ? matters(i) : 0);
-                if (k < (ROUND ? T : T - 1)) K[static_cast<size_t>(k)] = k_;
+                if (k >= knows && k < (ROUND ? T : T - 1)) K[static_cast<size_t>(k)] = k_;
             }
             const double now = good();
             if (now > most) most = now, best = K;

@@ -449,6 +449,104 @@ namespace voxigen
             }
             lay(), lay();
         }
+        // Whoever was recorded was built differently. Where ground would have to push from outside of these soles for this body to move like that, nobody
+        // could balance it, so its weight goes elsewhere, as little and as smoothly as will do. Feet stay where they stand. (WEIGHS=1)
+        static const bool WEIGHS = std::getenv("WEIGHS") && std::atoi(std::getenv("WEIGHS"));
+        if (WEIGHS && many > 20)
+        {
+            constexpr double F_ = Follower::FRAME;
+            const auto at = [&](int o) { return static_cast<size_t>(m_as.m_loops ? (o % many + many) % many : std::clamp(o, 0, many - 1)); };
+            constexpr int D = 3;
+            std::vector<Vec3> mid(all.size()), goes(all.size()), turning(all.size());
+            for (size_t k = 0; k < all.size(); ++k) mid[k] = weight(all[k]);
+            const auto spans = [&](int k) { return m_as.m_loops ? 2.0 * D : static_cast<double>(std::min(k + D, many - 1) - std::max(k - D, 0)); };
+            double heavy = 0;
+            for (size_t p = 0; p < m_parts; ++p) heavy += 1 / rig.parts[p].lighter;
+            for (int k = 0; k < many; ++k)
+            {
+                const auto &m = all[static_cast<size_t>(k)], &a = all[at(k - D)], &b = all[at(k + D)];
+                const double t = spans(k) * F_;
+                const Vec3 own = (mid[at(k + D)] - mid[at(k - D)]) * (1 / t);
+                goes[static_cast<size_t>(k)] = own + Vec3{m.goes.x, 0, m.goes.z};
+                Vec3 h;
+                for (size_t p = 0; p < m_parts; ++p)
+                {
+                    const Vec3 v = (b.at[p] - a.at[p]) * (1 / t) - own, spin = turned(back(m.turns[p]), asVector(straight(b.turns[p] * back(a.turns[p]))) * (1 / t));
+                    const auto &i = rig.parts[p].inertia; // In directions of the part as it is built, which looks the way it faces
+                    const Vec3 as = turned(m_as.m_facing, spin), is{i[0] * as.x + i[3] * as.y + i[5] * as.z, i[3] * as.x + i[1] * as.y + i[4] * as.z, i[5] * as.x + i[4] * as.y + i[2] * as.z};
+                    h = h + cross(m.at[p] - mid[static_cast<size_t>(k)], v) * (1 / rig.parts[p].lighter) + turned(m.turns[p], turned(home, is));
+                }
+                turning[static_cast<size_t>(k)] = h * (1 / heavy);
+            }
+            std::vector<double> long_(all.size(), 0), lo[2], hi[2], push[2], moves[2];
+            std::vector<char> stands_(all.size(), 0);
+            for (auto *v : {&lo[0], &lo[1], &hi[0], &hi[1], &push[0], &push[1], &moves[0], &moves[1]}) v->assign(all.size(), 0);
+            for (int k = 0; k < many; ++k)
+            {
+                const auto i = static_cast<size_t>(k);
+                double l[2]{1e9, 1e9}, h[2]{-1e9, -1e9};
+                for (const Leg &leg : legs) places(all[i], leg, [&](size_t, const Rig::Corner &c, Vec3 v) { if (v.y - c.ball < 0.35) l[0] = std::min(l[0], v.x), h[0] = std::max(h[0], v.x), l[1] = std::min(l[1], v.z), h[1] = std::max(h[1], v.z); });
+                stands_[i] = h[0] - l[0] > 0.8;
+                const double t = spans(k) * F_;
+                const Vec3 acc = (goes[at(k + D)] - goes[at(k - D)]) * (1 / t), round = (turning[at(k + D)] - turning[at(k - D)]) * (1 / t);
+                const double up = std::max(30.0, Follower::GRAVITY + acc.y);
+                long_[i] = mid[i].y / up;
+                push[0][i] = mid[i].x + (-round.z - mid[i].y * acc.x) / up, push[1][i] = mid[i].z + (round.x - mid[i].y * acc.z) / up;
+                for (int x = 0; x < 2; ++x) { const double in = 0.12 * (h[x] - l[x]); lo[x][i] = l[x] + in, hi[x][i] = h[x] - in; }
+            }
+            const double F2 = 1 / (F_ * F_);
+            for (int x = 0; x < 2; ++x)
+            {
+                auto &d = moves[x];
+                const auto bends = [&](const std::vector<double> &v, int k) { return (v[at(k + 1)] - 2 * v[static_cast<size_t>(k)] + v[at(k - 1)]) * F2; };
+                const auto gives = [&](const std::vector<double> &v, std::vector<double> &out) // What it all costs, tipped over: A'A v
+                {
+                    std::fill(out.begin(), out.end(), 0);
+                    for (int k = 0; k < many; ++k)
+                    {
+                        const auto i = static_cast<size_t>(k);
+                        const double b = bends(v, k), r = stands_[i] ? v[i] - long_[i] * b : 0, much = (stands_[i] ? 2e-6 : 1e-3) * b - long_[i] * r;
+                        out[i] += r + 0.02 * v[i], out[at(k + 1)] += much * F2, out[i] -= 2 * much * F2, out[at(k - 1)] += much * F2;
+                    }
+                };
+                std::vector<double> rest(all.size()), r(all.size()), q(all.size()), w(all.size());
+                for (int outer = 0; outer < 120; ++outer)
+                {
+                    std::fill(rest.begin(), rest.end(), 0);
+                    for (int k = 0; k < many; ++k) if (const auto i = static_cast<size_t>(k); stands_[i])
+                    {
+                        const double is = push[x][i] + d[i] - long_[i] * bends(d, k), to = std::clamp(is, lo[x][i], hi[x][i]) - push[x][i], much = -long_[i] * to;
+                        rest[i] += to, rest[at(k + 1)] += much * F2, rest[i] -= 2 * much * F2, rest[at(k - 1)] += much * F2;
+                    }
+                    gives(d, w);
+                    double rr = 0;
+                    for (size_t i = 0; i < r.size(); ++i) r[i] = rest[i] - w[i], q[i] = r[i], rr += r[i] * r[i];
+                    for (int step = 0; step < 500 && rr > 1e-10; ++step)
+                    {
+                        gives(q, w);
+                        double qw = 0, next = 0;
+                        for (size_t i = 0; i < q.size(); ++i) qw += q[i] * w[i];
+                        const double by = rr / std::max(1e-30, qw);
+                        for (size_t i = 0; i < q.size(); ++i) d[i] += by * q[i], r[i] -= by * w[i], next += r[i] * r[i];
+                        for (size_t i = 0; i < q.size(); ++i) q[i] = r[i] + next / rr * q[i];
+                        rr = next;
+                    }
+                }
+                for (double &v : d) v = std::clamp(v, -2.5, 2.5);
+            }
+            for (int k = 0; k < many; ++k)
+            {
+                Follower::Moment &m = all[static_cast<size_t>(k)];
+                const Vec3 by{moves[0][static_cast<size_t>(k)], 0, moves[1][static_cast<size_t>(k)]};
+                for (size_t p = 0; p < m_parts; ++p)
+                {
+                    double much = 1;
+                    for (size_t i = 0; i < 2; ++i) if (p == legs[i].foot || p == legs[i].toes) { double o = 0; for (int d = -4; d <= 4; ++d) o += on[at(k + d)][i].ground / 9; much = 1 - o; }
+                    m.at[p] = m.at[p] + by * much;
+                }
+            }
+            lay(), lay();
+        }
         for (Follower::Moment &m : all) m.middle = weight(m), m.hips = m.at[0].y;
     }
     // Recordings know where a wrist was, but seldom how it was bent. Who carries on a hand carries on the heel of a flat palm, with the fingers
