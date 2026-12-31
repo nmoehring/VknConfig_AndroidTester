@@ -1,6 +1,7 @@
 // The recordings on a list: lines of "path [from to]" in seconds
 #pragma once
 #include "VoxWhole.hpp"
+#include "VoxTurns.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -51,7 +52,27 @@ inline std::vector<Lesson> lessonsOf(const std::string &list)
             w >> from >> to;
             const std::string name = path.substr(path.rfind('/') + 1);
             if (path.ends_with(".txt")) { lessons.push_back({name, Motion::read(text(path))}); continue; }
-            const Take take = Take::fromBvh(text(path));
+            Take take = Take::fromBvh(text(path));
+            // Whoever flies a little higher or later than the recording is in the air for longer. "hangs <second> <seconds more>" on the line gives them that time, around there
+            if (std::string word; w.clear(), w >> word && word == "hangs")
+            {
+                double at = 0, more = 0;
+                w >> at >> more;
+                constexpr double WIDE = 0.12;
+                const auto a = static_cast<size_t>((at - WIDE) * take.rate), b = static_cast<size_t>((at + WIDE) * take.rate), n = b - a + static_cast<size_t>(std::lround(more * take.rate));
+                std::vector<std::vector<Rig::Pose>> frames(take.frames.begin(), take.frames.begin() + static_cast<std::ptrdiff_t>(a));
+                for (size_t k = 0; k < n; ++k)
+                {
+                    const double x = static_cast<double>(a) + static_cast<double>(k) * static_cast<double>(b - a) / static_cast<double>(n);
+                    const size_t i = static_cast<size_t>(x);
+                    const double u = x - static_cast<double>(i);
+                    std::vector<Rig::Pose> f = take.frames[i];
+                    for (size_t q = 0; q < f.size(); ++q) { const Rig::Pose &z = take.frames[i + 1][q]; f[q].at = f[q].at + (z.at - f[q].at) * u, f[q].turn = turns::straight(turns::fromVector(turns::asVector(turns::straight(z.turn * back(f[q].turn))) * u) * f[q].turn); }
+                    frames.push_back(std::move(f));
+                }
+                frames.insert(frames.end(), take.frames.begin() + static_cast<std::ptrdiff_t>(b), take.frames.end());
+                take.frames = std::move(frames), to += more;
+            }
             Motion::Fit how{};
             const int last = static_cast<int>(take.frames.size()) - 1;
             how.loop = Motion::Fit::Once, how.from = std::clamp(static_cast<int>(from * take.rate), Motion::showsPose(take) ? 1 : 0, last - 2), how.to = std::clamp(static_cast<int>(std::min(1e6, to) * take.rate), how.from + 2, last), how.close = 0.5, how.exact = true;

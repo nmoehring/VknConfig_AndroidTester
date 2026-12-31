@@ -149,7 +149,9 @@ int main(int count, char **args)
         // What was learned before stays as it is, and only what comes after it is learned: a landing on top of a take-off (FROM, a file with answers)
         int knows = 0;
         if (const char *from = std::getenv("FROM")) { std::ifstream in{from, std::ios::binary}; for (Table &t : K) { Table was{M, S + 1}; if (!in.read(reinterpret_cast<char *>(was.v.data()), static_cast<std::streamsize>(8 * was.v.size()))) break; t = was, ++knows; } knows = std::min(std::max(0, knows - 3), static_cast<int>(env("KNOWS", 1e6))), std::printf("  knows %d moments of %d already\n", knows, T); }
-        const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; const double off = std::hypot(std::hypot(x[3], x[5]), std::hypot(x[0], x[1])), hopes = LOST > 0 ? std::clamp(2 - off / LOST, 0.0, 1.0) : 1; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s * hopes, -1.5, 1.5)); } };
+        const double RELAX = env("RELAX", 1); // How much dearer it is to do something about it once they have landed: the motion itself brings them back
+        const double EASY = env("EASY", 1), MOST = env("MOST", 1.5); // How much of what they would do about it they do once they have landed, and the most of it for any joint
+        const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; const double off = std::hypot(std::hypot(x[3], x[5]), std::hypot(x[0], x[1])), hopes = LOST > 0 ? std::clamp(2 - off / LOST, 0.0, 1.0) : 1; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s * hopes * (at >= lands - 2 && !ROUND ? EASY : 1), -MOST, MOST)); } };
         const auto fallen = [&](Whole &b, int at) { return b.rig().parts[0].at.y < high[static_cast<size_t>(at)] - 3.5 || !std::isfinite(b.rig().parts[0].at.y); };
         const auto shoved = [&](Whole &b, std::mt19937 &r, double much) { std::uniform_real_distribution<double> u{0, 6.283}; const double way = u(r); for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * much * (p.at.y / 13); };
         const auto exam = [&](double much)
@@ -332,7 +334,7 @@ int main(int count, char **args)
                 a[S][S] = 0.98;
                 const Table bt = tipped(b), pa = times(p, a), pb = times(p, b);
                 Table g = times(bt, pb), h = times(bt, pa);
-                for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i) * (level(static_cast<size_t>(i / 3 + 1)) == 1 ? 1 + NUMB * numb[static_cast<size_t>(ROUND ? k % T : std::min(k, T - 1))] : 1);
+                for (int i = 0; i < M; ++i) g[i][i] += COSTS * (!ROUND && k >= lands - 2 ? RELAX : 1) * dear(i) * (level(static_cast<size_t>(i / 3 + 1)) == 1 ? 1 + NUMB * numb[static_cast<size_t>(ROUND ? k % T : std::min(k, T - 1))] : 1);
                 Table ja, jb;
                 jolts(a, b, ja, jb, ROUND ? k % T : std::min(k, T - 1));
                 { const Table t = tipped(jb), u = times(t, jb), w = times(t, ja); for (size_t i = 0; i < g.v.size(); ++i) g.v[i] += u.v[i]; for (size_t i = 0; i < h.v.size(); ++i) h.v[i] += w.v[i]; }
@@ -466,6 +468,30 @@ int main(int count, char **args)
             if (!ROUND) tale("a_hop_while_expecting_to_stand", still, 0.3, -1, true);
             for (int d : ROUND ? std::vector<int>{T + T / 2} : std::vector<int>{45}) tale("ground_a_hand_lower", usual, 0.3, d, false);
         }
+        if (!ROUND && env("TOUCH", 0) > 0) // How they come down, next to how they should: the whole weight of them, from the middle of the feet
+        {
+            const auto whole = [&](const Rig &r, Vec3 &at, Vec3 &goes, Vec3 &feet) { double all = 0; at = goes = feet = {}; for (size_t p = 0; p < static_cast<size_t>(P); ++p) { const double m = 1 / r.parts[p].lighter; at = at + r.parts[p].at * m, goes = goes + r.parts[p].speed * m, all += m; if (one.name(p).starts_with("foot")) feet = feet + r.parts[p].at * 0.5; } at = at * (1 / all), goes = goes * (1 / all); };
+            const auto film = one.shown(Whole::TICK);
+            std::vector<float> does = calm;
+            std::vector<std::array<double, 4>> is(static_cast<size_t>(T));
+            std::vector<int> many(static_cast<size_t>(T), 0);
+            for (int i = 0; i < 12; ++i)
+            {
+                std::mt19937 r{static_cast<uint32_t>(i + 5)};
+                again(one, start[0]), shoved(one, r, 0.2);
+                for (int n = 0; n < T && !fallen(one, n); ++n) { Vec3 a, g, f; whole(one.rig(), a, g, f); auto &q = is[static_cast<size_t>(n)]; q[0] += a.x - f.x, q[1] += g.x, q[2] += a.z - f.z, q[3] += a.y, ++many[static_cast<size_t>(n)]; answer(feels(one, n), std::min(n, T - 2), does), one.act(does.data()); }
+            }
+            for (int t = flies - 4; t < static_cast<int>(l.motion.seconds * 30) && t < T; t += 3)
+            {
+                Vec3 a, f, a2; double all = 0;
+                const auto &m = film[std::min(film.size() - 1, static_cast<size_t>(t))], &m2 = film[std::min(film.size() - 1, static_cast<size_t>(t + 1))];
+                for (size_t p = 0; p < static_cast<size_t>(P); ++p) { const double w = 1 / one.rig().parts[p].lighter; a = a + m.at[p] * w, a2 = a2 + m2.at[p] * w, all += w; if (one.name(p).starts_with("foot")) f = f + m.at[p] * 0.5; }
+                a = a * (1 / all), a2 = a2 * (1 / all);
+                const double n = std::max(1, many[static_cast<size_t>(t)]);
+                const auto &q = is[static_cast<size_t>(t)];
+                std::printf("  TOUCH %.2f s: weight ahead of ankles %5.2f (recording %5.2f), goes on at %5.1f (%5.1f), sideways %5.2f, high %.1f (%.1f), %d still up\n", t / 30.0, q[0] / n, a.x - f.x, q[1] / n, (a2.x - a.x) * 30, q[2] / n, q[3] / n, a.y, many[static_cast<size_t>(t)]);
+            }
+        }
         // From one thing they can do to the next: the balance of standing (still_whole.cpp, WHEN at the end of this motion) takes over, a little more in each moment
         if (const char *with = std::getenv("STANDS"); with && !ROUND)
         {
@@ -493,7 +519,7 @@ int main(int count, char **args)
             const auto goes = [&](int i, double from, double merge, std::ofstream *film)
             {
                 std::mt19937 r{static_cast<uint32_t>(i + 5)};
-                again(b, start[0]), shoved(b, r, film ? 0 : 0.2);
+                again(b, start[0]), shoved(b, r, 0.2);
                 std::vector<float> does = calm;
                 int n = 0;
                 for (; n < static_cast<int>(env("UNTIL", 240)) && b.rig().parts[0].at.y > rest.rig.parts[0].at.y - (n > T - 20 ? 3.5 : 7); ++n)
@@ -508,7 +534,7 @@ int main(int count, char **args)
             };
             double top = -1, best_ = 0, long_ = 0;
             for (double merge : {0.05, 0.4, 0.8}) for (double from = 1.8; from < 2.75; from += 0.15) { int all = 0; double sum = 0; for (int i = 0; i < 12; ++i) { const int n = goes(i, from, merge, nullptr); all += n >= static_cast<int>(env("UNTIL", 240)), sum += n / 360.0; } std::printf("  HANDOVER from %.2f s, merging for %.2f: %d of 12 still stand at %.0f s, up for %.1f s\n", from, merge, all, env("UNTIL", 240) / 30, sum); if (all * 10 + sum > top) top = all * 10 + sum, best_ = from, long_ = merge; }
-            if (const char *to = std::getenv("FILM")) { std::ofstream film{std::string{to} + "-handover", std::ios::binary}; std::printf("  filmed %d moments\n", goes(0, best_, long_, &film)); }
+            if (const char *to = std::getenv("FILM")) { std::ofstream film{std::string{to} + "-handover", std::ios::binary}; int longest = 0, which = 0; for (int i = 0; i < 12; ++i) if (const int n = goes(i, best_, long_, nullptr); n > longest) longest = n, which = i; std::printf("  filmed the longest: %d moments\n", goes(which, best_, long_, &film)); }
         }
         if (count > 2) { std::ofstream out{args[2], std::ios::binary}; for (const Table &t : K) out.write(reinterpret_cast<const char *>(t.v.data()), static_cast<std::streamsize>(8 * t.v.size())); }
     }

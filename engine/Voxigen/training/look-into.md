@@ -362,3 +362,14 @@ Three steps up: ignore, turn towards it (curious), startle. Sounds: how sudden, 
   lower ground: 19 times what is usual. So the table guides, and the network takes over.
 What balance does already: it only answers what differs from what should be. Expectation is taken away from what is felt, sense by sense and way by way. Nothing is turned down as a whole, or he would be deaf to real trouble during a hop.
 A step, unscripted: which foot and whether the other follows should come out by itself: both may go anywhere, falling and effort cost. Physics tells where a foot has to be, not when or which.
+
+### Following the motion calmly (31 December, 0:00)
+Nathan: he lands with his weight behind his heels, as the recording does, and who doesn't panic is carried over his feet by the motion. RIGHT. Without any correction after landing (EASY=0): 10 of 12 last as long as the recording, with all of it 9.
+What was learned for the landing did nothing. `TOUCH=1` compares the weight with the recording's: he touches down later than the recording, when the legs already come up. "hangs 2.36 0.04" on the list's line gives him that time.
+| hangs | what he does after landing | as long as the recording | 0.7 s more |
+|---|---|---|---|
+| 0.04 | as always | 7 | 3 |
+| 0.04 | calmer (RELAX=8) | 8 | 4 (2 before) |
+| 0 | calmer | 5 | 1 |
+With both, his weight comes over his feet as the recording's does (within 0.1 to 0.4 from 2.1 s on). Then **handing over to standing** from 1.95 s, merged for 0.8 s: 2 of 12 stand for all of 8 s (0 before). The longest merge was the best.
+NEXT (he said yes): surprise reaches the reflexes. Small: ignored. Medium: he looks. Big: braces.
