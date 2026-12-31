@@ -22,6 +22,20 @@ static double groundAt(int kind, double d, double much, double wave) // d: how f
 }
 static constexpr int AFTER = 120; // Four seconds from the step on
 
+// Where he wants to go is where he faces, and the rest of the world goes round him when he wants to go somewhere else. All of physics is the same whichever way one looks,
+// so nothing is pushed: his own speed now goes the wrong way for him, and he has to deal with that
+inline void faces(Whole &b, Inner &in, double by)
+{
+    const Quat q = about(Vec3{0, 1, 0}, -by);
+    const Vec3 o = b.rig().parts[0].at;
+    const auto round = [&](Vec3 v) { const Vec3 w = turned(q, Vec3{v.x - o.x, 0, v.z - o.z}); return Vec3{w.x + o.x, v.y, w.z + o.z}; };
+    for (Rig::Part &p : b.rig().parts) p.at = round(p.at), p.oldAt = round(p.oldAt), p.turn = turns::straight(q * p.turn), p.oldTurn = turns::straight(q * p.oldTurn), p.speed = turned(q, p.speed), p.spin = turned(q, p.spin);
+    for (Rig::Corner &c : b.rig().feet) c.out = round(c.out);
+    in.head = turned(q, in.head), in.trunk = turned(q, in.trunk);
+}
+static double ROUND_AND_ROUND = 0;
+static double TURNS = 0; // Up to how many degrees a second they want to turn, one way or the other, and how long: chance has it
+
 struct Life
 {
     Known &k;
@@ -57,6 +71,8 @@ struct Life
         double floor = 0;
         int since = 0;
         std::vector<float> held;
+        double want = 0, turning = 0;
+        int goesFor = 0;
         for (int n = 0, at = from; n < (LONG ? LONG : 400) && since < (LONG ? LONG : kind == 5 && deep > 0 ? 2 * AFTER : AFTER); ++n, at = k.after(at))
         {
             const Vec3 h = b.rig().parts[0].at;
@@ -82,6 +98,8 @@ struct Life
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
             for (size_t p = 0; p < static_cast<size_t>(k.P); ++p) { const Vec3 d = b.rig().parts[p].spin - was.parts[p].spin; jolt += dot(d, d) / k.P; }
+            if (ROUND_AND_ROUND > 0 && n > 10) turning += ((i % 2 ? 1 : -1) * ROUND_AND_ROUND / 57.3 - turning) * 0.15, faces(b, in, turning * Whole::TICK);
+            if (TURNS > 0) { if (n == goesFor) goesFor = n + 15 + static_cast<int>(60 * u(r)), want = u(r) < 0.25 ? 0 : (2 * u(r) - 1) * TURNS / 57.3; if (n > 10) turning += (want - turning) * 0.15, faces(b, in, turning * Whole::TICK); }
             tells(asked, adds, 1 - 0.6 * std::min(1.0, std::sqrt(off)) - 0.03 * std::min(9.0, jolt) - 0.5 * much, falls);
             if (falls) return false;
         }
@@ -129,7 +147,7 @@ int main(int count, char **args)
     const bool has = std::getenv("BASE") && knows.read(std::getenv("BASE"));
     const Life life{k, usual, env("ALONE", 0) > 0, has ? &knows : nullptr};
     const double DEEP = env("DEEP", 1);
-    GROUND = static_cast<int>(env("GROUND", 0));
+    GROUND = static_cast<int>(env("GROUND", 0)), TURNS = env("TURNS", 0);
     if (std::string{args[1]} == "copies") // <file to write> <pupil or none> <share the pupil does itself> <seed> <list hand answers>, TEACHER: nerves that add to the tables
     {
         Nerves teacher;
@@ -210,6 +228,19 @@ int main(int count, char **args)
             const Vec3 o = b.rig().parts[0].at, on = k.start[static_cast<size_t>(k.T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
             const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = 5 + 9 * u(r), low = deep * (0.4 + 0.6 * u(r));
             std::printf("CURB %.4f %.4f %.4f %.4f\n", o.x * wx + o.z * wz + far, low, wx, wz);
+        }
+        return 0;
+    }
+    if (env("TURNING", 0) > 0) // All the time the same way, on level ground
+    {
+        for (double t : {0.0, 10.0, 20.0, 40.0, 60.0, 90.0})
+        {
+            TURNS = 0, LONG = 300;
+            std::atomic<int> up{0};
+            const int n = static_cast<int>(env("TESTS", 60));
+            ROUND_AND_ROUND = t;
+            grows(1000000000, n, 0, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [](const auto &, const auto &, double, bool) {}); });
+            std::printf("  turning %3.0f degrees a second: %3.0f%% of %d walk on for ten seconds\n", t, 100.0 * up / n, n), std::fflush(stdout);
         }
         return 0;
     }

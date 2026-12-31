@@ -2,6 +2,9 @@
 #include "../training/course.hpp"
 #include <emscripten.h>
 #include <string>
+#include "../include/VoxPeople.hpp"
+#include "../include/VoxPerson.hpp"
+#include "../include/VoxSkins.hpp"
 
 // Him on a web page: his body, his nerves and a course that goes on for ever. Nothing is worked out beneath the nerves
 // As in practice: how late muscles are, soft soles on firm ground, and the weight where this body needs it
@@ -15,7 +18,8 @@ namespace
     Nerves nerves;
     Expectation usual;
     std::vector<One> all;
-    std::vector<float> places, cubes;
+    std::vector<float> places, cubes, eyes;
+    int coarse = 0; // The first so many faces are for whoever is far away
     double wx = 1, wz = 0, spent = 0;
     bool level = false;
     double along(const One &o) { const Vec3 p = o.body->rig().parts[0].at; return p.x * wx + p.z * wz; }
@@ -51,24 +55,66 @@ extern "C"
         const double l = std::hypot(on.x, on.z);
         wx = on.x / l, wz = on.z / l;
         const Whole &w = *known->bodies[0];
-        for (size_t p = 0; p < w.rig().parts.size(); ++p)
+        constexpr int LOOK = 3;
+        const size_t parts = w.rig().parts.size();
+        // Only what can be seen: each side of a voxel with nothing next to it. Where, whose, its colour, and how large it is with its side: 0 to 5
+        const auto face = [&](Vec3 v, size_t p, uint32_t c, double size, int side) { for (double q : {v.x, v.y, v.z, static_cast<double>(p), (c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0, size + 10.0 * side}) cubes.push_back(static_cast<float>(q)); };
+        constexpr int WAYS[6][3]{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        std::vector<std::vector<Material>> grids;
+        std::vector<int> wide;
+        for (size_t p = 0; p < parts; ++p) grids.push_back(who.pieces()[w.piece(p)].grid()), wide.push_back(who.pieces()[w.piece(p)].size());
+        const auto at = [&](size_t p, int x, int y, int z) { const int n = wide[p]; return x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n ? 0U : static_cast<uint32_t>(grids[p][(static_cast<size_t>(z) * n + y) * n + x]); };
+        // Where Puppet::person puts them all
+        int from[3]{999, 999, 999}, to[3]{-999, -999, -999};
+        for (int i = 0; i < Person::PARTS; ++i)
         {
-            const auto &t = who.pieces()[w.piece(p)];
-            const auto g = t.grid();
-            const int n = t.size();
-            const auto at = [&](int x, int y, int z) { return x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n ? 0U : static_cast<uint32_t>(g[(static_cast<size_t>(z) * n + y) * n + x]); };
-            for (int z = 0; z < n; ++z) for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x)
-                if (const auto m = at(x, y, z); m && (!at(x + 1, y, z) || !at(x - 1, y, z) || !at(x, y + 1, z) || !at(x, y - 1, z) || !at(x, y, z + 1) || !at(x, y, z - 1)))
-                {
-                    const Vec3 v = Vec3{x + .5, y + .5, z + .5} * w.scale() - w.rig().parts[p].center;
-                    const uint32_t c = MATERIAL_COLORS[m];
-                    for (double q : {v.x, v.y, v.z, static_cast<double>(p), (c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0}) cubes.push_back(static_cast<float>(q));
-                }
+            const auto g = Person::growPart(i, static_cast<Person::Look>(LOOK)).grid();
+            const auto c = Person::place(i, static_cast<Person::Look>(LOOK)).corner;
+            size_t k = 0;
+            for (int z = 0; z < 64; ++z) for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) if (g[k++]) { const int q[3]{x + c[0], y + c[1], z + c[2]}; for (int a = 0; a < 3; ++a) from[a] = std::min(from[a], q[a]), to[a] = std::max(to[a], q[a] + 1); }
+        }
+        const int shift[3]{64 - (from[0] + to[0]) / 2, -from[1], 64 - (from[2] + to[2]) / 2};
+        const auto shell = [&](auto &&has)
+        {
+            for (size_t p = 0; p < parts; ++p)
+                for (int z = 0; z < wide[p]; ++z) for (int y = 0; y < wide[p]; ++y) for (int x = 0; x < wide[p]; ++x)
+                    if (const auto m = at(p, x, y, z); m && has(p, y))
+                        for (int side = 0; side < 6; ++side) if (const int *d = WAYS[side]; !(at(p, x + d[0], y + d[1], z + d[2]) && has(p, y + d[1]))) face(Vec3{x + .5, y + .5, z + .5} * w.scale() - w.rig().parts[p].center, p, MATERIAL_COLORS[m], w.scale(), side);
+        };
+        shell([](size_t, int) { return true; });
+        coarse = static_cast<int>(cubes.size() / 8);
+        const auto isHead = [&](size_t p) { return w.name(p) == "head" || w.name(p) == "nape" || w.name(p) == "neck"; };
+        const auto isHand = [&](size_t p) { return w.name(p).starts_with("hand") || w.name(p).starts_with("forearm"); };
+        shell([&](size_t p, int y) { return !isHead(p) && !(isHand(p) && y - shift[1] < voxigen::SKINS[LOOK][w.name(p).ends_with(".l") ? 1 : 2].cut); });
+        for (int k = 0; k < 3; ++k) // The head and both hands in finer voxels
+        {
+            const auto &sk = voxigen::SKINS[LOOK][k];
+            const VoxDag tree = Person::growSkin(k, static_cast<Person::Look>(LOOK));
+            const auto g = tree.grid();
+            const int n = tree.size();
+            const auto in = [&](int x, int y, int z) { return x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n ? 0U : static_cast<uint32_t>(g[(static_cast<size_t>(z) * n + y) * n + x]); };
+            std::vector<size_t> whose;
+            size_t main = 0;
+            for (size_t p = 0; p < parts; ++p) if (k == 0 ? isHead(p) : isHand(p) && w.name(p).ends_with(k == 1 ? ".l" : ".r")) { whose.push_back(p); if (w.name(p) == "head" || w.name(p).starts_with("hand")) main = p; }
+            for (int z = 0; z < n; ++z) for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) if (const auto m = in(x, y, z))
+            {
+                const Vec3 q{(x + .5) / sk.finer + sk.corner[0] + shift[0], (y + .5) / sk.finer + sk.corner[1] + shift[1], (z + .5) / sk.finer + sk.corner[2] + shift[2]};
+                size_t p = main;
+                for (const size_t o : whose) if (o != main && at(o, static_cast<int>(q.x), static_cast<int>(q.y), static_cast<int>(q.z))) p = o;
+                for (int side = 0; side < 6; ++side) if (const int *d = WAYS[side]; !in(x + d[0], y + d[1], z + d[2])) face(q * w.scale() - w.rig().parts[p].center, p, MATERIAL_COLORS[m], w.scale() / sk.finer, side);
+            }
+            if (k == 0) for (const auto &e : voxigen::EYES[LOOK])
+            {
+                const Vec3 v = Vec3{e[0] / sk.finer + sk.corner[0] + shift[0], e[1] / sk.finer + sk.corner[1] + shift[1], e[2] / sk.finer + sk.corner[2] + shift[2]} * w.scale() - w.rig().parts[main].center;
+                for (double q : {v.x, v.y, v.z, e[3] / sk.finer * w.scale(), static_cast<double>(main)}) eyes.push_back(static_cast<float>(q));
+            }
         }
         return static_cast<int>(w.rig().parts.size());
     }
     EMSCRIPTEN_KEEPALIVE float *cubesAt() { return cubes.data(); }
-    EMSCRIPTEN_KEEPALIVE int cubesMany() { return static_cast<int>(cubes.size() / 7); }
+    EMSCRIPTEN_KEEPALIVE int cubesMany() { return static_cast<int>(cubes.size() / 8); }
+    EMSCRIPTEN_KEEPALIVE int coarseMany() { return coarse; }
+    EMSCRIPTEN_KEEPALIVE float *eyesAt() { return eyes.data(); }
     EMSCRIPTEN_KEEPALIVE double scale() { return known->bodies[0]->scale(); }
     EMSCRIPTEN_KEEPALIVE double wayX() { return wx; }
     EMSCRIPTEN_KEEPALIVE double wayZ() { return wz; }

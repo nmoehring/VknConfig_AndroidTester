@@ -425,3 +425,5 @@ Nathan on his phone: runs well, but all fall at the same time. They were copies.
 Practised random courses (GROUND=-2) as a layer on top, 45 + 40 minutes, then merged (`walk-course.nerves`). A minute each on 60 new courses (GROUND=5): fall every 18 s -> 62 -> 155, merged 183; 0 -> 22 -> 41 -> 43 of 60 walk all of it. Single obstacles: 100 % of 200, all five kinds.
 Learning went down again after an hour when its steps got too far (kl 0.5 and more). Now they get shorter by themselves, and the best is kept (`best`).
 Thoughts (Nathan): more connections, not fewer, so that unrelated things affect each other; higher networks slower. Agreed, but nothing may switch reflexes off. 30 a second for reflexes, a few for feelings and habits, about one for slow thought or when surprised.
+
+Care (Nathan, 31 December): a casual walk over rough ground looks insincere. Rough ground makes people pay attention, look at their feet and step carefully. That takes effort, so whoever is worked up in a conversation has it elsewhere, and trips.
