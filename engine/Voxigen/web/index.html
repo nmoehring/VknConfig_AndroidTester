@@ -119,7 +119,7 @@ void main(){ int p = int(whose.x), t = int(whose.y), s = int(side); float part =
 const LIT = `#version 300 es
 precision highp float; in vec3 c, n, world; in float open; out vec4 o; uniform float shade; uniform vec3 dim; ${AIR}
 void main(){ if (shade > .5) { o = vec4(.05, .05, .14, .42); return; } vec3 m = normalize(n); float dark = clamp(open, 0.0, 1.0), sees = mix(.38, 1.0, dark); vec3 to = normalize(eye - world); // Creases see less of the sky. Then light from the grass below, and the sky along his edges
- vec3 l = dim*(.80 + .34*m.y)*sees + sunColor*max(dot(m, sun), 0.0)*.98*mix(.55, 1.0, dark) + vec3(.20, .28, .10)*.35*max(-m.y, 0.0)*sees + skyLow*.42*pow(1.0 - max(dot(m, to), 0.0), 3.0)*sees; o = vec4(sqrt(max(throughAir(c*l, world), 0.0)), 1); }`;
+ vec3 l = dim*(.80 + .34*m.y)*sees + sunColor*max(dot(m, sun), 0.0)*.98*mix(.55, 1.0, dark) + vec3(.20, .28, .10)*.35*max(-m.y, 0.0)*sees + skyLow*.16*pow(1.0 - max(dot(m, to), 0.0), 6.0)*sees; o = vec4(sqrt(max(throughAir(c*l, world), 0.0)), 1); }`;
 const GROUND = `#version 300 es
 precision highp float; layout(location=0) in vec3 p; layout(location=1) in float wall; uniform mat4 view; out vec3 world; out float w; void main(){ world = p; w = wall; gl_Position = view*vec4(p, 1); }`;
 const LAND = `#version 300 es
