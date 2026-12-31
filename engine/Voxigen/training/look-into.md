@@ -441,3 +441,8 @@ Hands almost entirely by reflex: push the hand in, the fingers wrap around until
 ## Turning (31 December)
 - The world goes round his hips (nothing pushes him); a layer on top of walk-course learned it, then all went into one network: walk-turns.nerves. Level ground: 10 degrees a second 100%, 20: 90%, 40: 27%. Straight courses got better too: a fall every 304 s (was 183).
 - Mistake found: in practice the ground turned with him, so he met every curb head-on. With the ground staying where it is: up to 10 degrees a second a fall every 49 s, up to 25 every 32 s. Practising that now (stem: Lies, begins facing anywhere).
+
+## Sky, cloth, and depth on the walking page (31 December)
+- The sky is worked out from sunlight going through air (scattering, ozone), so sunrise, day, sunset come by themselves. The purple of dusk and the night's blue are helped along by hand. Clouds: a layer round a planet, marched a few rows a frame into a panorama; damp and dry air as slowly changing noise (not yet a real weather). Mesas stand in the haze. The ground falls away (small planet).
+- To do in the app: mountains are painted behind the fog and never touched by it; use the same sky; fog lies low, so tops stick out when seen from above.
+- Clothes: one surface, corners near a seam follow both parts, slight parts (neck slices) are bridged. A garment is what touches and is of one material.

@@ -81,6 +81,41 @@ extern "C"
             for (int z = 0; z < wide[p]; ++z) for (int y = 0; y < wide[p]; ++y) for (int x = 0; x < wide[p]; ++x)
                 if (const auto m = grids[p][(static_cast<size_t>(z) * wide[p] + y) * wide[p] + x]; m && whoseIs[cell(x, y, z)] < 0) whoseIs[cell(x, y, z)] = static_cast<int>(p), all[cell(x, y, z)] = m;
         const auto own = [&](int x, int y, int z) { return x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= N ? -1 : whoseIs[cell(x, y, z)]; };
+        // A part much smaller than those it is between, as a slice of the neck, has no surface of its own: what is on it bends from the one to the other
+        const std::vector<int> cut = whoseIs;
+        const auto first = [&](int x, int y, int z) { return x < 0 || y < 0 || z < 0 || x >= N || y >= N || z >= N ? -1 : cut[cell(x, y, z)]; };
+        std::vector<int> many(parts, 0);
+        for (const int p : cut) if (p >= 0) ++many[static_cast<size_t>(p)];
+        const auto &joints = who.joints();
+        const auto joined = [&](int a, int b) -> const Puppet::Joint * { for (const auto &t : joints) { const int u = static_cast<int>(w.piece(static_cast<size_t>(a))), v = static_cast<int>(w.piece(static_cast<size_t>(b))); if ((t.a == u && t.b == v) || (t.a == v && t.b == u)) return &t; } return nullptr; };
+        std::vector<bool> slight(parts, false);
+        for (int p = 0; p < static_cast<int>(parts); ++p) { int n = 0, least = 1 << 30; for (int q = 0; q < static_cast<int>(parts); ++q) if (q != p && joined(p, q)) ++n, least = std::min(least, std::max(many[static_cast<size_t>(q)], 1)); slight[static_cast<size_t>(p)] = n == 2 && w.name(static_cast<size_t>(p)).starts_with("n"); }
+        // What two parts hang together by, if need be by way of slight ones
+        std::vector<const Puppet::Joint *> held(parts * parts, nullptr);
+        for (int p = 0; p < static_cast<int>(parts); ++p) if (!slight[static_cast<size_t>(p)])
+        {
+            std::vector<std::pair<int, const Puppet::Joint *>> next{{p, nullptr}};
+            std::vector<bool> seen(parts, false);
+            seen[static_cast<size_t>(p)] = true;
+            while (!next.empty())
+            {
+                const auto [a, by] = next.back();
+                next.pop_back();
+                for (int q = 0; q < static_cast<int>(parts); ++q) if (const auto *t = joined(a, q); t && !seen[static_cast<size_t>(q)]) { seen[static_cast<size_t>(q)] = true; if (slight[static_cast<size_t>(q)]) next.push_back({q, t}); else held[static_cast<size_t>(p) * parts + static_cast<size_t>(q)] = t; }
+            }
+        }
+        const auto hangs = [&](int a, int b) { return held[static_cast<size_t>(a) * parts + static_cast<size_t>(b)]; };
+        // The nearest part that isn't slight, for a place on a slight one
+        const auto proper = [&](Vec3 v, int p)
+        {
+            if (!slight[static_cast<size_t>(p)]) return p;
+            double best = 1e9;
+            int is = p;
+            for (int z = std::max(0, static_cast<int>(v.z) - 9); z < std::min(N, static_cast<int>(v.z) + 10); ++z) for (int y = std::max(0, static_cast<int>(v.y) - 9); y < std::min(N, static_cast<int>(v.y) + 10); ++y) for (int x = std::max(0, static_cast<int>(v.x) - 9); x < std::min(N, static_cast<int>(v.x) + 10); ++x)
+                if (const int q = cut[cell(x, y, z)]; q >= 0 && !slight[static_cast<size_t>(q)] && (w.name(static_cast<size_t>(q)) == "head" || w.name(static_cast<size_t>(q)) == "chest")) { const Vec3 d = Vec3{x + .5, y + .5, z + .5} - v; if (const double far = dot(d, d); far < best) best = far, is = q; }
+            return is;
+        };
+        for (int z = 0; z < N; ++z) for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x) if (const int p = first(x, y, z); p >= 0) whoseIs[cell(x, y, z)] = proper(Vec3{x + .5, y + .5, z + .5}, p);
         // Where Puppet::person puts them all
         int from[3]{999, 999, 999}, to[3]{-999, -999, -999};
         for (int i = 0; i < Person::PARTS; ++i)
@@ -105,15 +140,17 @@ extern "C"
             f.whose.assign(f.has.size(), -1);
             std::vector<std::pair<Vec3, int>> near; // Voxels of his that this one is drawn over
             for (int z = 0; z < N; ++z) for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x)
-                if (const int p = own(x, y, z); p >= 0 && (k == 0 ? isHead(static_cast<size_t>(p)) : isHand(static_cast<size_t>(p)) && w.name(static_cast<size_t>(p)).ends_with(k == 1 ? ".l" : ".r"))) near.push_back({Vec3{x + .5, y + .5, z + .5}, p});
+                if (const int p = first(x, y, z); p >= 0 && (k == 0 ? isHead(static_cast<size_t>(p)) : isHand(static_cast<size_t>(p)) && w.name(static_cast<size_t>(p)).ends_with(k == 1 ? ".l" : ".r"))) near.push_back({Vec3{x + .5, y + .5, z + .5}, p});
             size_t at = 0;
             for (int z = 0; z < f.n; ++z) for (int y = 0; y < f.n; ++y) for (int x = 0; x < f.n; ++x, ++at) if (f.has[at])
             {
                 const Vec3 q = Vec3{x + .5, y + .5, z + .5} * (1 / f.finer) + f.at;
-                if (const int p = own(static_cast<int>(q.x), static_cast<int>(q.y), static_cast<int>(q.z)); p >= 0 && (k == 0 ? isHead(static_cast<size_t>(p)) : isHand(static_cast<size_t>(p)))) { f.whose[at] = p; continue; }
+                if (const int p = first(static_cast<int>(q.x), static_cast<int>(q.y), static_cast<int>(q.z)); p >= 0 && (k == 0 ? isHead(static_cast<size_t>(p)) : isHand(static_cast<size_t>(p)))) { f.whose[at] = p; continue; }
                 double best = 1e9;
                 for (const auto &[v, p] : near) if (const Vec3 d = v - q; dot(d, d) < best) best = dot(d, d), f.whose[at] = p;
             }
+            at = 0;
+            if (k == 0) for (int z = 0; z < f.n; ++z) for (int y = 0; y < f.n; ++y) for (int x = 0; x < f.n; ++x, ++at) if (f.whose[at] >= 0) f.whose[at] = proper(Vec3{x + .5, y + .5, z + .5} * (1 / f.finer) + f.at, f.whose[at]);
             fines.push_back(std::move(f));
         }
         // Skin only shows where he is bare: a stray voxel of it in his clothes takes the colour around it
@@ -131,13 +168,11 @@ extern "C"
                 }
         // Seams: corners shared by two parts of which one hangs on the other
         std::vector<std::vector<std::vector<Vec3>>> seams(parts, std::vector<std::vector<Vec3>>(parts));
-        const auto &joints = who.joints();
-        const auto hangs = [&](int a, int b) -> const Puppet::Joint * { for (const auto &t : joints) { const int u = static_cast<int>(w.piece(static_cast<size_t>(a))), v = static_cast<int>(w.piece(static_cast<size_t>(b))); if ((t.a == u && t.b == v) || (t.a == v && t.b == u)) return &t; } return nullptr; };
         const auto meets = [&](int a, int b, const Vec3 *corners)
         {
             const Puppet::Joint *t = hangs(a, b);
             if (!t) return;
-            for (int c = 0; c < 4; ++c) if (const Vec3 d = corners[c] - t->at; dot(d, d) < 8 * 8) seams[static_cast<size_t>(a)][static_cast<size_t>(b)].push_back(corners[c]), seams[static_cast<size_t>(b)][static_cast<size_t>(a)].push_back(corners[c]);
+            for (int c = 0; c < 4; ++c) if (const Vec3 d = corners[c] - t->at; dot(d, d) < 9 * 9) seams[static_cast<size_t>(a)][static_cast<size_t>(b)].push_back(corners[c]), seams[static_cast<size_t>(b)][static_cast<size_t>(a)].push_back(corners[c]);
         };
         // The four corners of a side, in the order that the page draws them
         const auto square = [&](Vec3 low, double size, int side, Vec3 *into)
@@ -282,11 +317,11 @@ extern "C"
         const auto shell = [&](auto &&has)
         {
             for (int z = 0; z < N; ++z) for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x)
-                if (const int p = own(x, y, z); p >= 0 && has(p, y))
+                if (const int p = own(x, y, z); p >= 0 && has(first(x, y, z), y))
                     for (int side = 0; side < 6; ++side)
                     {
                         const int *d = WAYS[side], q = own(x + d[0], y + d[1], z + d[2]);
-                        if (q < 0 || !has(q, y + d[1]) || (q != p && !hangs(p, q)))
+                        if (q < 0 || !has(first(x + d[0], y + d[1], z + d[2]), y + d[1]) || (q != p && !hangs(p, q)))
                         {
                             const int at[3]{x, y, z};
                             const auto full = [&](int a, int b, int c) { const int o = own(x + a, y + b, z + c); return o >= 0 && (o == p || hangs(o, p)); };
