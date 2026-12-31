@@ -22,17 +22,6 @@ static double groundAt(int kind, double d, double much, double wave) // d: how f
 }
 static constexpr int AFTER = 120; // Four seconds from the step on
 
-// Where he wants to go is where he faces, and the rest of the world goes round him when he wants to go somewhere else. All of physics is the same whichever way one looks,
-// so nothing is pushed: his own speed now goes the wrong way for him, and he has to deal with that
-inline void faces(Whole &b, Inner &in, double by)
-{
-    const Quat q = about(Vec3{0, 1, 0}, -by);
-    const Vec3 o = b.rig().parts[0].at;
-    const auto round = [&](Vec3 v) { const Vec3 w = turned(q, Vec3{v.x - o.x, 0, v.z - o.z}); return Vec3{w.x + o.x, v.y, w.z + o.z}; };
-    for (Rig::Part &p : b.rig().parts) p.at = round(p.at), p.oldAt = round(p.oldAt), p.turn = turns::straight(q * p.turn), p.oldTurn = turns::straight(q * p.oldTurn), p.speed = turned(q, p.speed), p.spin = turned(q, p.spin);
-    for (Rig::Corner &c : b.rig().feet) c.out = round(c.out);
-    in.head = turned(q, in.head), in.trunk = turned(q, in.trunk);
-}
 static double ROUND_AND_ROUND = 0;
 static double TURNS = 0; // Up to how many degrees a second they want to turn, one way or the other, and how long: chance has it
 

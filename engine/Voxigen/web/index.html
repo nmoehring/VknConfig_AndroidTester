@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Walking on his own</title>
-<meta name="claude:search" content="A 3D test page where a small voxel cowboy with a face and fingers walks an endless random course under a cloudy sky of curbs, steps, slopes and bumps. His body is simulated with real physics and a small neural network moves every muscle. You add more walkers, drag to look around, and see how much of the phone's processor each one needs.">
+<meta name="claude:search" content="A 3D test page where a small voxel cowboy with a face and fingers walks an endless random course under a cloudy sky of curbs, steps, slopes and bumps. His body is simulated with real physics and a small neural network moves every muscle. You steer him left and right, add more walkers, drag to look around, and see how much of the phone's processor each one needs.">
 <style>
 :root{--sky:#e9c3c8;--ink:#35122f;--slab:#35122f;--on:#ffeef2;--hot:#ffd45c}
 *{box-sizing:border-box;min-width:0}
@@ -13,8 +13,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style></head><body>
 <style>header{position:absolute;z-index:1;inset:0 0 auto;padding:14px 16px;color:#2a1238;text-shadow:0 0 10px rgb(255 255 255/.75),0 0 3px rgb(255 255 255/.6);pointer-events:none}h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}header p{margin:4px 0 0}</style>
 <header><h1>Walking on his own</h1><p id="says">Getting his body ready…</p></header>
-<style>main{position:relative;touch-action:none}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}</style>
-<main><canvas id="view" aria-label="A small cowboy walking over uneven ground"></canvas></main>
+<style>main{position:relative;touch-action:none}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#steer{position:absolute;left:50%;bottom:14px;translate:-50% 0;width:min(300px,78%);height:56px;border-radius:28px;background:rgb(53 18 47/.55);touch-action:none;cursor:pointer;color:#ffeef2;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-weight:700;user-select:none;-webkit-user-select:none}#steer:focus-visible{outline:3px solid #fff}#knob{position:absolute;left:50%;top:4px;width:48px;height:48px;margin-left:-24px;border-radius:50%;background:var(--hot)}</style>
+<main><canvas id="view" aria-label="A small cowboy walking over uneven ground"></canvas><div id="steer" role="slider" tabindex="0" aria-label="Steer him" aria-valuemin="-20" aria-valuemax="20" aria-valuenow="0"><span>Left</span><span>Right</span><i id="knob"></i></div></main>
 <style>
 footer{background:var(--slab);color:var(--on);padding:12px 16px 16px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row+dl{margin-top:12px}
@@ -106,15 +107,16 @@ const FULL = `#version 300 es
 precision highp float; uniform vec3 side, up, ahead; uniform vec2 lens; out vec3 way; void main(){ vec2 p = vec2(gl_VertexID == 1, gl_VertexID == 2)*4.0 - 1.0; way = ahead + side*p.x*lens.x + up*p.y*lens.y; gl_Position = vec4(p, .9999, 1); }`;
 const VERT = `#version 300 es
 precision highp float;
-layout(location=0) in vec4 where; layout(location=1) in vec3 colour; layout(location=2) in float kind;
-uniform mat4 view; uniform vec4 at[32]; uniform vec4 turn[32]; uniform vec4 lane; uniform vec4 floor_; uniform vec3 sun; uniform float shade; out vec3 c, n, world;
+layout(location=0) in vec4 where; layout(location=1) in vec3 colour; layout(location=2) in float kind; layout(location=3) in vec4 theirs; layout(location=4) in vec4 share;
+uniform mat4 view; uniform vec3 mid[32]; uniform vec4 at[32]; uniform vec4 turn[32]; uniform vec4 lane; uniform vec4 floor_; uniform vec3 sun; uniform float shade; out vec3 c, n, world;
 vec3 turned(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
 vec3 own(vec3 v){ return vec3(v.x*lane.x + v.z*lane.y, v.y, -v.x*lane.y + v.z*lane.x); }
 void main(){ int p = int(where.w), side = int(kind/10.0), axis = side/2; float size = kind - 10.0*float(side); vec3 out_ = vec3(0), a = vec3(0), b = vec3(0);
  out_[axis] = side % 2 == 0 ? 1.0 : -1.0; a[(axis+1)%3] = 1.0; b[(axis+2)%3] = 1.0; int k = gl_VertexID; vec2 q = vec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5) - .5;
- vec3 w = own(turned(turn[p], where.xyz + (out_*.5 + (a*q.x + b*q.y)*1.01)*size) + at[p].xyz) - vec3(lane.z, 0, lane.w);
+ int t = int(theirs.w); float s_ = share[(q.x > 0.0 ? 1 : 0) + (q.y > 0.0 ? 2 : 0)], half_ = dot(share, vec4(.25)); vec3 in_ = (out_*.5 + (a*q.x + b*q.y)*1.01)*size; // Follows both parts of a joint, as cloth does
+ vec3 w = own(mix(turned(turn[p], where.xyz + in_) + at[p].xyz, turned(turn[t], where.xyz + mid[p] - mid[t] + in_) + at[t].xyz, s_)) - vec3(lane.z, 0, lane.w);
  if (shade > .5) { float s = floor_.y; vec3 d = -sun/sun.y; float t = (w.y - floor_.x - s*(w.x - floor_.z))/(1.0 + s*d.x); w += d*max(t, 0.0); w.y = floor_.x + s*(w.x - floor_.z) + .04; }
- n = own(turned(turn[p], out_)); c = colour*colour; world = w; gl_Position = view*vec4(w, 1); }`;
+ vec3 lies = mix(out_, theirs.xyz, .8); n = own(mix(turned(turn[p], lies), turned(turn[t], lies), half_)); c = colour*colour; world = w; gl_Position = view*vec4(w, 1); }`;
 const LIT = `#version 300 es
 precision highp float; in vec3 c, n, world; out vec4 o; uniform float shade; uniform vec3 dim; ${AIR}
 void main(){ if (shade > .5) { o = vec4(.05, .05, .14, .42); return; } vec3 m = normalize(n); vec3 l = dim*(.78 + .32*m.y) + sunColor*max(dot(m, sun), 0.0)*.95 + skyLow*.10*max(-m.y, 0.0); o = vec4(sqrt(max(throughAir(c*l, world), 0.0)), 1); }`;
@@ -138,8 +140,13 @@ void main(){ vec3 way = normalize(world - eye), from = eye - ball.xyz; float b =
  c = c*(dim*1.1 + sunColor*(.25 + .55*max(dot(n, sun), 0.0))); vec3 lamp = normalize(sun + mat3(head)*vec3(.9, .35, 0)*.9); c = mix(c, vec3(1, .98, .94), smoothstep(.955, .975, dot(n, normalize(lamp - way*.6)))*(1.0 - shut)); o = vec4(sqrt(max(c, 0.0)), 1); vec4 clip = view*vec4(at, 1); gl_FragDepth = clip.z/clip.w*.5 + .5; }`;
 const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c*4+r] += a[k*4+r]*b[c*4+k]; return o; };
-let yaw = .95, pitch = 0.05, many = 1, flat = false;
-{ let x, y; canvas.onpointerdown = e => { x = e.clientX, y = e.clientY; canvas.setPointerCapture(e.pointerId); };
+let steer = 0, behind = false, heading, yaw = .95, pitch = 0.05, many = 1, flat = false;
+// Steering: push the knob to a side and hold it there. It comes back by itself
+{ const pad = $('steer'), knob = $('knob'), set = v => { steer = Math.abs(v) < .08 ? 0 : v; knob.style.left = 50 + v*38 + '%'; pad.setAttribute('aria-valuenow', Math.round(steer*20)); };
+  const to = e => { const r = pad.getBoundingClientRect(); set(Math.max(-1, Math.min(1, (e.clientX - r.left - r.width/2)/(r.width*.38)))); };
+  pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); to(e); }; pad.onpointermove = e => { if (pad.hasPointerCapture(e.pointerId)) to(e); }; pad.onpointerup = pad.onpointercancel = () => set(0);
+  const keys = { ArrowLeft: -1, ArrowRight: 1 }; addEventListener('keydown', e => { if (keys[e.key]) { set(keys[e.key]); e.preventDefault(); } }); addEventListener('keyup', e => { if (keys[e.key]) set(0); }); }
+{ let x, y; canvas.onpointerdown = e => { x = e.clientX, y = e.clientY; canvas.setPointerCapture(e.pointerId); behind = false; };
   canvas.onpointermove = e => { if (!canvas.hasPointerCapture(e.pointerId)) return; yaw += (e.clientX - x)*.008; pitch = Math.max(.03, Math.min(1.3, pitch + (e.clientY - y)*.006)); x = e.clientX, y = e.clientY; }; }
 
 const run = m => {
@@ -148,17 +155,16 @@ const run = m => {
   const wx = m._wayX(), wz = m._wayZ(), programs = { man: program(VERT, LIT), land: program(GROUND, LAND), sky: program(FULL, SKY), eye: program(EYEAT, EYE) }, U = {};
   for (const [k, p] of Object.entries(programs)) { U[k] = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); U[k][name] = gl.getUniformLocation(p, name); } }
   const LIGHT = { sun: [.60, .52, .61], sunColor: [1.08, .84, .64], dim: [.36, .38, .48], high: [.09, .33, .80], low: [.74, .74, .87] };
-  const faces = m._cubesMany(), first = m._coarseMany(), data = m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + faces*8), balls = m.HEAPF32.slice(m._eyesAt() >> 2, (m._eyesAt() >> 2) + 10);
+  const faces = m._cubesMany(), first = m._coarseMany(), data = m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + faces*16), mids = m.HEAPF32.slice(m._middlesAt() >> 2, (m._middlesAt() >> 2) + n*3), balls = m.HEAPF32.slice(m._eyesAt() >> 2, (m._eyesAt() >> 2) + 10);
   const attr = (i, k, stride, off, each = 0) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(i, each); };
   const store = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, store); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  const men = [[0, first], [first, faces - first]].map(([from, count]) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, store); attr(0, 4, 32, from*32, 1); attr(1, 3, 32, from*32 + 16, 1); attr(2, 1, 32, from*32 + 28, 1); return { v, count }; });
+  const men = [[0, first], [first, faces - first]].map(([from, count]) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, store); const at = from*64; attr(0, 4, 64, at, 1); attr(1, 3, 64, at + 16, 1); attr(2, 1, 64, at + 28, 1); attr(3, 4, 64, at + 32, 1); attr(4, 4, 64, at + 48, 1); return { v, count }; });
   const land = gl.createVertexArray(), landing = gl.createBuffer(); gl.bindVertexArray(land); gl.bindBuffer(gl.ARRAY_BUFFER, landing); attr(0, 3, 16, 0); attr(1, 1, 16, 12); const none = gl.createVertexArray();
   m._people(many);
-  let was = null, now = null, lanes = [], due = 0, last = performance.now(), cost = 0, brain = 0, speed = 1, seen = [0, 11, 0];
-  const lane = i => (i % 2 ? 1 : -1)*Math.ceil(i/2)*9;
+  let was = null, now = null, due = 0, last = performance.now(), cost = 0, brain = 0, speed = 1, seen = [0, 11, 0];
   const think = () => { const t = performance.now(), p = m._thinks() >> 2; was = now; now = m.HEAPF32.slice(p, p + many*n*7); if (!was || was.length !== now.length) was = now;
     const ms = performance.now() - t; cost += (ms/many - cost)*.05; brain += (m._nervesTook()/many - brain)*.05; };
-  const reset = () => { was = now = null; lanes = []; think(); for (let i = 0; i < many; i++) lanes[i] = -now[i*n*7]*wz + now[i*n*7+2]*wx; };
+  const reset = () => { was = now = null; think(); };
   reset(); cost = 0;
   const change = k => { many = Math.max(1, Math.min(24, many + k)); $('many').textContent = many; m._people(many); reset(); };
   $('less').onclick = () => change(-1); $('more').onclick = () => change(1);
@@ -172,8 +178,10 @@ const run = m => {
     const a = Math.min(1, due), at = (i, p, k) => was[(i*n + p)*7 + k] + (now[(i*n + p)*7 + k] - was[(i*n + p)*7 + k])*a;
     const W = canvas.clientWidth, H = canvas.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(W*r) || canvas.height !== Math.round(H*r)) canvas.width = Math.round(W*r), canvas.height = Math.round(H*r);
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(.969, .788, .839, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    const place = i => { const x = at(i, 0, 0), z = at(i, 0, 2); return [x*wx + z*wz - m._began(i), at(i, 0, 1), -x*wz + z*wx - lanes[i] + lane(i)]; }, me = place(0);
-    if (Math.abs(me[0] - seen[0]) > 25) seen = [...me]; for (let k = 0; k < 3; k++) seen[k] += (me[k] - (k === 1 ? 2 : 0) - seen[k])*Math.min(1, dt*(k === 1 ? 2 : 6));
+    const place = i => { const x = at(i, 0, 0), z = at(i, 0, 2); return [x*wx + z*wz, at(i, 0, 1), -x*wz + z*wx]; }, me = place(0);
+    if (Math.hypot(me[0] - seen[0], me[2] - seen[2]) > 25) seen = [...me]; for (let k = 0; k < 3; k++) seen[k] += (me[k] - (k === 1 ? 2 : 0) - seen[k])*Math.min(1, dt*(k === 1 ? 2 : 6));
+    m._steer(steer*20);
+    { const h = m._heading(0), by = h - (heading ?? h); heading = h; if (steer) behind = true; if (behind) { yaw -= by; let off = (-h - 1.35 - yaw) % 6.28318; if (off > 3.14159) off -= 6.28318; if (off < -3.14159) off += 6.28318; yaw += off*Math.min(1, dt*1.6); } }
     const back = 66 + Math.min(40, many*2.5), f = [-Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch)], s = [Math.cos(yaw), 0, -Math.sin(yaw)], up = [s[1]*f[2]-s[2]*f[1], s[2]*f[0]-s[0]*f[2], s[0]*f[1]-s[1]*f[0]], eye = seen.map((v, k) => v - f[k]*back), d = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
     const see = new Float32Array([s[0], up[0], -f[0], 0, s[1], up[1], -f[1], 0, s[2], up[2], -f[2], 0, -d(s, eye), -d(up, eye), d(f, eye), 1]), g = 1/Math.tan(.26*Math.max(1, .62*H/W + .55)), view = mul(new Float32Array([g*H/W, 0, 0, 0, 0, g, 0, 0, 0, 0, -1.002, -1, 0, 0, -4, 0]), see);
     const use = k => { const u = U[k]; gl.useProgram(programs[k]); if (u.view) gl.uniformMatrix4fv(u.view, false, view); if (u.eye) gl.uniform3f(u.eye, ...eye); if (u.sun) gl.uniform3f(u.sun, ...sun); for (const [n, v] of [['sunColor', LIGHT.sunColor], ['dim', LIGHT.dim], ['skyHigh', LIGHT.high], ['skyLow', LIGHT.low], ['fog', [1500, 0, 10]]]) if (u[n]) gl.uniform3f(u[n], ...v); return u; };
@@ -187,8 +195,8 @@ const run = m => {
       use('land'); gl.bindVertexArray(land); gl.bindBuffer(gl.ARRAY_BUFFER, landing); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, v.length/4); }
     for (let i = 0; i < many; i++) {
       for (let p = 0; p < n; p++) { for (let k = 0; k < 3; k++) parts[p*4+k] = at(i, p, k); let dotted = 0; for (let k = 3; k < 7; k++) dotted += was[(i*n+p)*7+k]*now[(i*n+p)*7+k]; let l = 0; for (let k = 0; k < 4; k++) { const o = (i*n+p)*7+3+k, q = was[o]*(1-a) + now[o]*a*(dotted < 0 ? -1 : 1); turns[p*4+k] = q; l += q*q; } l = Math.sqrt(l); for (let k = 0; k < 4; k++) turns[p*4+k] /= l; }
-      const here = place(i), near = Math.hypot(here[0] - eye[0], here[1] - eye[1], here[2] - eye[2]) < 95, who = men[near ? 1 : 0], o = [m._began(i), lanes[i] - lane(i)], h0 = m._high(here[0]), slope = Math.max(-.2, Math.min(.2, (m._high(here[0] + 1.5) - m._high(here[0] - 1.5))/3));
-      const u = use('man'); gl.uniform4fv(u.at, parts); gl.uniform4fv(u.turn, turns); gl.uniform4f(u.lane, wx, wz, ...o); gl.uniform4f(u.floor_, h0, slope, here[0], 0); gl.bindVertexArray(men[0].v);
+      const here = place(i), near = Math.hypot(here[0] - eye[0], here[1] - eye[1], here[2] - eye[2]) < 95, who = men[near ? 1 : 0], o = [0, 0], h0 = m._high(here[0]), slope = Math.max(-.2, Math.min(.2, (m._high(here[0] + 1.5) - m._high(here[0] - 1.5))/3));
+      const u = use('man'); gl.uniform3fv(u.mid, mids); gl.uniform4fv(u.at, parts); gl.uniform4fv(u.turn, turns); gl.uniform4f(u.lane, wx, wz, ...o); gl.uniform4f(u.floor_, h0, slope, here[0], 0); gl.bindVertexArray(men[0].v);
       gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform1f(u.shade, 1); gl.depthMask(false); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, men[0].count); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
       gl.bindVertexArray(who.v); gl.uniform1f(u.shade, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, who.count);
       if (!near) continue;
@@ -198,11 +206,11 @@ const run = m => {
       for (let k = 0; k < 2; k++) { const b = balls.subarray(k*5, k*5 + 5), p = b[4], [x, y, z, w] = turns.subarray(p*4, p*4 + 4), M = [[1-2*(y*y+z*z), 2*(x*y+w*z), 2*(x*z-w*y)], [2*(x*y-w*z), 1-2*(x*x+z*z), 2*(y*z+w*x)], [2*(x*z+w*y), 2*(y*z-w*x), 1-2*(x*x+y*y)]], own = v => [v[0]*wx + v[2]*wz, v[1], -v[0]*wz + v[2]*wx], C = M.map(own), q = own([0, 1, 2].map(r => C0(M, b, r) + parts[p*4+r]));
         gl.uniformMatrix4fv(e.head, false, new Float32Array([...C[0], 0, ...C[1], 0, ...C[2], 0, 0, 0, 0, 1])); gl.uniform4f(e.ball, q[0] - o[0], q[1], q[2] - o[1], b[3]); gl.drawArrays(gl.TRIANGLES, 0, 6); } }
     // After somebody gets up again they are somewhere else: don't slide them there
-    for (let i = 0; i < many; i++) { const b = m._began(i); if (begun[i] !== undefined && b !== begun[i]) was = now; begun[i] = b; }
+    for (let i = 0; i < many; i++) { const b = m._lives(i); if (begun[i] !== undefined && b !== begun[i]) was = now; begun[i] = b; }
     requestAnimationFrame(frame);
   };
   setInterval(() => { let falls = 0; for (let i = 0; i < many; i++) falls += m._falls(i);
-    $('cost').textContent = (cost*3).toFixed(1) + '%'; $('brain').textContent = brain.toFixed(2) + ' ms'; $('speed').textContent = speed > .93 ? 'Full' : Math.round(speed*100) + '%'; $('far').textContent = Math.max(0, m._far(0)/13.7).toFixed(0) + ' m, ' + falls;
+    $('cost').textContent = (cost*3).toFixed(1) + '%'; $('brain').textContent = brain.toFixed(2) + ' ms'; $('speed').textContent = speed > .93 ? 'Full' : Math.round(speed*100) + '%'; $('far').textContent = Math.max(0, m._walked(0)/13.7).toFixed(0) + ' m, ' + falls;
     const s = m._surprise(0); $('says').textContent = s > 4 ? 'Surprised! His lower brain is catching him.' : s > 2 ? 'He noticed something.' : 'Nothing holds him up. Drag to look around.'; }, 400);
   requestAnimationFrame(frame);
 };

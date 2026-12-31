@@ -427,3 +427,13 @@ Learning went down again after an hour when its steps got too far (kl 0.5 and mo
 Thoughts (Nathan): more connections, not fewer, so that unrelated things affect each other; higher networks slower. Agreed, but nothing may switch reflexes off. 30 a second for reflexes, a few for feelings and habits, about one for slow thought or when surprised.
 
 Care (Nathan, 31 December): a casual walk over rough ground looks insincere. Rough ground makes people pay attention, look at their feet and step carefully. That takes effort, so whoever is worked up in a conversation has it elsewhere, and trips.
+
+## Hands (Nathan, 31 December)
+Hands almost entirely by reflex: push the hand in, the fingers wrap around until each touches, then hold; tighten when it slips. Three controls a hand: thumb, pointer, and the other three together (they share muscles and tendons, so a middle finger alone cannot be asked for). Gestures: thumbs up, OK, finger guns, snap, coin flip, the pulled-off thumb, a coin behind your ear, pull my finger. Picking noses, ears and belly buttons, scratching, and pushing buttons are one skill: go in until it is felt, then press or scratch. Needs finger joints first (a hand is one solid piece now); the house has doorknobs, switches and buttons to try it on.
+
+## Cloth, weather, and things that grow (Nathan, 31 December)
+- Clothes look like cracking clay: 21 solid pieces swinging against each other. One surface over the whole body, each corner following both bones near a joint. Must work for any grown body. Loose cloth later.
+- Look back over everything: what is grown and what is only a stored or painted shape? Make all of it growable.
+- Weather: coarse air with heat, water, pressure and wind. Clouds come and go as the relative humidity crosses full, over and over. Rain, storms.
+- Grass and flowers that stand up, bend in the wind, turn to the sun, wilt, dry, brown, and turn green and grow again, by water and light. One water for clouds, rain, soil and plants.
+- Fingers: the gaps between them open on their own (small muscles of their own, trainable): live long and prosper = only the middle gap open. Whistling when there are mouths: its pitch is the size of the hollow in the mouth.
