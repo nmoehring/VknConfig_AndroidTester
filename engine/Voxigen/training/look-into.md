@@ -437,3 +437,7 @@ Hands almost entirely by reflex: push the hand in, the fingers wrap around until
 - Weather: coarse air with heat, water, pressure and wind. Clouds come and go as the relative humidity crosses full, over and over. Rain, storms.
 - Grass and flowers that stand up, bend in the wind, turn to the sun, wilt, dry, brown, and turn green and grow again, by water and light. One water for clouds, rain, soil and plants.
 - Fingers: the gaps between them open on their own (small muscles of their own, trainable): live long and prosper = only the middle gap open. Whistling when there are mouths: its pitch is the size of the hollow in the mouth.
+
+## Turning (31 December)
+- The world goes round his hips (nothing pushes him); a layer on top of walk-course learned it, then all went into one network: walk-turns.nerves. Level ground: 10 degrees a second 100%, 20: 90%, 40: 27%. Straight courses got better too: a fall every 304 s (was 183).
+- Mistake found: in practice the ground turned with him, so he met every curb head-on. With the ground staying where it is: up to 10 degrees a second a fall every 49 s, up to 25 every 32 s. Practising that now (stem: Lies, begins facing anywhere).

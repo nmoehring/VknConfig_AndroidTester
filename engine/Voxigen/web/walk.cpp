@@ -2,6 +2,10 @@
 #include "../training/course.hpp"
 #include <emscripten.h>
 #include <string>
+#include <bit>
+#include <cstring>
+#include <tuple>
+#include <unordered_map>
 #include "../include/VoxPeople.hpp"
 #include "../include/VoxPerson.hpp"
 #include "../include/VoxSkins.hpp"
@@ -13,8 +17,6 @@ namespace
 {
     std::unique_ptr<Course> ways; // Another one each time
     double course(double d) { return ways->high(d); }
-    // For him ahead is always the same way, and the world goes round him. This is how his world lies in ours
-    struct Lies { double round{0}, x{0}, z{0}; Vec3 out(Vec3 v) const { const Vec3 w = turned(about(Vec3{0, 1, 0}, round), Vec3{v.x, 0, v.z}); return {w.x + x, v.y, w.z + z}; } };
     struct One { std::unique_ptr<Whole> body; Inner in; std::shared_ptr<Lies> world = std::make_shared<Lies>(); double floor{0}, lane{0}, turning{0}, walked{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}, lives{0}; std::mt19937 chance; };
     std::unique_ptr<Known> known;
     Nerves nerves;
@@ -170,22 +172,106 @@ extern "C"
             reach[p][q] = std::max(0.8, r);
         }
         for (size_t p = 0; p < parts; ++p) for (size_t q = 0; q < p; ++q) reach[p][q] = reach[q][p] = std::min(reach[p][q], reach[q][p]);
-        // Where, whose; its colour, and how large it is with its side: 0 to 5; which way the cloth really lies here, and the other part; how much each corner is the other's
-        const auto face = [&](Vec3 low, double size, int side, int whose, uint32_t c, Vec3 lies)
+        // One side of a voxel, before its corners are drawn together
+        struct Side { Vec3 at[4]; uint64_t key[4]; double share[4]; Vec3 lies; double open; uint32_t colour; int whose, other, side; };
+        std::vector<Side> sides;
+        const auto face = [&](const int *grid, double size, Vec3 from, int side, int whose, uint32_t c, Vec3 lies, double open, auto &&group)
         {
+            Side f;
             const auto p = static_cast<size_t>(whose);
-            square(low, size, side, four);
-            const Vec3 middle = low + Vec3{.5, .5, .5} * size, flat = (four[0] + four[3]) * .5;
+            square(Vec3{double(grid[0]), double(grid[1]), double(grid[2])} * size + from, size, side, f.at);
+            Vec3 at[4];
+            square(Vec3{double(grid[0]), double(grid[1]), double(grid[2])}, 1, side, at);
+            const Vec3 flat = (f.at[0] + f.at[3]) * .5;
             size_t other = p;
             double least = 1e9;
             for (size_t q = 0; q < parts; ++q) if (!seams[p][q].empty()) if (const double d = apart(seams[p][q], flat) / reach[p][q]; d < least) least = d, other = q;
-            const Vec3 a = middle * unit - w.rig().parts[p].center;
-            double share[4]{0, 0, 0, 0};
-            if (other != p && least < 1.6) for (int k = 0; k < 4; ++k) share[k] = 0.5 * std::max(0.0, 1 - apart(seams[p][other], four[k]) / reach[p][other]);
-            for (double q : {a.x, a.y, a.z, static_cast<double>(p), (c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0, size * unit + 10.0 * side, lies.x, lies.y, lies.z, static_cast<double>(other), share[0], share[1], share[2], share[3]}) cubes.push_back(static_cast<float>(q));
+            for (int k = 0; k < 4; ++k)
+            {
+                f.share[k] = other != p && least < 1.6 ? 0.5 * std::max(0.0, 1 - apart(seams[p][other], f.at[k]) / reach[p][other]) : 0;
+                const int x = static_cast<int>(at[k].x + .5), y = static_cast<int>(at[k].y + .5), z = static_cast<int>(at[k].z + .5);
+                f.key[k] = ((static_cast<uint64_t>(z) * 512 + y) * 512 + x) * 32 + static_cast<uint64_t>(group(x, y, z));
+            }
+            f.lies = lies, f.open = open, f.colour = c, f.whose = whose, f.other = static_cast<int>(other), f.side = side;
+            sides.push_back(f);
+        };
+        // Draws the corners of a surface together: every one towards the middle of those next to it, but not far. Where the surface ends they stay
+        const auto draws = [&](double size)
+        {
+            std::unordered_map<uint64_t, int> ids;
+            std::vector<Vec3> at, was, lies;
+            std::vector<std::vector<int>> by;
+            std::unordered_map<uint64_t, int> edges;
+            std::vector<std::array<int, 4>> of;
+            const auto edge = [](int a, int b) { return static_cast<uint64_t>(std::min(a, b)) << 32 | static_cast<uint32_t>(std::max(a, b)); };
+            for (const Side &f : sides)
+            {
+                std::array<int, 4> c{};
+                for (size_t k = 0; k < 4; ++k)
+                {
+                    const auto [it, fresh] = ids.try_emplace(f.key[k], static_cast<int>(at.size()));
+                    if (fresh) at.push_back(f.at[k]), lies.push_back({0, 0, 0}), by.emplace_back();
+                    c[k] = it->second, lies[static_cast<size_t>(c[k])] = lies[static_cast<size_t>(c[k])] + f.lies;
+                }
+                for (const auto &[a, b] : {std::pair{0, 1}, {1, 3}, {3, 2}, {2, 0}}) ++edges[edge(c[static_cast<size_t>(a)], c[static_cast<size_t>(b)])];
+                of.push_back(c);
+            }
+            std::vector<bool> stays(at.size(), false);
+            for (const auto &[e, n] : edges)
+            {
+                const auto a = static_cast<size_t>(e >> 32), b = static_cast<size_t>(e & 0xffffffff);
+                by[a].push_back(static_cast<int>(b)), by[b].push_back(static_cast<int>(a));
+                if (n == 1) stays[a] = stays[b] = true;
+            }
+            was = at;
+            for (int again = 0; again < 3; ++again)
+            {
+                std::vector<Vec3> next = at;
+                for (size_t i = 0; i < at.size(); ++i) if (!stays[i])
+                {
+                    Vec3 sum{0, 0, 0};
+                    for (const int o : by[i]) sum = sum + at[static_cast<size_t>(o)];
+                    Vec3 off = at[i] * 0.35 + sum * (0.65 / static_cast<double>(by[i].size())) - was[i];
+                    const double far = std::sqrt(dot(off, off));
+                    if (far > 0.7 * size) off = off * (0.7 * size / far);
+                    next[i] = was[i] + off;
+                }
+                at = next;
+            }
+            for (size_t f = 0; f < sides.size(); ++f)
+                for (size_t k = 0; k < 4; ++k)
+                {
+                    const auto c = static_cast<size_t>(of[f][k]);
+                    const Side &q = sides[f];
+                    const Vec3 v = at[c] * unit - w.rig().parts[static_cast<size_t>(q.whose)].center, off = at[c] - was[c], n = lies[c] * (1 / std::max(1e-6, std::sqrt(dot(lies[c], lies[c]))));
+                    const auto byte = [](double d) { return static_cast<uint8_t>(static_cast<int8_t>(std::lround(std::clamp(d, -1.0, 1.0) * 127))); };
+                    const uint8_t last[16]{byte(n.x), byte(n.y), byte(n.z), byte(q.open), static_cast<uint8_t>(q.colour >> 16), static_cast<uint8_t>(q.colour >> 8), static_cast<uint8_t>(q.colour), static_cast<uint8_t>(q.side), static_cast<uint8_t>(q.whose), static_cast<uint8_t>(q.other), static_cast<uint8_t>(std::lround(q.share[k] * 255)), 0, byte(off.x), byte(off.y), byte(off.z), 0};
+                    float more[4];
+                    std::memcpy(more, last, 16);
+                    for (double d : {v.x, v.y, v.z}) cubes.push_back(static_cast<float>(d));
+                    cubes.insert(cubes.end(), more, more + 4);
+                }
+            sides.clear();
+        };
+        // How open to the sky a side is: what is full in a ball in front of it takes the light away
+        const auto open = [&](int side, int far, auto &&full)
+        {
+            int n = 0, has = 0;
+            const int *d = WAYS[side], out = far - 1;
+            for (int c = -far; c <= far; ++c) for (int b = -far; b <= far; ++b) for (int a = -far; a <= far; ++a) if (a * a + b * b + c * c <= far * far + 1) ++n, has += full(a + d[0] * out, b + d[1] * out, c + d[2] * out) ? 1 : 0;
+            return std::clamp(1.12 - 1.9 * static_cast<double>(has) / n, 0.0, 1.0);
+        };
+        // Whose surface a corner is on, where two touch that aren't joined, as an arm and a hip
+        const auto bunch = [&](int p, int x, int y, int z)
+        {
+            int here[8], n = 0;
+            for (int k = 0; k < 8; ++k) if (const int o = own(x - (k & 1), y - (k >> 1 & 1), z - (k >> 2)); o >= 0) here[n++] = o;
+            uint32_t mine = 1U << p;
+            for (int again = 0; again < 3; ++again) for (int k = 0; k < n; ++k) if (!(mine >> here[k] & 1)) for (int o = 0; o < static_cast<int>(parts); ++o) if (mine >> o & 1 && hangs(o, here[k])) mine |= 1U << here[k];
+            return std::countr_zero(mine);
         };
         // Away from what is full nearby
-        const auto lie = [](int side, int far, auto &&full)
+        const auto lie = [&](int side, int far, auto &&full)
         {
             Vec3 v{0, 0, 0};
             for (int c = -far; c <= far; ++c) for (int b = -far; b <= far; ++b) for (int a = -far; a <= far; ++a) if (a * a + b * b + c * c <= far * far + 1 && full(a, b, c)) v = v - Vec3{double(a), double(b), double(c)};
@@ -200,20 +286,35 @@ extern "C"
                     for (int side = 0; side < 6; ++side)
                     {
                         const int *d = WAYS[side], q = own(x + d[0], y + d[1], z + d[2]);
-                        if (q < 0 || !has(q, y + d[1]) || (q != p && !hangs(p, q))) face(Vec3{double(x), double(y), double(z)}, 1, side, p, MATERIAL_COLORS[all[cell(x, y, z)]], lie(side, 3, [&](int a, int b, int c) { const int o = own(x + a, y + b, z + c); return o >= 0 && (o == p || hangs(o, p)); }));
+                        if (q < 0 || !has(q, y + d[1]) || (q != p && !hangs(p, q)))
+                        {
+                            const int at[3]{x, y, z};
+                            const auto full = [&](int a, int b, int c) { const int o = own(x + a, y + b, z + c); return o >= 0 && (o == p || hangs(o, p)); };
+                            if (q < 0 || !hangs(p, q)) face(at, 1, {0, 0, 0}, side, p, MATERIAL_COLORS[all[cell(x, y, z)]], lie(side, 3, full), open(side, 4, full), [&](int a, int b, int c) { return bunch(p, a, b, c); });
+                        }
                     }
         };
         shell([](int, int) { return true; });
-        coarse = static_cast<int>(cubes.size() / 16);
+        draws(1);
+        coarse = static_cast<int>(cubes.size() / 28);
         shell([&](int o, int y) { const auto p = static_cast<size_t>(o); return !isHead(p) && !(isHand(p) && y - shift[1] < voxigen::SKINS[LOOK][w.name(p).ends_with(".l") ? 1 : 2].cut); });
+        draws(1);
         for (const Fine &f : fines)
+        {
             for (int z = 0; z < f.n; ++z) for (int y = 0; y < f.n; ++y) for (int x = 0; x < f.n; ++x)
                 if (const size_t at = (static_cast<size_t>(z) * f.n + y) * f.n + x; f.has[at])
                     for (int side = 0; side < 6; ++side)
                     {
                         const int *d = WAYS[side], u = x + d[0], v = y + d[1], t = z + d[2];
-                        if (u < 0 || v < 0 || t < 0 || u >= f.n || v >= f.n || t >= f.n || !f.has[(static_cast<size_t>(t) * f.n + v) * f.n + u]) face(Vec3{double(x), double(y), double(z)} * (1 / f.finer) + f.at, 1 / f.finer, side, f.whose[at], MATERIAL_COLORS[f.has[at]], lie(side, 2, [&](int a, int b, int c) { const int i = x + a, j = y + b, k = z + c; return i >= 0 && j >= 0 && k >= 0 && i < f.n && j < f.n && k < f.n && f.has[(static_cast<size_t>(k) * f.n + j) * f.n + i]; }));
+                        if (u < 0 || v < 0 || t < 0 || u >= f.n || v >= f.n || t >= f.n || !f.has[(static_cast<size_t>(t) * f.n + v) * f.n + u])
+                        {
+                            const int g[3]{x, y, z};
+                            const auto full = [&](int a, int b, int c) { const int i = x + a, j = y + b, k = z + c; return i >= 0 && j >= 0 && k >= 0 && i < f.n && j < f.n && k < f.n && f.has[(static_cast<size_t>(k) * f.n + j) * f.n + i]; };
+                            face(g, 1 / f.finer, f.at, side, f.whose[at], MATERIAL_COLORS[f.has[at]], lie(side, 2, full), open(side, 5, full), [](int, int, int) { return 0; });
+                        }
                     }
+            draws(1 / f.finer);
+        }
         size_t head = 0;
         for (size_t p = 0; p < parts; ++p) if (w.name(p) == "head") head = p;
         for (const auto &e : voxigen::EYES[LOOK])
@@ -226,7 +327,7 @@ extern "C"
         return static_cast<int>(w.rig().parts.size());
     }
     EMSCRIPTEN_KEEPALIVE float *cubesAt() { return cubes.data(); }
-    EMSCRIPTEN_KEEPALIVE int cubesMany() { return static_cast<int>(cubes.size() / 16); }
+    EMSCRIPTEN_KEEPALIVE int cubesMany() { return static_cast<int>(cubes.size() / 28); }
     EMSCRIPTEN_KEEPALIVE float *middlesAt() { return middles.data(); }
     EMSCRIPTEN_KEEPALIVE int coarseMany() { return coarse; }
     EMSCRIPTEN_KEEPALIVE float *eyesAt() { return eyes.data(); }
@@ -274,12 +375,7 @@ extern "C"
             if (!o.lies) o.walked += (b.rig().parts[0].at.x - from.x) * wx + (b.rig().parts[0].at.z - from.z) * wz;
             if (o.turning += ((o.lies ? 0 : wants) - o.turning) * 0.15; o.ticks > 10 && std::abs(o.turning) > 1e-5)
             {
-                const double by = -o.turning * Whole::TICK; // Nothing pushes him round: it's his own way of going that is suddenly wrong
-                Lies &l = *o.world;
-                const Vec3 before = l.out(b.rig().parts[0].at);
-                faces(b, o.in, by), l.round += by;
-                const Vec3 after = l.out(b.rig().parts[0].at);
-                l.x += before.x - after.x, l.z += before.z - after.z;
+                faces(b, o.in, *o.world, -o.turning * Whole::TICK); // Nothing pushes him round: it's his own way of going that is suddenly wrong
             }
             o.surprise = o.ticks > 6 ? Expectation::all(s) : 0;
             o.at = known->after(o.at), ++o.ticks;

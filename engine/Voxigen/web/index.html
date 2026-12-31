@@ -19,12 +19,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <style>
 footer{background:var(--slab);color:var(--on);padding:12px 16px 16px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row+dl{margin-top:12px}
-.row output{font-weight:800;font-size:22px;min-width:1.6em;text-align:center}#flat{margin-inline-start:auto}
+.row output{font-weight:800;font-size:22px;min-width:1.6em;text-align:center}.row output{margin:0}.row span{margin-inline-end:auto}.two{margin-top:10px}.two button{flex:1}
 dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}dt{font-size:13px;opacity:.85}dd{margin:0;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 @media(max-width:420px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <footer>
-<div class="row"><span>Walkers</span><button id="less" aria-label="One walker fewer">−</button><output id="many">1</output><button id="more" aria-label="One walker more">+</button><button id="flat" aria-pressed="false">Flat ground</button></div>
+<div class="row"><span>Walkers</span><button id="less" aria-label="One walker fewer">−</button><output id="many">1</output><button id="more" aria-label="One walker more">+</button></div>
+<div class="row two"><button id="flat">Flat ground</button><button id="look">Voxels</button></div>
 <dl><div><dt>Processor per walker</dt><dd id="cost">–</dd></div><div><dt>Of that, his brain</dt><dd id="brain">–</dd></div><div><dt>Speed</dt><dd id="speed">–</dd></div><div><dt>Walked, falls</dt><dd id="far">–</dd></div></dl>
 </footer>
 <script src="walk.js"></script>
@@ -107,19 +108,18 @@ const FULL = `#version 300 es
 precision highp float; uniform vec3 side, up, ahead; uniform vec2 lens; out vec3 way; void main(){ vec2 p = vec2(gl_VertexID == 1, gl_VertexID == 2)*4.0 - 1.0; way = ahead + side*p.x*lens.x + up*p.y*lens.y; gl_Position = vec4(p, .9999, 1); }`;
 const VERT = `#version 300 es
 precision highp float;
-layout(location=0) in vec4 where; layout(location=1) in vec3 colour; layout(location=2) in float kind; layout(location=3) in vec4 theirs; layout(location=4) in vec4 share;
-uniform mat4 view; uniform vec3 mid[32]; uniform vec4 at[32]; uniform vec4 turn[32]; uniform vec4 lane; uniform vec4 floor_; uniform vec3 sun; uniform float shade; out vec3 c, n, world;
+layout(location=0) in vec3 where; layout(location=1) in vec4 lies; layout(location=2) in vec3 colour; layout(location=3) in float side; layout(location=4) in vec3 whose; layout(location=5) in vec3 drawn;
+uniform mat4 view; uniform vec3 mid[32]; uniform vec4 at[32]; uniform vec4 turn[32]; uniform vec4 lane; uniform vec4 floor_; uniform vec3 sun; uniform float shade, retro, unit; out vec3 c, n, world; out float open;
 vec3 turned(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
 vec3 own(vec3 v){ return vec3(v.x*lane.x + v.z*lane.y, v.y, -v.x*lane.y + v.z*lane.x); }
-void main(){ int p = int(where.w), side = int(kind/10.0), axis = side/2; float size = kind - 10.0*float(side); vec3 out_ = vec3(0), a = vec3(0), b = vec3(0);
- out_[axis] = side % 2 == 0 ? 1.0 : -1.0; a[(axis+1)%3] = 1.0; b[(axis+2)%3] = 1.0; int k = gl_VertexID; vec2 q = vec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5) - .5;
- int t = int(theirs.w); float s_ = share[(q.x > 0.0 ? 1 : 0) + (q.y > 0.0 ? 2 : 0)], half_ = dot(share, vec4(.25)); vec3 in_ = (out_*.5 + (a*q.x + b*q.y)*1.01)*size; // Follows both parts of a joint, as cloth does
- vec3 w = own(mix(turned(turn[p], where.xyz + in_) + at[p].xyz, turned(turn[t], where.xyz + mid[p] - mid[t] + in_) + at[t].xyz, s_)) - vec3(lane.z, 0, lane.w);
+void main(){ int p = int(whose.x), t = int(whose.y), s = int(side); float part = whose.z/255.0; vec3 out_ = vec3(0); out_[s/2] = s % 2 == 0 ? 1.0 : -1.0; vec3 v = where - (retro > .5 ? drawn*unit : vec3(0));
+ vec3 w = own(mix(turned(turn[p], v) + at[p].xyz, turned(turn[t], v + mid[p] - mid[t]) + at[t].xyz, part)) - vec3(lane.z, 0, lane.w); // Follows both parts of a joint, as cloth does
  if (shade > .5) { float s = floor_.y; vec3 d = -sun/sun.y; float t = (w.y - floor_.x - s*(w.x - floor_.z))/(1.0 + s*d.x); w += d*max(t, 0.0); w.y = floor_.x + s*(w.x - floor_.z) + .04; }
- vec3 lies = mix(out_, theirs.xyz, .8); n = own(mix(turned(turn[p], lies), turned(turn[t], lies), half_)); c = colour*colour; world = w; gl_Position = view*vec4(w, 1); }`;
+ vec3 l = retro > .5 ? out_ : lies.xyz; n = own(mix(turned(turn[p], l), turned(turn[t], l), part)); open = lies.w; c = colour*colour; world = w; gl_Position = view*vec4(w, 1); }`;
 const LIT = `#version 300 es
-precision highp float; in vec3 c, n, world; out vec4 o; uniform float shade; uniform vec3 dim; ${AIR}
-void main(){ if (shade > .5) { o = vec4(.05, .05, .14, .42); return; } vec3 m = normalize(n); vec3 l = dim*(.78 + .32*m.y) + sunColor*max(dot(m, sun), 0.0)*.95 + skyLow*.10*max(-m.y, 0.0); o = vec4(sqrt(max(throughAir(c*l, world), 0.0)), 1); }`;
+precision highp float; in vec3 c, n, world; in float open; out vec4 o; uniform float shade; uniform vec3 dim; ${AIR}
+void main(){ if (shade > .5) { o = vec4(.05, .05, .14, .42); return; } vec3 m = normalize(n); float dark = clamp(open, 0.0, 1.0), sees = mix(.38, 1.0, dark); vec3 to = normalize(eye - world); // Creases see less of the sky. Then light from the grass below, and the sky along his edges
+ vec3 l = dim*(.80 + .34*m.y)*sees + sunColor*max(dot(m, sun), 0.0)*.98*mix(.55, 1.0, dark) + vec3(.20, .28, .10)*.35*max(-m.y, 0.0)*sees + skyLow*.42*pow(1.0 - max(dot(m, to), 0.0), 3.0)*sees; o = vec4(sqrt(max(throughAir(c*l, world), 0.0)), 1); }`;
 const GROUND = `#version 300 es
 precision highp float; layout(location=0) in vec3 p; layout(location=1) in float wall; uniform mat4 view; out vec3 world; out float w; void main(){ world = p; w = wall; gl_Position = view*vec4(p, 1); }`;
 const LAND = `#version 300 es
@@ -140,7 +140,7 @@ void main(){ vec3 way = normalize(world - eye), from = eye - ball.xyz; float b =
  c = c*(dim*1.1 + sunColor*(.25 + .55*max(dot(n, sun), 0.0))); vec3 lamp = normalize(sun + mat3(head)*vec3(.9, .35, 0)*.9); c = mix(c, vec3(1, .98, .94), smoothstep(.955, .975, dot(n, normalize(lamp - way*.6)))*(1.0 - shut)); o = vec4(sqrt(max(c, 0.0)), 1); vec4 clip = view*vec4(at, 1); gl_FragDepth = clip.z/clip.w*.5 + .5; }`;
 const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c*4+r] += a[k*4+r]*b[c*4+k]; return o; };
-let steer = 0, behind = false, heading, yaw = .95, pitch = 0.05, many = 1, flat = false;
+let retro = false, steer = 0, behind = false, heading, yaw = .95, pitch = 0.05, many = 1, flat = false;
 // Steering: push the knob to a side and hold it there. It comes back by itself
 { const pad = $('steer'), knob = $('knob'), set = v => { steer = Math.abs(v) < .08 ? 0 : v; knob.style.left = 50 + v*38 + '%'; pad.setAttribute('aria-valuenow', Math.round(steer*20)); };
   const to = e => { const r = pad.getBoundingClientRect(); set(Math.max(-1, Math.min(1, (e.clientX - r.left - r.width/2)/(r.width*.38)))); };
@@ -155,10 +155,14 @@ const run = m => {
   const wx = m._wayX(), wz = m._wayZ(), programs = { man: program(VERT, LIT), land: program(GROUND, LAND), sky: program(FULL, SKY), eye: program(EYEAT, EYE) }, U = {};
   for (const [k, p] of Object.entries(programs)) { U[k] = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); U[k][name] = gl.getUniformLocation(p, name); } }
   const LIGHT = { sun: [.60, .52, .61], sunColor: [1.08, .84, .64], dim: [.36, .38, .48], high: [.09, .33, .80], low: [.74, .74, .87] };
-  const faces = m._cubesMany(), first = m._coarseMany(), data = m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + faces*16), mids = m.HEAPF32.slice(m._middlesAt() >> 2, (m._middlesAt() >> 2) + n*3), balls = m.HEAPF32.slice(m._eyesAt() >> 2, (m._eyesAt() >> 2) + 10);
+  const faces = m._cubesMany(), first = m._coarseMany(), data = m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + faces*28), mids = m.HEAPF32.slice(m._middlesAt() >> 2, (m._middlesAt() >> 2) + n*3), balls = m.HEAPF32.slice(m._eyesAt() >> 2, (m._eyesAt() >> 2) + 10);
   const attr = (i, k, stride, off, each = 0) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(i, each); };
   const store = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, store); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  const men = [[0, first], [first, faces - first]].map(([from, count]) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, store); const at = from*64; attr(0, 4, 64, at, 1); attr(1, 3, 64, at + 16, 1); attr(2, 1, 64, at + 28, 1); attr(3, 4, 64, at + 32, 1); attr(4, 4, 64, at + 48, 1); return { v, count }; });
+  const order = new Uint32Array(faces*6); for (let i = 0; i < faces; i++) order.set([0, 1, 3, 0, 3, 2].map(k => i*4 + k), i*6);
+  const body = gl.createVertexArray(); gl.bindVertexArray(body); const kind = (i, k, type, norm, off) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, type, norm, 28, off); };
+  kind(0, 3, gl.FLOAT, false, 0); kind(1, 4, gl.BYTE, true, 12); kind(2, 3, gl.UNSIGNED_BYTE, true, 16); kind(3, 1, gl.UNSIGNED_BYTE, false, 19); kind(4, 3, gl.UNSIGNED_BYTE, false, 20); kind(5, 3, gl.BYTE, true, 24);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+  const men = [{ from: 0, count: first*6 }, { from: first*24, count: (faces - first)*6 }], unit = m._scale(), draw = k => gl.drawElements(gl.TRIANGLES, k.count, gl.UNSIGNED_INT, k.from);
   const land = gl.createVertexArray(), landing = gl.createBuffer(); gl.bindVertexArray(land); gl.bindBuffer(gl.ARRAY_BUFFER, landing); attr(0, 3, 16, 0); attr(1, 1, 16, 12); const none = gl.createVertexArray();
   m._people(many);
   let was = null, now = null, due = 0, last = performance.now(), cost = 0, brain = 0, speed = 1, seen = [0, 11, 0];
@@ -168,7 +172,8 @@ const run = m => {
   reset(); cost = 0;
   const change = k => { many = Math.max(1, Math.min(24, many + k)); $('many').textContent = many; m._people(many); reset(); };
   $('less').onclick = () => change(-1); $('more').onclick = () => change(1);
-  $('flat').onclick = e => { flat = !flat; e.target.setAttribute('aria-pressed', flat); e.target.textContent = flat ? 'The course' : 'Flat ground'; m._flat(flat ? 1 : 0); reset(); };
+  $('look').onclick = e => { retro = !retro; e.target.textContent = retro ? 'Smooth' : 'Voxels'; };
+  $('flat').onclick = e => { flat = !flat; e.target.textContent = flat ? 'The course' : 'Flat ground'; m._flat(flat ? 1 : 0); reset(); };
   const looks = [], C0 = (M, b, r) => M[0][r]*b[0] + M[1][r]*b[1] + M[2][r]*b[2];
   const parts = new Float32Array(n*4), turns = new Float32Array(n*4), begun = [];
   const frame = t => {
@@ -187,7 +192,7 @@ const run = m => {
     const use = k => { const u = U[k]; gl.useProgram(programs[k]); if (u.view) gl.uniformMatrix4fv(u.view, false, view); if (u.eye) gl.uniform3f(u.eye, ...eye); if (u.sun) gl.uniform3f(u.sun, ...sun); for (const [n, v] of [['sunColor', LIGHT.sunColor], ['dim', LIGHT.dim], ['skyHigh', LIGHT.high], ['skyLow', LIGHT.low], ['fog', [1500, 0, 10]]]) if (u[n]) gl.uniform3f(u[n], ...v); return u; };
     const l = Math.hypot(...LIGHT.sun), sun = LIGHT.sun.map(v => v/l);
     // Sky
-    { const u = use('sky'); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); gl.uniform3f(u.side, ...s); gl.uniform3f(u.up, ...up); gl.uniform3f(u.ahead, ...f); gl.uniform2f(u.lens, W/H/g, 1/g); gl.uniform1f(u.drift, 1500 + t/1000 % 10000); gl.uniform1f(u.retro, 0); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); }
+    { const u = use('sky'); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); gl.uniform3f(u.side, ...s); gl.uniform3f(u.up, ...up); gl.uniform3f(u.ahead, ...f); gl.uniform2f(u.lens, W/H/g, 1/g); gl.uniform1f(u.drift, 1500 + t/1000 % 10000); gl.uniform1f(u.retro, retro ? 1 : 0); gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); }
     // The land: long strips, as it is the same all along
     { const v = [], from = Math.floor(seen[0] - 340), quad = (a, b, c, e, k) => { for (const p of [a, b, c, a, c, e]) v.push(...p, k); }, z0 = Math.floor(seen[2]) - 1900, z1 = z0 + 3800;
       for (const [a, b] of [[from - 1600, from], [from + 680, from + 2280]]) { const y = m._high(b === from ? from + .001 : a - .001); quad([a, y, z0], [b, y, z0], [b, y, z1], [a, y, z1], 0); }
@@ -196,9 +201,9 @@ const run = m => {
     for (let i = 0; i < many; i++) {
       for (let p = 0; p < n; p++) { for (let k = 0; k < 3; k++) parts[p*4+k] = at(i, p, k); let dotted = 0; for (let k = 3; k < 7; k++) dotted += was[(i*n+p)*7+k]*now[(i*n+p)*7+k]; let l = 0; for (let k = 0; k < 4; k++) { const o = (i*n+p)*7+3+k, q = was[o]*(1-a) + now[o]*a*(dotted < 0 ? -1 : 1); turns[p*4+k] = q; l += q*q; } l = Math.sqrt(l); for (let k = 0; k < 4; k++) turns[p*4+k] /= l; }
       const here = place(i), near = Math.hypot(here[0] - eye[0], here[1] - eye[1], here[2] - eye[2]) < 95, who = men[near ? 1 : 0], o = [0, 0], h0 = m._high(here[0]), slope = Math.max(-.2, Math.min(.2, (m._high(here[0] + 1.5) - m._high(here[0] - 1.5))/3));
-      const u = use('man'); gl.uniform3fv(u.mid, mids); gl.uniform4fv(u.at, parts); gl.uniform4fv(u.turn, turns); gl.uniform4f(u.lane, wx, wz, ...o); gl.uniform4f(u.floor_, h0, slope, here[0], 0); gl.bindVertexArray(men[0].v);
-      gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform1f(u.shade, 1); gl.depthMask(false); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, men[0].count); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
-      gl.bindVertexArray(who.v); gl.uniform1f(u.shade, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, who.count);
+      const u = use('man'); gl.uniform3fv(u.mid, mids); gl.uniform4fv(u.at, parts); gl.uniform4fv(u.turn, turns); gl.uniform4f(u.lane, wx, wz, ...o); gl.uniform4f(u.floor_, h0, slope, here[0], 0); gl.bindVertexArray(body); gl.uniform1f(u.retro, retro ? 1 : 0); gl.uniform1f(u.unit, unit);
+      gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.uniform1f(u.shade, 1); gl.depthMask(false); draw(men[0]); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+      gl.uniform1f(u.shade, 0); draw(who);
       if (!near) continue;
       const e = use('eye'), look = looks[i] ??= { gaze: [1, 0, 0], next: 0, blink: t + Math.random()*3000 }; gl.bindVertexArray(none);
       if (t > look.next) { const y = -.35 + Math.random()*.45, z = (Math.random() - .5)*.7, q = Math.hypot(1, y, z); look.gaze = [1/q, y/q, z/q]; look.next = t + 500 + Math.random()*2200; } if (t > look.blink + 150) look.blink = t + 1500 + Math.random()*4000;

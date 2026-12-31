@@ -52,7 +52,19 @@ struct Life
         const int kind = GROUND == -2 ? i % 4 ? 5 : i / 4 % 5 : GROUND < 0 ? i % 5 : GROUND;
         const auto ways = std::make_shared<Course>(static_cast<uint32_t>(i) * 2654435761U + 1);
         const double wave = 0.5 + 0.8 * u(r);
-        if (deep > 0) b.rig().ground = [=](double x, double z) { const double d = (x - o.x) * wx + (z - o.z) * wz; return kind == 5 ? ways->high(d) : groundAt(kind, d - far, low, wave); };
+        // The ground stays where it is when he turns, so he comes to a curb from any side. And he begins facing anywhere, where a course is level
+        const auto world = std::make_shared<Lies>();
+        double begins = 0;
+        if (TURNS > 0 && kind == 5 && deep > 0)
+        {
+            for (begins = 20 + 60 * u(r);; begins += 1) { bool even = true; for (double q = -6; q < 6; q += 0.5) even &= std::abs(ways->high(begins + q) - ways->high(begins)) < 0.01; if (even) break; }
+            world->round = 6.28318530718 * u(r);
+            const Vec3 at = world->out(o);
+            world->x = o.x - at.x, world->z = o.z - at.z;
+        }
+        const double h0 = kind == 5 ? ways->high(begins) : 0;
+        const auto along = [=](double x, double z) { const Vec3 v = world->out({x, 0, z}); return (v.x - o.x) * wx + (v.z - o.z) * wz; };
+        if (deep > 0) b.rig().ground = [=](double x, double z) { const double d = along(x, z); return kind == 5 ? ways->high(d + begins) - h0 : groundAt(kind, d - far, low, wave); };
         std::vector<float> does = k.calm;
         std::vector<float> &right = worked();
         Inner in;
@@ -65,7 +77,7 @@ struct Life
         for (int n = 0, at = from; n < (LONG ? LONG : 400) && since < (LONG ? LONG : kind == 5 && deep > 0 ? 2 * AFTER : AFTER); ++n, at = k.after(at))
         {
             const Vec3 h = b.rig().parts[0].at;
-            since += (h.x - o.x) * wx + (h.z - o.z) * wz > far - 2;
+            since += along(h.x, h.z) > far - 2;
             double y = 1e9;
             for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; const Vec3 v = q.at + turned(q.turn, c.at - q.center); y = std::min(y, b.rig().ground(v.x, v.z)); }
             if (y < 1e8) floor += (y - floor) * 0.3;
@@ -87,8 +99,8 @@ struct Life
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
             for (size_t p = 0; p < static_cast<size_t>(k.P); ++p) { const Vec3 d = b.rig().parts[p].spin - was.parts[p].spin; jolt += dot(d, d) / k.P; }
-            if (ROUND_AND_ROUND > 0 && n > 10) turning += ((i % 2 ? 1 : -1) * ROUND_AND_ROUND / 57.3 - turning) * 0.15, faces(b, in, turning * Whole::TICK);
-            if (TURNS > 0) { if (n == goesFor) goesFor = n + 15 + static_cast<int>(60 * u(r)), want = u(r) < 0.25 ? 0 : (2 * u(r) - 1) * TURNS / 57.3; if (n > 10) turning += (want - turning) * 0.15, faces(b, in, turning * Whole::TICK); }
+            if (ROUND_AND_ROUND > 0 && n > 10) turning += ((i % 2 ? 1 : -1) * ROUND_AND_ROUND / 57.3 - turning) * 0.15, faces(b, in, *world, turning * Whole::TICK);
+            if (TURNS > 0) { if (n == goesFor) goesFor = n + 15 + static_cast<int>(135 * u(r)), want = u(r) < 0.25 ? 0 : (2 * u(r) - 1) * TURNS / 57.3; if (n > 10) turning += (want - turning) * 0.15, faces(b, in, *world, turning * Whole::TICK); }
             tells(asked, adds, 1 - 0.6 * std::min(1.0, std::sqrt(off)) - 0.03 * std::min(9.0, jolt) - 0.5 * much, falls);
             if (falls) return false;
         }

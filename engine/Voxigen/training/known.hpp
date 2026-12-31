@@ -118,3 +118,13 @@ inline void faces(Whole &b, Inner &in, double by)
     for (Rig::Corner &c : b.rig().feet) c.out = round(c.out);
     in.head = turned(q, in.head), in.trunk = turned(q, in.trunk);
 }
+// For him ahead is always the same way, and the world goes round him. This is how his world lies in ours
+struct Lies { double round{0}, x{0}, z{0}; Vec3 out(Vec3 v) const { const Vec3 w = turned(about(Vec3{0, 1, 0}, round), Vec3{v.x, 0, v.z}); return {w.x + x, v.y, w.z + z}; } };
+// Turns him by so much, in place: the world goes round his hips, and nothing in it moves
+inline void faces(Whole &b, Inner &in, Lies &world, double by)
+{
+    const Vec3 before = world.out(b.rig().parts[0].at);
+    faces(b, in, by), world.round += by;
+    const Vec3 after = world.out(b.rig().parts[0].at);
+    world.x += before.x - after.x, world.z += before.z - after.z;
+}
