@@ -373,3 +373,15 @@ What was learned for the landing did nothing. `TOUCH=1` compares the weight with
 | 0 | calmer | 5 | 1 |
 With both, his weight comes over his feet as the recording's does (within 0.1 to 0.4 from 2.1 s on). Then **handing over to standing** from 1.95 s, merged for 0.8 s: 2 of 12 stood for all of 8 s in one run, and 0 of 12 in the next three of the same test, after nothing but a rebuild (longest 5.6 s). **So it is not there yet**: he is so close to the edge that rounding decides. Tests of this need many more tries than 12, and slightly different ones.
 NEXT (he said yes): surprise reaches the reflexes. Small: ignored. Medium: he looks. Big: braces.
+
+### Surprise reaches the reflexes (31 December, 0:30)
+REFLEX=<rounds> in walk_whole.cpp. He walks, and somewhere the ground goes down by 3 to 7 cm that nobody told him of. 1,000 new drops each, five seconds after the drop:
+| | still walks | head hits at |
+|---|---|---|
+| as he was | 12 % | 80 |
+| feet tell how high the ground is (he had measured his hips from where the ground used to be) | 48 % | 51 |
+| and the reflex he found | 56 % | 41 |
+| only tenser and calmer, no limbs | 50 % | 51 |
+Level ground: 98 %, the reflex changes nothing there. Surprise says when and how much (below 2 nothing, from 5 on all of it, then it fades). What it does was found by trying, 12 rounds of 24: limbs a little bent, arms moved, tenser, and balance 12 % LESS. 400 drops said 45 against 51, so this needed the 1,000.
+How he falls (seen): a step or two after the curb, mostly over to one side, in one piece like a board, arms at his sides, and his legs go on walking to where the motion says. He never puts a foot or a hand where he falls to.
+NEXT: feet that may go somewhere else than the motion says, when surprise is big. Hands out before the ground comes.

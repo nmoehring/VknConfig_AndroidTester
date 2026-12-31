@@ -387,6 +387,140 @@ int main(int count, char **args)
             if (!ROUND) { const auto [whole, got, stands, leans, recorded] = begins(0.2); std::printf("  AS LONG AS THE RECORDING: %d of 12\n", recorded); std::printf("  FROM THE BEGINNING: %d of 12 do all of it, %.0f%% on average, %d still up two seconds later, hips tilt %.0f degrees more than they should at most\n", whole, 100 * got, stands, leans); }
             if (ROUND) std::printf("  A MINUTE: %d of 12 walk all of it, %.1f s and %.0f steps' length on average\n", stay, lasts, far);
         }
+        // Surprise reaches the reflexes. They walk, and somewhere the ground goes down by a little that nobody told them of. How surprised they are says when
+        // something happens and how much of it. What it is, they find by trying: how joints bend, how tense they are and how much they balance (REFLEX=<rounds>)
+        if (ROUND && std::getenv("REFLEX"))
+        {
+            constexpr size_t WAYS = 11;
+            using Reflex = std::array<double, WAYS>; // Thighs, knees, ankles, upper arms (3), elbows, belly, how tense, how much more they balance, how long it lasts
+            const char *names[WAYS]{"thighs", "knees", "ankles", "arms x", "arms y", "arms z", "elbows", "belly", "tense", "balance", "lasts"};
+            const double DEEP = env("DEEP", 1), LEAST = env("LEAST", 0.4), LONG = env("LONG", 5);
+            Expectation usual;
+            std::ofstream *filming = nullptr;
+            struct Went { double lasts{0}, head{0}, surprise{0}; bool up{false}; };
+            // touch: they learn how high the ground is from what their feet stand on, and not only from how it was where they practised
+            const auto walks = [&](Whole &b, int i, bool drops, bool touch, const Reflex *reflex, Expectation *learns) -> Went
+            {
+                std::mt19937 r{static_cast<uint32_t>(i * 7919 + 13)};
+                std::uniform_real_distribution<double> u{0, 1};
+                const int from = static_cast<int>(u(r) * T) % T;
+                again(b, start[static_cast<size_t>(from)]), shoved(b, r, 0.3);
+                const Vec3 o = b.rig().parts[0].at, on = start[static_cast<size_t>(T - 1)].rig.parts[0].at - start[0].rig.parts[0].at;
+                const double far = 8 + 14 * u(r), deep = LEAST + (DEEP - LEAST) * u(r), l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_;
+                if (filming) std::printf("CURB %.4f %.4f %.4f %.4f\n", o.x * wx + o.z * wz + far, deep, wx, wz);
+                if (drops) b.rig().ground = [=](double x, double z) { return (x - o.x) * wx + (z - o.z) * wz > far ? -deep : 0.0; };
+                std::vector<float> does = calm;
+                Inner in;
+                b.feels(in);
+                double floor = 0, fires = 0;
+                Went w;
+                const int most = static_cast<int>(LONG * 30) + static_cast<int>(far / 9 * 30);
+                int n = 0, since = -1;
+                for (; n < most; ++n)
+                {
+                    const int at = (from + n) % T;
+                    const Vec3 h = b.rig().parts[0].at;
+                    if (since < 0 && (h.x - o.x) * wx + (h.z - o.z) * wz > far - 2) since = n;
+                    if (!(h.y >= high[static_cast<size_t>(at)] - 4.5 - (drops ? deep : 0))) break;
+                    if (touch) { double low = 1e9; for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; low = std::min(low, b.rig().ground((q.at + turned(q.turn, c.at - q.center)).x, (q.at + turned(q.turn, c.at - q.center)).z)); } if (low < 1e8) floor += (low - floor) * 0.3; }
+                    std::vector<double> x = feels(b, at);
+                    x[2] -= 0.3 * floor; // How high the hips are
+                    answer(x, at, does);
+                    for (size_t k = static_cast<size_t>(M); k < does.size(); ++k) does[k] = 0;
+                    if (reflex && fires > 0.01)
+                    {
+                        const Reflex &f = *reflex;
+                        for (int p = 1; p < P; ++p)
+                        {
+                            const std::string &name = b.name(static_cast<size_t>(p));
+                            const double side = name.ends_with(".r") ? -1 : 1;
+                            float *d = does.data() + 3 * (p - 1);
+                            const auto add = [&](double x_, double y_, double z_) { d[0] = static_cast<float>(d[0] * (1 + fires * f[9]) + fires * x_), d[1] = static_cast<float>(d[1] * (1 + fires * f[9]) + fires * y_), d[2] = static_cast<float>(d[2] * (1 + fires * f[9]) + fires * z_); };
+                            if (name.starts_with("thigh")) add(0, 0, f[0]); else if (name.starts_with("shin")) add(0, 0, f[1]); else if (name.starts_with("foot")) add(0, 0, f[2]);
+                            else if (name.starts_with("upperarm")) add(side * f[3], side * f[4], f[5]); else if (name.starts_with("forearm")) add(0, 0, f[6]); else if (name == "belly") add(0, 0, f[7]); else add(0, 0, 0);
+                        }
+                        for (size_t k = static_cast<size_t>(M); k < static_cast<size_t>(M + Whole::LIMBS); ++k) does[k] = static_cast<float>(fires * f[8]);
+                    }
+                    if (filming) { const std::vector<float> st = b.state(); filming->write(reinterpret_cast<const char *>(st.data()), static_cast<std::streamsize>(4 * st.size())); const float g = static_cast<float>(b.rig().ground(h.x, h.z)); (void)g; }
+                    b.act(does.data()), b.feels(in);
+                    w.head = std::max(w.head, b.hits()[static_cast<size_t>(headed)]);
+                    if (learns) learns->learns(static_cast<size_t>(at), in);
+                    else if (!usual.many.empty())
+                    {
+                        const double a = Expectation::all(usual.surprises(static_cast<size_t>(at), in));
+                        w.surprise = std::max(w.surprise, a);
+                        const double now = std::clamp((a - 2) / 3, 0.0, 1.0); // Below 2 nothing happens. From 5 on, all of it
+                        fires = std::max(now, fires * std::exp(-Whole::TICK / std::max(0.05, reflex ? 0.4 + (*reflex)[10] : 0.4)));
+                    }
+                }
+                w.up = n == most, w.lasts = since < 0 ? 0 : (n - since) / 30.0;
+                if (!w.up) for (int k = 0; k < 25; ++k) { if (filming) { const std::vector<float> st = b.state(); filming->write(reinterpret_cast<const char *>(st.data()), static_cast<std::streamsize>(4 * st.size())); } b.act(calm.data()), w.head = std::max(w.head, b.hits()[static_cast<size_t>(headed)]); }
+                b.rig().ground = [](double, double) { return 0.0; };
+                return w;
+            };
+            for (int i = 0; i < 80; ++i) walks(one, 100000 + i, false, false, nullptr, &usual);
+            struct All { double up{0}, lasts{0}, head{0}, surprise{0}, good{0}; };
+            const auto many = [&](int first, int n, bool drops, bool touch, const Reflex *reflex)
+            {
+                std::atomic<int> next{0};
+                std::vector<Went> got(static_cast<size_t>(n));
+                std::vector<std::thread> crew;
+                for (int h = 0; h < hands; ++h) crew.emplace_back([&, h] { for (int i; (i = next++) < n;) got[static_cast<size_t>(i)] = walks(*bodies[static_cast<size_t>(h)], first + i, drops, touch, reflex, nullptr); });
+                for (auto &c : crew) c.join();
+                All a;
+                for (const Went &w : got) a.up += 100.0 * w.up / n, a.lasts += w.lasts / n, a.head += w.head / n, a.surprise += w.surprise / n, a.good += (2 * w.up + w.lasts / LONG - 0.01 * w.head) / n;
+                return a;
+            };
+            const auto tells = [&](const char *what, const All &a) { std::printf("  %-46s %3.0f%% still walk %.0f s later, up for %.1f s, head hits at %4.1f, surprise %.1f\n", what, a.up, LONG, a.lasts, a.head, a.surprise), std::fflush(stdout); };
+            const int TESTS = static_cast<int>(env("TESTS", 200));
+            tells("level ground", many(900000, 40, false, false, nullptr));
+            tells("a drop, as they are", many(900000, TESTS, true, false, nullptr));
+            tells("a drop, feet tell how high the ground is", many(900000, TESTS, true, true, nullptr));
+            Reflex mean{}, wide{0.3, 0.3, 0.3, 0.5, 0.5, 0.5, 0.5, 0.2, 1, 0.4, 0.3};
+            if (const char *is = std::getenv("REFLEX_IS")) { std::istringstream in{is}; for (double &v : mean) in >> v; }
+            std::mt19937 r{5};
+            std::normal_distribution<double> n;
+            for (int round = 0; round < static_cast<int>(env("REFLEX", 12)); ++round)
+            {
+                std::vector<std::pair<double, Reflex>> tried;
+                for (int c = 0; c < 24; ++c)
+                {
+                    Reflex f = mean;
+                    if (c) for (size_t k = 0; k < WAYS; ++k) f[k] += wide[k] * n(r);
+                    tried.push_back({many(1000 * round, 48, true, true, &f).good, f});
+                }
+                std::sort(tried.begin(), tried.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+                for (size_t k = 0; k < WAYS; ++k) { double m = 0, v = 0; for (int c = 0; c < 6; ++c) m += tried[static_cast<size_t>(c)].second[k] / 6; for (int c = 0; c < 6; ++c) v += std::pow(tried[static_cast<size_t>(c)].second[k] - m, 2) / 6; mean[k] = m, wide[k] = 0.3 * wide[k] + 0.7 * std::sqrt(v) + 0.01; }
+                std::printf("   round %d: best %.2f, middle %.2f\n", round + 1, tried[0].first, tried[12].first), std::fflush(stdout);
+            }
+            tells("a drop, with the reflex they found", many(900000, TESTS, true, true, &mean));
+            if (env("AGAIN", 0) > 0)
+            {
+                const int more = static_cast<int>(env("AGAIN", 0));
+                tells("NEW DROPS, as they were", many(2000000, more, true, false, nullptr));
+                tells("NEW DROPS, feet tell how high the ground is", many(2000000, more, true, true, nullptr));
+                tells("NEW DROPS, with the reflex too", many(2000000, more, true, true, &mean));
+                Reflex half = mean;
+                for (size_t k : {0, 1, 2, 3, 4, 5, 6, 7}) half[k] = 0;
+                tells("NEW DROPS, only tense and calmer", many(2000000, more, true, true, &half));
+                if (const char *to = std::getenv("FILM"))
+                    for (int i = 2000000; i < 2000200; ++i)
+                    {
+                        const Went a = walks(one, i, true, false, nullptr, nullptr), c = walks(one, i, true, true, &mean, nullptr);
+                        static int shown = 0;
+                        if (shown == 0 ? a.up || !c.up || a.surprise < 5 || a.lasts > 2.5 : a.up || c.up || c.surprise < 5 || c.lasts > 3) continue;
+                        const std::string to_ = std::string{to} + (shown ? "2" : "1");
+                        std::ofstream x{to_ + "-was", std::ios::binary}, y{to_ + "-is", std::ios::binary};
+                        filming = &x, walks(one, i, true, false, nullptr, nullptr), filming = &y, walks(one, i, true, true, &mean, nullptr), filming = nullptr;
+                        std::printf("  filmed %d, fell after %.1f s\n", i, a.lasts);
+                        if (++shown == 2) break;
+                    }
+            }
+            tells("level ground, with it", many(900000, 40, false, true, &mean));
+            std::printf("  THE REFLEX:");
+            for (size_t k = 0; k < WAYS; ++k) std::printf(" %s %.2f", names[k], mean[k]);
+            std::puts("");
+        }
         // What it feels like, and what they expect it to feel like (VoxInner.hpp)
         if (const char *to = std::getenv("SENSES"))
         {
