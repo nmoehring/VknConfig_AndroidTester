@@ -305,3 +305,7 @@ Nathan asked. On the ground for practice (LETS_OUT=1):
 Speed that matters ten times as much (SPEED=40): worse, 55 % of the hop, and less of a hand (HAND=.15) 33 %. The take-off needs something else: practice of only that, from the crouch until the feet leave the ground.
 Nathan on impacts: feet don't shut down after a small hop, it is only harder to be exact. Too strong a correction is what is unrealistic. So NUMB small, or rather slower and less exact than dearer.
 Later: warmth as a sense (a coarse grid of heat in the world, a few numbers on the skin).
+
+### Puppet strings (Nathan, 30 December, 19:24)
+Whoever is guided through a motion hangs on glowing strings, though their own muscles do it. The less help, the dimmer. On their own: no strings. They show `guide`'s hand and limbs as they are, never a guess, so nobody can
+be shown as free who is held. Later, whenever there is time: a rogue, ethereal puppet master who wanders the worlds. First film: town walk, help from 100 % to 0 in seven seconds, and he walks on.
