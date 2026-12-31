@@ -320,3 +320,8 @@ Environment for practice from now on: SLOW=.035 LETS_OUT=1 WEIGHS=1 LOST=1.2, PL
 
 Nathan's ideas: kind ghosts, themes only and nobody's name, face, voice or sayings: a neighbour (being good to each other), one for animals, one for nature and its secrets (whose model is alive, so no ghost of him), one for
 painting. Matter hardly holds them, wind moves them a little. No gender needed. A character creator, where imported models go too. Objects aren't blocked: whoever has joints and can hold themselves up can be a character.
+
+### Voices and people from what they are made of (Nathan, 30 December, 20:07)
+`voices.py`: a voice out of two lengths, vocal folds (pitch, 120 Hz at 15 mm) and throat to lips (resonances, of 17 cm). Six resonators and a buzz, no network. First film: five bodies, the same words. The two lengths were set by hand there;
+next they come out of the neck and the head of a model. Also: breath, age, roughness, a mouth that closes for m.
+PERSON GENERATOR (his original wish): a few seeds grow a body over time. Traits hang together as each seed touches many of them. Who drags one trait gets the nearest seeds that have it, so others move along. No genitals.
