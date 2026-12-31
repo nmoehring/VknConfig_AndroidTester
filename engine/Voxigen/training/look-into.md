@@ -385,3 +385,18 @@ REFLEX=<rounds> in walk_whole.cpp. He walks, and somewhere the ground goes down 
 Level ground: 98 %, the reflex changes nothing there. Surprise says when and how much (below 2 nothing, from 5 on all of it, then it fades). What it does was found by trying, 12 rounds of 24: limbs a little bent, arms moved, tenser, and balance 12 % LESS. 400 drops said 45 against 51, so this needed the 1,000.
 How he falls (seen): a step or two after the curb, mostly over to one side, in one piece like a board, arms at his sides, and his legs go on walking to where the motion says. He never puts a foot or a hand where he falls to.
 NEXT: feet that may go somewhere else than the motion says, when surprise is big. Hands out before the ground comes.
+
+Strings (Nathan, 31 December): they work without the neighbour. For reflexes they go to the spine, the neck and the lower brain, for motions to the limbs. The guide comes back whenever surprise stays high.
+
+### THE LOWER BRAIN LEARNS BY TRYING (31 December, 8:00)
+`brainstem_whole.cpp` + `brainstem_learn.py`, `brains/lower-brain-walk.nerves` (420 -> 128 -> 64 -> 60, 66,000 numbers). Gets what is off, 24 inner senses, 24 surprises, where the motion pulls. Isn't told which motion. Adds to the calculated balance, from nothing at first.
+26 minutes on two cores, 130 rounds of 200 tries with steps down of up to 7.3 cm. 600 new ones each, still walking four seconds after the step:
+| down by up to | balance only, feet know the ground | with the lower brain |
+|---|---|---|
+| level | 100 % | 100 % |
+| 4.4 cm | 81 % | 100 % |
+| 7.3 cm | 60 % | 98 % |
+| 10.9 cm (never practised that high) | 30 % | 82 % |
+It adds only 1.4 degrees to a joint on average. Trying has to be gentle: 0.08 rad of trembling took him from 60 to 18 %, 0.035 left him at 51.
+Practising curbs with the tables (CURBS in walk_whole.cpp) made it worse: a stumble is where straight lines don't fit. Learning by trying failed for all of the 30th. What is different: firm ground that doesn't throw, a balance to start from, a sense of up, little trembling.
+Only for the town walk, only for steps down. Next: the network does all of it (tables fade), more motions, steps up, slopes; then sight: expectation is what will happen AND how sure (Nathan: he would watch the curb all the way, or slow down; never has to fall off a cliff to know it).

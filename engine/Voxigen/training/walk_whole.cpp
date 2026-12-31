@@ -91,7 +91,31 @@ int main(int count, char **args)
         struct Felt { Vec3 at, speed; std::array<double, 12> x{}; bool knows{false}; };
         std::vector<Felt> felt(bodies.size());
         const auto feltBy = [&](const Whole &b) -> Felt & { size_t h = 0; while (h + 1 < bodies.size() && bodies[h].get() != &b) ++h; return felt[h]; };
-        const auto again = [&](Whole &b, const Whole::Kept &k) { b.returns(k), feltBy(b).knows = false; };
+        // How high the ground is, as their feet tell them: where they are stood on, a little of it in each moment (CURBS: practice goes down steps of up to that, which nobody told them of)
+        const double CURBS = env("CURBS", 0);
+        struct Ground { double floor{0}; Vec3 at, speed; bool knows{false}; };
+        std::vector<Ground> grounds(bodies.size());
+        const auto groundOf = [&](const Whole &b) -> Ground & { size_t h = 0; while (h + 1 < bodies.size() && bodies[h].get() != &b) ++h; return grounds[h]; };
+        const auto again = [&](Whole &b, const Whole::Kept &k) { b.returns(k), feltBy(b).knows = false, groundOf(b) = {}; };
+        const auto treads = [&](Whole &b)
+        {
+            Ground &g = groundOf(b);
+            const Rig::Part &h = b.rig().parts[0];
+            if (g.knows && length(h.at - g.at) < 1e-12 && length(h.speed - g.speed) < 1e-12) return g.floor;
+            double low = 1e9;
+            for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; const Vec3 v = q.at + turned(q.turn, c.at - q.center); low = std::min(low, b.rig().ground(v.x, v.z)); }
+            if (low < 1e8) g.floor += (low - g.floor) * 0.3;
+            g.knows = true, g.at = h.at, g.speed = h.speed;
+            return g.floor;
+        };
+        // A step down somewhere ahead of them
+        const auto curb = [&](Whole &b, std::mt19937 &r, double nearest, double farthest)
+        {
+            std::uniform_real_distribution<double> u{0, 1};
+            const Vec3 o = b.rig().parts[0].at, on = start[static_cast<size_t>(T - 1)].rig.parts[0].at - start[0].rig.parts[0].at;
+            const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = o.x * wx + o.z * wz + nearest + (farthest - nearest) * u(r), deep = CURBS * (0.3 + 0.7 * u(r));
+            b.rig().ground = [=](double x, double z) { return x * wx + z * wz > far ? -deep : 0.0; };
+        };
         const auto feels = [&](Whole &b, int at) // What is off, and what the muscles are at by now
         {
             std::vector<double> x = b.differs(should[static_cast<size_t>(at)]);
@@ -109,6 +133,7 @@ int main(int count, char **args)
             if (at == lands) placeOf(b) = Vec3{(mid - was).x, 0, (mid - was).z};
             if (PLACE && !ROUND && at > lands) { const Vec3 off = r.parts[0].at - start[static_cast<size_t>(at)].rig.parts[0].at - placeOf(b); x[0] = off.x * 0.3, x[1] = off.z * 0.3; }
             if (PLACE && !ROUND && at < flies) { const Vec3 off = r.parts[0].at - start[static_cast<size_t>(at)].rig.parts[0].at; x[0] = off.x * 0.3, x[1] = off.z * 0.3; }
+            if (CURBS > 0) x[2] -= 0.3 * treads(b);
             if (FLUID > 0)
             {
                 Felt &f = feltBy(b);
@@ -207,7 +232,30 @@ int main(int count, char **args)
             if (when) std::printf("  SHAKES %s: body %.2f (with the hand %.2f), head %.2f (%.2f, the recording %.2f), after a fall %.2f and %.2f\n", when, rms(1, 0), rms(0, 0), rms(1, 1), rms(0, 1), std::sqrt(own / std::max(1, many)), rms(2, 0), rms(2, 1));
             return rms(1, 0) + rms(1, 1);
         };
-        const auto good = [&] { const double calmly = shakes(nullptr) / 2; return ROUND ? exam(1) + exam(3) - calmly : -calmly + [&] { const Begun a = begins(0.2), c = begins(1); return 10 * (a.got + c.got) + (a.stands + c.stands) / 6.0 - (a.leans + c.leans) / 60; }(); }; // What is done once counts from its beginning only
+        // How many still walk after a step down
+        const auto curbs = [&](int many, int first)
+        {
+            std::atomic<int> some{0}, up{0};
+            std::vector<std::thread> crew;
+            for (int h = 0; h < hands; ++h) crew.emplace_back([&, h]
+            {
+                Whole &b = *bodies[static_cast<size_t>(h)];
+                std::vector<float> does = calm;
+                for (int i; (i = some++) < many;)
+                {
+                    std::mt19937 r{static_cast<uint32_t>(first + i * 31)};
+                    const int from = i * 11 % T;
+                    again(b, start[static_cast<size_t>(from)]), shoved(b, r, 0.3), curb(b, r, 6, 14);
+                    int n = 0;
+                    for (; n < 190 && b.rig().parts[0].at.y >= high[static_cast<size_t>((from + n) % T)] - 4.5 - CURBS; ++n) answer(feels(b, (from + n) % T), (from + n) % T, does), b.act(does.data());
+                    up += n == 190;
+                }
+            });
+            for (auto &c : crew) c.join();
+            return static_cast<double>(up) / many;
+        };
+        if (CURBS > 0 && ROUND) std::printf("  CURBS before: %.0f%% of 600 still walk\n", 100 * curbs(600, 5000000)), std::fflush(stdout);
+        const auto good = [&] { const double calmly = shakes(nullptr) / 2; return ROUND ? exam(1) + exam(3) - calmly + (CURBS > 0 ? 20 * curbs(80, 700000) : 0) : -calmly + [&] { const Begun a = begins(0.2), c = begins(1); return 10 * (a.got + c.got) + (a.stands + c.stands) / 6.0 - (a.leans + c.leans) / 60; }(); }; // What is done once counts from its beginning only
         const auto films = [&](const char *to) // As they were in every thirtieth of a second, to be drawn: pushed after two seconds, and again after five
         {
             Whole &b = one;
@@ -232,8 +280,35 @@ int main(int count, char **args)
             for (Table &t : zz) for (double &x : t.v) x *= FALLS;
             for (Table &t : zy) for (double &x : t.v) x *= FALLS;
             // Half of all practice goes on from where they really get to by themselves, and not from where the hand would have had them
-            struct Real { int first; Whole::Kept second; Vec3 place; };
+            struct Real { int first; Whole::Kept second; Vec3 place; double floor{0}; };
             std::vector<Real> real;
+            if (ROUND && CURBS > 0)
+            {
+                std::mutex mine;
+                std::atomic<int> some{0};
+                std::vector<std::thread> all_;
+                for (int h = 0; h < hands; ++h) all_.emplace_back([&, h]
+                {
+                    Whole &b = *bodies[static_cast<size_t>(h)];
+                    std::vector<float> does = calm;
+                    for (int i; (i = some++) < 90;)
+                    {
+                        std::mt19937 r{static_cast<uint32_t>(round * 991 + i)};
+                        const int from = i * 7 % T;
+                        again(b, start[static_cast<size_t>(from)]), shoved(b, r, 0.3), curb(b, r, 3, 12);
+                        for (int n = 0; n < 130; ++n)
+                        {
+                            const int at = (from + n) % T;
+                            const auto x = feels(b, at);
+                            if (!(b.rig().parts[0].at.y >= high[static_cast<size_t>(at)] - 4)) break;
+                            if (n > 6) { Real k{at, b.keep(), {}, groundOf(b).floor}; const std::lock_guard lock{mine}; real.push_back(std::move(k)); }
+                            answer(x, at, does), b.act(does.data());
+                        }
+                    }
+                });
+                for (auto &c : all_) c.join();
+                std::shuffle(real.begin(), real.end(), std::mt19937{static_cast<uint32_t>(round)});
+            }
             if (!ROUND && env("REAL", 0) > 0)
             {
                 std::vector<float> does = calm;
@@ -254,7 +329,7 @@ int main(int count, char **args)
                         std::mt19937 r{static_cast<uint32_t>(round * 1000003 + i)};
                         std::normal_distribution<double> n;
                         int at = i % T;
-                        if (i % 2 && !real.empty()) at = real[static_cast<size_t>(i / 2) % real.size()].first, again(b, real[static_cast<size_t>(i / 2) % real.size()].second), placeOf(b) = real[static_cast<size_t>(i / 2) % real.size()].place; else { placeOf(b) = {}; if (knows && at < knows - 2) at = knows - 2 + at % (T - knows); again(b, start[static_cast<size_t>(at)]); }
+                        if (i % 2 && !real.empty()) at = real[static_cast<size_t>(i / 2) % real.size()].first, again(b, real[static_cast<size_t>(i / 2) % real.size()].second), placeOf(b) = real[static_cast<size_t>(i / 2) % real.size()].place, groundOf(b).floor = real[static_cast<size_t>(i / 2) % real.size()].floor; else { placeOf(b) = {}; if (knows && at < knows - 2) at = knows - 2 + at % (T - knows); again(b, start[static_cast<size_t>(at)]); }
                         shoved(b, r, std::abs(n(r)) * PUSH);
                         for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{n(r), n(r) * 0.3, n(r)} * (0.2 * PUSH), p.spin = p.spin + Vec3{n(r), n(r), n(r)} * (0.4 * PUSH);
                         std::vector<double> e(static_cast<size_t>(M), 0);
@@ -351,6 +426,7 @@ int main(int count, char **args)
             std::printf("  round %d: from %.0f moments. Goes on %.1f of 10, pushed %.1f, harder %.1f. Counts %.1f. %.0f s\n", round + 1, all, exam(0.2), exam(1), exam(3), now, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()), std::fflush(stdout);
         }
         K = best;
+        if (CURBS > 0 && ROUND) std::printf("  CURBS after: %.0f%% of 600 still walk\n", 100 * curbs(600, 5000000));
         if (std::getenv("LANDS")) // What feet, knees, hips, back and arms do about it, and how the hips go on
         {
             Whole &b = one;
@@ -422,7 +498,7 @@ int main(int count, char **args)
                     const Vec3 h = b.rig().parts[0].at;
                     if (since < 0 && (h.x - o.x) * wx + (h.z - o.z) * wz > far - 2) since = n;
                     if (!(h.y >= high[static_cast<size_t>(at)] - 4.5 - (drops ? deep : 0))) break;
-                    if (touch) { double low = 1e9; for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; low = std::min(low, b.rig().ground((q.at + turned(q.turn, c.at - q.center)).x, (q.at + turned(q.turn, c.at - q.center)).z)); } if (low < 1e8) floor += (low - floor) * 0.3; }
+                    if (touch && !(CURBS > 0)) { double low = 1e9; for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; low = std::min(low, b.rig().ground((q.at + turned(q.turn, c.at - q.center)).x, (q.at + turned(q.turn, c.at - q.center)).z)); } if (low < 1e8) floor += (low - floor) * 0.3; }
                     std::vector<double> x = feels(b, at);
                     x[2] -= 0.3 * floor; // How high the hips are
                     answer(x, at, does);
