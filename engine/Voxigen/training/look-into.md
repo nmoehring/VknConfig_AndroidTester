@@ -450,3 +450,6 @@ Hands almost entirely by reflex: push the hand in, the fingers wrap around until
 
 ## Old skills (Nathan, 31 December)
 Learning something new wears old skills down; going back to them brings them back, and may make one network that is hardier and does double and triple duty. So every merge looks at the old skills again (a third of what it is shown), and is tested on all of them, not only on the new one.
+
+## Turning on ground that stays put, merged with the old skills (walk-turns.nerves)
+On courses never seen, a fall every: straight 331 s (308 before), turning up to 10 a second 101 s (49), up to 25 a second 69 s (32). The five kinds of ground: 100% of 200 each.
