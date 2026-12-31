@@ -366,7 +366,7 @@ int main(int count, char **args)
             }
         }
         shakes("after");
-        std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
+        if (env("QUICK", 0) == 0) std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
         { // For a minute, from everywhere in the stride
             int stay = 0;
@@ -384,6 +384,87 @@ int main(int count, char **args)
             }
             if (!ROUND) { const auto [whole, got, stands, leans, recorded] = begins(0.2); std::printf("  AS LONG AS THE RECORDING: %d of 12\n", recorded); std::printf("  FROM THE BEGINNING: %d of 12 do all of it, %.0f%% on average, %d still up two seconds later, hips tilt %.0f degrees more than they should at most\n", whole, 100 * got, stands, leans); }
             if (ROUND) std::printf("  A MINUTE: %d of 12 walk all of it, %.1f s and %.0f steps' length on average\n", stay, lasts, far);
+        }
+        // What it feels like, and what they expect it to feel like (VoxInner.hpp)
+        if (const char *to = std::getenv("SENSES"))
+        {
+            Whole &b = one;
+            std::vector<float> does = calm;
+            const int all = ROUND ? T * 4 : static_cast<int>(l.motion.seconds / Whole::TICK);
+            double off[4]{}, top[4]{};
+            int many = 0;
+            const auto degrees = [](Vec3 a, Vec3 b_) { return 57.3 * std::acos(std::clamp(dot(a, b_) / std::max(1e-9, length(a) * length(b_)), -1.0, 1.0)); };
+            // lives: does it, and tells what is felt in each moment. drops: the ground is lower than it was from then on
+            // For nerves that learn to expect: what is felt, what muscles are told, where the motion pulls the joints; then what is felt next, what the table says, and which try and moment it was
+            std::ofstream rows;
+            if (const char *r = std::getenv("ROWS")) rows.open(r, std::ios::binary);
+            const Expectation *table = nullptr;
+            const auto lives = [&](int i, double sways, int drops, auto &&tells)
+            {
+                std::mt19937 r{static_cast<uint32_t>(i + 500)};
+                again(b, start[0]), shoved(b, r, sways);
+                Inner in;
+                b.feels(in);
+                for (int n = 0; n < all; ++n)
+                {
+                    const int at = ROUND ? n % T : std::min(n, T - 1);
+                    if (n == drops) b.rig().ground = [](double, double) { return -1.0; };
+                    if (fallen(b, at)) break;
+                    answer(feels(b, at), ROUND ? at : std::min(at, T - 2), does);
+                    std::vector<float> row;
+                    if (rows && table)
+                    {
+                        row.assign(in.feels.begin(), in.feels.end()), row.insert(row.end(), does.begin(), does.begin() + M);
+                        for (size_t p = 1; p < static_cast<size_t>(P); ++p) { const Vec3 v = turns::asVector(turns::straight(start[static_cast<size_t>(at)].pulls[p])); for (double q : {v.x, v.y, v.z}) row.push_back(static_cast<float>(q)); }
+                    }
+                    b.act(does.data()), b.feels(in);
+                    if (rows && table)
+                    {
+                        const size_t k = static_cast<size_t>(ROUND ? at : n);
+                        row.insert(row.end(), in.feels.begin(), in.feels.end());
+                        for (size_t q = 0; q < Inner::MANY; ++q) row.push_back(static_cast<float>(table->sum[k][q] / table->many[k]));
+                        row.push_back(static_cast<float>(drops >= 0 ? -i : i)), row.push_back(static_cast<float>(n));
+                        rows.write(reinterpret_cast<const char *>(row.data()), static_cast<std::streamsize>(4 * row.size()));
+                    }
+                    tells(n, at, in);
+                }
+                b.rig().ground = [](double, double) { return 0.0; };
+            };
+            Expectation usual, still;
+            for (int i = 0; i < 60; ++i) lives(i, 0.3, -1, [&](int n, int at, const Inner &in)
+            {
+                usual.learns(static_cast<size_t>(ROUND ? at : n), in);
+                if (!ROUND && n < 8) still.learns(0, in), still.learns(1, in);
+                Vec3 up{0, 1, 0};
+                size_t h = static_cast<size_t>(headed), c = 0;
+                for (int p = 0; p < P; ++p) if (b.name(static_cast<size_t>(p)) == "chest") c = static_cast<size_t>(p);
+                const Quat head = turns::straight(b.rig().parts[h].turn * b.facing()), chest = turns::straight(b.rig().parts[c].turn * b.facing());
+                const auto v = [&](size_t k) { return Vec3{in.feels[k], in.feels[k + 1], in.feels[k + 2]}; };
+                const double is[4]{degrees(v(0), turned(back(head), up)), degrees(v(6), turned(back(head), up)), degrees(v(12), turned(back(chest), up)), degrees(v(15), turned(back(chest), up))};
+                for (int k = 0; k < 4; ++k) off[k] += is[k], top[k] = std::max(top[k], is[k]);
+                ++many;
+            });
+            std::printf("  UP in the head: stones alone %.0f degrees wrong (%.0f at most), with rings and time %.1f (%.0f). In the trunk: pull alone %.0f (%.0f), through the neck %.1f (%.0f)\n", off[0] / many, top[0], off[1] / many, top[1], off[2] / many, top[2], off[3] / many, top[3]);
+            table = &usual;
+            if (rows) { for (int i = 200; i < 200 + static_cast<int>(env("LIVES", 400)); ++i) lives(i, 0.6, -1, [](int, int, const Inner &) {}); }
+            std::ofstream out{to};
+            const auto tale = [&](const char *name, const Expectation &e, double sways, int drops, bool frozen)
+            {
+                double sum = 0, most = 0;
+                int n_ = 0, when = 0;
+                for (int i = 100; i < 112; ++i) lives(i, sways, drops, [&](int n, int at, const Inner &in)
+                {
+                    const auto s = e.surprises(frozen ? 0 : static_cast<size_t>(ROUND ? at : n), in);
+                    const double a = Expectation::all(s);
+                    if (i == 100) { static std::ofstream film; if (!n) film = std::ofstream{std::string{to} + '-' + name, std::ios::binary}; const std::vector<float> st = b.state(); film.write(reinterpret_cast<const char *>(st.data()), static_cast<std::streamsize>(4 * st.size())), film.flush(); out << name << ' ' << n << ' ' << a; for (float f : in.feels) out << ' ' << f; for (double q : s) out << ' ' << q; out << '\n'; }
+                    sum += a, ++n_;
+                    if (a > most) most = a, when = n;
+                });
+                std::printf("  SURPRISE %-32s %.1f on average, %.1f at most (at %.2f s)\n", name, sum / n_, most, when / 30.0);
+            };
+            tale("what_they_always_do", usual, 0.3, -1, false);
+            if (!ROUND) tale("a_hop_while_expecting_to_stand", still, 0.3, -1, true);
+            for (int d : ROUND ? std::vector<int>{T + T / 2} : std::vector<int>{45}) tale("ground_a_hand_lower", usual, 0.3, d, false);
         }
         // From one thing they can do to the next: the balance of standing (still_whole.cpp, WHEN at the end of this motion) takes over, a little more in each moment
         if (const char *with = std::getenv("STANDS"); with && !ROUND)

@@ -352,3 +352,13 @@ Learned anew (LETS_OUT=1 WEIGHS=1): walk 12 of 12 a minute, body 0.72, head 0.38
 Head: how it turns, tilts, speeds up, gravity from the head, angle to the body. Trunk: gravity. How weightless. Expectation: what a motion makes one feel, next to what is felt. Only the difference alarms, measured against how much it usually differs. A jolt or a sound can alarm as well.
 System: the senses, and expectation as the average and spread of each sense at each moment of a motion, gathered while it is practised. Network: learns to predict the next moment of its senses from what it does; the system's table guides that until its own guess is better, then fades (as strings do).
 Three steps up: ignore, turn towards it (curious), startle. Sounds: how sudden, how loud, from where, how unlike anything known.
+
+### The inner sense and expectation (VoxInner, 30 December, 23:00)
+24 numbers: stones, rings and up of the head, the neck's angle, pull and up of the trunk, weightless, both soles, knock, falling, going along. `Whole::feels(Inner &)`. Nothing uses them for moving yet.
+- **Nathan's liquid is right.** Up by the stones alone is 19 degrees wrong in a walk and 48 in a hop (up to 177). Carried along by the rings and corrected slowly, and only while the stones lie still: 1.7 and 4.5 (27 at most). In the trunk through the neck: the same.
+- `Expectation`: mean and spread of each sense at each moment of a motion. Surprise = what is felt minus that, in spreads. SENSES=<file> in walk_whole.cpp. Walk 0.2 on average, 9.3 when the ground is 1 voxel (7 cm) lower than it was.
+  Hop: 1.3 at most when he means to hop, 6.8 for the same hop when he means to stand.
+- One network (`expects_learn.py`, 13,576 numbers, two minutes) for both motions guesses the next moment better than the table: wrong by 0.12 against 0.28 (walk), 0.47 against 1.25 (hop). It gets what is felt and what muscles are told. Its own surprise at the
+  lower ground: 19 times what is usual. So the table guides, and the network takes over.
+What balance does already: it only answers what differs from what should be. Expectation is taken away from what is felt, sense by sense and way by way. Nothing is turned down as a whole, or he would be deaf to real trouble during a hop.
+A step, unscripted: which foot and whether the other follows should come out by itself: both may go anywhere, falling and effort cost. Physics tells where a foot has to be, not when or which.

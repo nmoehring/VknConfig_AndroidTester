@@ -7,6 +7,7 @@
  * a little later. What they say is how every joint should be bent. Nothing here knows of legs or steps.
  */
 #pragma once
+#include "VoxInner.hpp"
 #include "VoxFollow.hpp"
 #include <memory>
 
@@ -74,6 +75,8 @@ namespace voxigen
         double helped() const { return m_helped; } ///< How much that had to do in the last thought: how far off they would have gone without, in speed
         void waits(bool yes) { m_waits = yes; }                   ///< The motion doesn't go on
         void feel(std::vector<float> &out) const;
+        Quat facing() const { return m_as.m_facing; }
+        void feels(Inner &inner) const;                           ///< After each thought: see VoxInner.hpp
         void act(const float *muscles);
         /// Eight at once, on level ground: the same, and much faster. They are all built alike, but do whatever they want.
         static void act(const std::array<Whole *, 8> &who, const std::array<const float *, 8> &muscles, Flock &flock);

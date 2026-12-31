@@ -720,6 +720,38 @@ namespace voxigen
             out.push_back(static_cast<float>(later));
         }
     }
+    void Whole::feels(Inner &in) const
+    {
+        const Rig &r = m_as.m_rig;
+        size_t head = 0, chest = 0;
+        for (size_t p = 0; p < m_parts; ++p) if (m_names[p] == "head") head = p; else if (m_names[p] == "chest") chest = p;
+        const Rig::Part &h = r.parts[head], &c = r.parts[chest];
+        const Quat own = straight(h.turn * m_as.m_facing), body = straight(c.turn * m_as.m_facing), home = back(own), inside = back(body);
+        if (!in.knows) in.head = h.speed, in.trunk = c.speed, in.up = turned(home, Vec3{0, 1, 0}), in.before = in.up, in.drift = {};
+        const Vec3 up{0, Follower::GRAVITY, 0};
+        const auto most = [](Vec3 v, double top) { const double l = length(v); return l > top ? v * (top / l) : v; };
+        const Vec3 stones = most(turned(home, (h.speed - in.head) * (1 / TICK) + up) * (1 / Follower::GRAVITY), 5), pull = most(turned(inside, (c.speed - in.trunk) * (1 / TICK) + up) * (1 / Follower::GRAVITY), 5);
+        const Vec3 spin = turned(home, h.spin), rings = spin - in.drift;
+        in.drift = in.drift + rings * (TICK / 6.0); // Whoever goes round for long stops feeling it
+        // Up goes the other way than the head turns. Stones are trusted when they weigh what they always do, and lie still
+        in.up = turned(back(fromVector(rings * TICK)), in.up);
+        const double heavy = length(stones), odd = std::abs(heavy - 1) + 0.5 * length(stones - in.before), trust = std::exp(-8 * odd * odd);
+        if (heavy > 0.2) in.up = in.up + (stones * (1 / heavy) - in.up) * (1 - std::exp(-TICK / 0.8)) * trust;
+        in.up = in.up * (1 / std::max(1e-9, length(in.up)));
+        const Quat neck = straight(inside * own);
+        const Vec3 bends = asVector(neck), trunk = turned(neck, in.up); // The neck tells where the body is
+        double press[2]{};
+        for (const Rig::Corner &k : r.feet) press[m_names[static_cast<size_t>(k.part)].ends_with(".r")] += k.press;
+        const double weight = r.mass() * Follower::GRAVITY;
+        size_t i = 0;
+        const auto put = [&](double v) { in.feels[i++] = static_cast<float>(v); };
+        const auto all = [&](Vec3 v, double k) { put(v.x * k), put(v.y * k), put(v.z * k); };
+        all(stones, 1), all(rings, 0.2), all(in.up, 1), all(bends, 1), all(pull, 1), all(trunk, 1);
+        put(std::clamp(1 - length(pull), -1.0, 1.0)), put(std::min(3.0, press[0] / weight)), put(std::min(3.0, press[1] / weight)), put(std::min(4.0, length(stones - in.before)));
+        const Vec3 goes = turned(back(about(Vec3{0, 1, 0}, 0)), c.speed);
+        put(goes.y * 0.05), put(std::hypot(goes.x, goes.z) * 0.05);
+        in.head = h.speed, in.trunk = c.speed, in.before = stones, in.knows = true;
+    }
     static Vec3 flat(Vec3 v) { return {v.x, 0, v.z}; }
     Vec3 Whole::leans() const
     {
