@@ -103,6 +103,8 @@ struct Known // One motion, its moments, and the answers that were worked out fo
         in.insert(in.end(), print[static_cast<size_t>(at)].begin(), print[static_cast<size_t>(at)].end());
         return in;
     }
+    std::vector<std::vector<double>> shapes; // How every joint is bent in each moment
+    void shows_shapes() { for (int t = 0; t < T; ++t) shapes.push_back(bodies[0]->shape(start[static_cast<size_t>(t)].time)); }
     bool fallen(Whole &b, int at) const { return !(b.rig().parts[0].at.y >= high[static_cast<size_t>(at)] - 3.5); }
     static void sways(Whole &b, std::mt19937 &r, double much) { std::uniform_real_distribution<double> u{0, 6.283}; const double way = u(r); for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * much * (p.at.y / 13); }
 };
