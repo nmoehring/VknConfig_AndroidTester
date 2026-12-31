@@ -1,4 +1,4 @@
-#include "../training/known.hpp"
+#include "../training/alarm.hpp"
 #include "../training/course.hpp"
 #include <emscripten.h>
 #include <string>
@@ -17,9 +17,11 @@ namespace
 {
     std::unique_ptr<Course> ways; // Another one each time
     double course(double d) { return ways->high(d); }
-    struct One { std::unique_ptr<Whole> body; Inner in; std::shared_ptr<Lies> world = std::make_shared<Lies>(); double floor{0}, lane{0}, turning{0}, walked{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}, lives{0}; std::mt19937 chance; };
+    struct One { std::unique_ptr<Whole> body; Inner in; std::shared_ptr<Lies> world = std::make_shared<Lies>(); Alarm alarm; double floor{0}, lane{0}, turning{0}, walked{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}, lives{0}; std::mt19937 chance; };
     std::unique_ptr<Known> known;
-    Nerves nerves;
+    Nerves nerves, startles;
+    bool can = false; // Catch himself
+    std::unique_ptr<Born> born;
     Expectation usual;
     std::vector<One> all;
     std::vector<float> places, cubes, eyes, middles;
@@ -43,7 +45,7 @@ namespace
         for (Rig::Part &p : b.rig().parts) p.at.y += h0, p.oldAt.y += h0;
         for (Rig::Corner &c : b.rig().feet) c.out.y += h0, c.left = c.left < 1e29 ? c.left + h0 : c.left;
         b.rig().ground = [w = o.world](double x, double z) { return level ? 0.0 : course(along(w->out({x, 0, z}))); };
-        o.turning = 0, ++o.lives;
+        o.turning = 0, ++o.lives, o.alarm = {};
         o.in = {}, b.feels(o.in), o.floor = h0, o.lies = 0, o.ticks = 0;
     }
 }
@@ -54,6 +56,7 @@ extern "C"
         ways = std::make_unique<Course>(static_cast<uint32_t>(seed));
         const Puppet who = Puppet::whole(3);
         if (!nerves.read("/nerves")) return -1;
+        can = startles.read("/alarm");
         known = std::make_unique<Known>(who, lessonsOf("/list")[0], 0.2, "/none", 1);
         std::ifstream f{"/usual", std::ios::binary};
         for (std::array<float, 2 * Inner::MANY> r; f.read(reinterpret_cast<char *>(r.data()), sizeof r);)
@@ -65,6 +68,7 @@ extern "C"
         const double l = std::hypot(on.x, on.z);
         wx = on.x / l, wz = on.z / l;
         const Whole &w = *known->bodies[0];
+        born = std::make_unique<Born>(w, 1.2);
         constexpr int LOOK = 3;
         const size_t parts = w.rig().parts.size();
         // One surface over all of him. A corner near a seam follows the parts on both sides of it, half and half where they meet, so cloth and skin stretch instead of coming apart.
@@ -402,8 +406,19 @@ extern "C"
             for (float f : o.in.feels) asked.push_back(f);
             for (double q : s) asked.push_back(static_cast<float>(std::clamp(q / 5, -3.0, 3.0)));
             std::vector<float> does = known->calm;
-            const std::vector<float> a = nerves.think(std::move(asked));
-            for (size_t m = 0; m < a.size(); ++m) does[m] = o.lies ? 0 : std::clamp(a[m] + 0.012F * std::normal_distribution<float>{}(o.chance), -1.5F, 1.5F);
+            const std::vector<float> kept = asked, a = nerves.think(std::move(asked));
+            for (size_t m = 0; m < a.size(); ++m) does[m] = std::clamp(a[m], -1.5F, 1.5F) + 0.012F * std::normal_distribution<float>{}(o.chance);
+            // What doesn't belong to a walk wakes the alarm, and then he may do anything
+            const Vec3 hips = b.rig().parts[0].at;
+            const float keeps = static_cast<float>(Alarm::keeps(std::clamp((hips.y - b.rig().ground(hips.x, hips.z)) / known->high[static_cast<size_t>(o.at)], 0.0, 1.05)));
+            for (size_t m = 0; m < a.size(); ++m) does[m] *= keeps;
+            if (const double awake = o.alarm.hears(o.ticks > 6 ? Expectation::all(s) : 0); awake > 0)
+            {
+                std::vector<float> more(a.size(), 0.0F);
+                born->adds(b, Vec3{wx, 0, wz}, more);
+                if (can) { const std::vector<float> l = startles.think(kept); for (size_t m = 0; m < more.size(); ++m) more[m] += l[m]; }
+                for (size_t m = 0; m < more.size(); ++m) does[m] = std::clamp(does[m] + static_cast<float>(awake) * more[m], -4.0F, 4.0F);
+            }
             spent += emscripten_get_now() - before;
             const Vec3 from = b.rig().parts[0].at;
             b.act(does.data()), b.feels(o.in);
@@ -418,7 +433,7 @@ extern "C"
             o.far = along(o.world->out(h.at));
             if (!o.lies) o.lane = beside(o.world->out(h.at));
             if (!o.lies && !(h.at.y >= known->high[static_cast<size_t>(o.at)] - 4 + b.rig().ground(h.at.x, h.at.z) - 0.9)) o.lies = 1, ++o.falls;
-            if (o.lies && ++o.lies > 60) begins(o, std::max(3.0, o.far)); // Up again where it's level
+            if (o.lies && ++o.lies > 75) begins(o, std::max(3.0, o.far)); // Up again where it's level
             const Quat way = about(Vec3{0, 1, 0}, o.world->round);
             for (const Rig::Part &p : b.rig().parts) { const Vec3 v = o.world->out(p.at); const Quat t = way * p.turn; for (double q : {v.x, v.y, v.z, t.x, t.y, t.z, t.w}) places[n++] = static_cast<float>(q); }
         }

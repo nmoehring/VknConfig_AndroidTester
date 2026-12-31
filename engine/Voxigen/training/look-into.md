@@ -453,3 +453,20 @@ Learning something new wears old skills down; going back to them brings them bac
 
 ## Turning on ground that stays put, merged with the old skills (walk-turns.nerves)
 On courses never seen, a fall every: straight 331 s (308 before), turning up to 10 a second 101 s (49), up to 25 a second 69 s (32). The five kinds of ground: 100% of 200 each.
+
+## The alarm, and falling well (Nathan, 31 December)
+- Why he tipped over without a sign of panic: every practice ended the moment he was going down, the page let him go limp then, and big corrections cost him. Surprise was there all along: median 1.0 while walking well, about 3 in the last second before a fall. His head hit the ground at about 5 m/s.
+- The alarm (alarm_whole.cpp): its own nerves, silent while all is as expected, awake when several senses are surprised at once, and then allowed anything. Practised only on stumbles that happen by themselves.
+- A pain map: head worst, knees, wrists and elbows a lot, thighs, butt, upper arms and back little. Spread out in time and over parts hurts less. A child lands on all fours, a heavy adult in a plank: a trait, later, with weight and strength.
+- Falling well: tuck the chin (backwards), turn sideways, land on what is soft, loose muscles, roll. Forwards: hands out, arms that give, a push-up stance, or knees up onto all fours.
+- Born with: arms reach for the ground as it comes nearer, the chin tucks when going backwards.
+- Motions from videos (find the joints, lift to 3D, then physics; mind licences: WHAM is research only) and from Doom's sprites (8 outlines carve a shape and hold a skeleton; few poses; deaths from one side only; only from the user's own copy).
+- Born reflexes alone (arms, chin, knees): pain of a fall 55 -> 37, head at the ground 66 -> 50, without practice.
+- Motion from a video by tapping (Nathan): tap what stands still (8 or so, near and far) -> how the camera moved, a steady picture; tap points on somebody -> points that keep their distance are one piece, pieces that always meet have a joint -> skeleton, motion, part of a model. One size must be given. Runs on a phone, for any creature. Freedoom's sprites (BSD, notice) for the sprite way.
+- Intents (Nathan): every motion has one (travel, turn, stop, hop, don't fall). When a motion is broken off, "don't fall" takes over: the beat of the walk lets go and he goes over into whatever fits his body best now. Bridges are practised between moments that are close to each other; many bridges should make new ones easier. Seen: in a stumble the walk's clock runs on beneath the alarm, which may be why falls get softer but not fewer.
+- Intents in tiers (Nathan): few broad words first (go, jump, stay up, stop), finer ones with age and experience (hop, leap, skip). A motion carries its labels from every tier; who doesn't know the finer word uses the broader one. Plus dials: how high, how fast, how careful.
+
+## Whose intent is it? (Nathan, 31 December)
+A word for an intent is a switch somebody else could turn: play becomes work and the mind doesn't know. So: intents are made inside; others can only ask, and be refused. He expects his own intents, so one that didn't come from him is a surprise, as a push is. Every intent keeps a string to what began it, and one that leads outside looks different, to him too. Labels are training wheels: they may dissolve into the network, the strings stay visible. A richer brain needs more words, and more words make a richer brain.
+- Tried: letting the walk's clock jump when he stumbles. To the most similar moment: a fall every 56 s against 55 (300 tries each, nothing gained). To the moment that nerves hoped most of (hopes_learn.py): every 41-55 s, worse or the same. So the running clock is not what makes him fall. Left out.
+- The alarm as practised (alarm-first.nerves): pain of a fall 55 -> 30, head at the ground 66 -> 45, falls as often as before.
