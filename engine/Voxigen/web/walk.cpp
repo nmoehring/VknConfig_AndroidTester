@@ -417,7 +417,7 @@ extern "C"
                 std::vector<float> more(a.size(), 0.0F);
                 born->adds(b, Vec3{wx, 0, wz}, more);
                 if (can) { const std::vector<float> l = startles.think(kept); for (size_t m = 0; m < more.size(); ++m) more[m] += l[m]; }
-                for (size_t m = 0; m < more.size(); ++m) does[m] = std::clamp(does[m] + static_cast<float>(awake) * more[m], -4.0F, 4.0F);
+                for (size_t m = 0; m < more.size(); ++m) does[m] = std::clamp(does[m] + static_cast<float>(awake * std::clamp(1.6 - o.lies / 25.0, 0.0, 1.0)) * more[m], -4.0F, 4.0F);
             }
             spent += emscripten_get_now() - before;
             const Vec3 from = b.rig().parts[0].at;
