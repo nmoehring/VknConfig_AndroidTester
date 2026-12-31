@@ -79,6 +79,9 @@ namespace voxigen
             rig.joints[p].strong *= BODY[which], rig.joints[p].stiff *= BODY[which] * BODY[4], rig.joints[p].drag *= BODY[5], rig.joints[p].damp *= BODY[6], rig.grip = 0.9 * BODY[7];
             m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
         }
+        // 1 in practice from now on. Whoever learned before that learned on ground that throws back, and stays on it until they learn anew
+        static const double LETS_OUT = std::getenv("LETS_OUT") ? std::atof(std::getenv("LETS_OUT")) : 0;
+        rig.lets = LETS_OUT;
         this->makeSoles(puppet), this->makeRound(puppet);
         if (motion.flies) this->fitFeet(puppet);
         static const bool SOLES = !std::getenv("SOLES") || std::atof(std::getenv("SOLES")) > 0;

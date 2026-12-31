@@ -95,7 +95,7 @@ namespace voxigen
         std::vector<Met> met;
         std::vector<const Shell *> shells;
         std::array<Rig *, N> rigs{};
-        F gravity, grip, rubs, spent;
+        F gravity, grip, rubs, lets, spent;
         bool odd{false};
 
         template <class G> static F each(G &&g) { F r; for (int i = 0; i < N; ++i) r[i] = static_cast<float>(g(i)); return r; }

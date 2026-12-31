@@ -282,3 +282,16 @@ Nathan: "is that what the fast walk really looks like? It looks more like a drun
 | hop | 1.79 | 2.13 (6.9) | 0.78 | 3 of 12, 96 % on average: tips over backwards after landing. The version before landed upright 12 of 12 |
 Next: the landing. Come up out of the crouch, stand, and a step as the last way out (Nathan: toes to shoulders first, then a foot out, then from the toes up again; also twisting the shoulders).
 Nathan's wishes: practice in a house with a garden (trees, bushes, flowers, fence, grass), hearing one's own steps.
+
+### THE GROUND WAS A TRAMPOLINE (30 December, 19:00)
+Nathan: the hop fails "because he bounces back from it". Measured: lands at 35, goes up again at 17 to 23; the recording at about 5. Dropped with muscles that only hold a pose, he gave back
+43-53 % of the speed (63-69 % when kept upright). Not damping (x 4), not drag (x 10), not stiffness (x 0.3, x 3), hardly strength. Limp 16 %.
+**Reason:** Rig::pushApart let a foot that had sunk in out again at up to 40, and that became speed of the whole body. Now ground stops what comes down and lets it out at `Rig::lets` (LETS_OUT).
+LETS_OUT=2: 1-5 % (upright 31-40 %). Four times as many steps on top: 5-10 % upright, but four times the cost. Everything that was trained before is for the old ground (LETS_OUT=0, still the default,
+so that nobody who is out there changes). ALWAYS export LETS_OUT=1 in practice from now on. Flock has it too.
+- Town walk learned anew with 1: 12 of 12 a minute, head 0.46 (`brains/walk-stroll-soft.bin`). With 3: 2 of 12.
+- Hop learned anew: 0 of 12, 75 % at best after 28 rounds. Seen now: he should fly forward at 15-20 and does so at 4. The hand gave him that, and his own push doesn't. So he lands with his feet
+  ahead of him and goes over backwards. NEXT: take-off that makes its own way forward, then the landing.
+- NUMB (feet can't do fine things for LASTS s after a hard landing, Nathan's idea) is in walk_whole.cpp. On the old ground it was no better (2 of 12 against 4). To be tried again on this one.
+**Touch, for later:** three numbers for each material: rough, hard, sticky (PMC2635116), coarse as a pattern, fine as trembling while sliding; TouchSim is the big model (github hsaal/touchsim).
+Sight: a small, coarse picture with distance. Hearing: how loud in a few bands, at each ear. Same material gives all of them, so they belong together.

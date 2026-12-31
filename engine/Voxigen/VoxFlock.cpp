@@ -45,7 +45,7 @@ namespace voxigen
         corners(feet, &Rig::feet), corners(rest, &Rig::rest);
         self.resize(r.m_self.size());
         for (size_t s = 0; s < self.size(); ++s) self[s] = {r.m_self[s].a, r.m_self[s].b, each([&](int i) { return rigs[static_cast<size_t>(i)]->m_self[s].slack; })};
-        gravity = each([&](int i) { return rigs[static_cast<size_t>(i)]->gravity; }), grip = each([&](int i) { return rigs[static_cast<size_t>(i)]->grip; }), rubs = each([&](int i) { return rigs[static_cast<size_t>(i)]->rubs; });
+        gravity = each([&](int i) { return rigs[static_cast<size_t>(i)]->gravity; }), grip = each([&](int i) { return rigs[static_cast<size_t>(i)]->grip; }), rubs = each([&](int i) { return rigs[static_cast<size_t>(i)]->rubs; }), lets = each([&](int i) { return rigs[static_cast<size_t>(i)]->lets; });
         spent = f(0);
     }
     void Flock::give(int substeps)
@@ -248,7 +248,8 @@ namespace voxigen
         c.slides = in ? c.slides : c.slides & c.holds;
         c.out = {now.x, pick(in, c.ball, now.y), now.z};
         if (!any(in)) return;
-        const F dt2 = dt * dt, held = this->shove(p, r, {f(0), f(1), f(0)}, min(deep * c.give, 40 * dt), f(1e30f), in);
+        const F came = pick(lets > 0, max(f(0), (p.oldAt + turned(p.oldTurn, arm)).y - now.y) + lets * dt, 40 * dt); // As in Rig::pushApart
+        const F dt2 = dt * dt, held = this->shove(p, r, {f(0), f(1), f(0)}, min(deep * c.give, came), f(1e30f), in);
         c.press += held / dt2;
         met.push_back(Met{c.part, -1, arm, V{}, V{f(0), f(1), f(0)}, held});
         c.hold = pick(in & ~c.holds, p.oldAt + turned(p.oldTurn, arm), c.hold), c.holds |= in;

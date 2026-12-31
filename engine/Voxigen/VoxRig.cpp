@@ -527,7 +527,9 @@ namespace voxigen
                 return;
             }
         }
-        const double held = shove({0, 1, 0}, 1e30, std::min(deep * c.give, 40 * dt));
+        // Ground stops what comes down, and lets what is in it out again slowly. Let out fast, it throws whoever lands back up like a trampoline
+        const double came = lets > 0 ? std::max(0.0, (p.oldAt + turned(p.oldTurn, corner - p.center)).y - now.y) + lets * dt : 40 * dt;
+        const double held = shove({0, 1, 0}, 1e30, std::min(deep * c.give, came));
         c.press += held / (dt * dt);
         c.out = {now.x, now.y + deep, now.z};
         if (calm && held > 0) m_met.push_back({c.part, -1, corner - p.center, {}, {0, 1, 0}, held, 0});

@@ -188,6 +188,7 @@ namespace voxigen
         std::vector<double> hits; ///< How hard each part was pushed by walls in the last frame
         double gravity{70};
         double rubs{1};   ///< How much of the grip is left once something slides. Below 1, nothing is held either beyond what it is pressed down with right now.
+        double lets{0}; ///< How fast ground lets out what has sunk into it. 0 is as it always was: at up to 40, which throws those who land back up
         /// What is lifted out of something isn't thrown by that, and joints are put together again after it. Without it everything that rests shakes.
         bool calm{false};
         double spent{0};  ///< What the muscles spent in the last frame: on turning something, some on slowing it down, and on only holding it as well

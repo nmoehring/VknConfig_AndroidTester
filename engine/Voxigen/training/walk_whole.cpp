@@ -98,6 +98,19 @@ int main(int count, char **args)
         int headed = 0;
         for (int p = 0; p < P; ++p) if (one.name(static_cast<size_t>(p)) == "head") headed = p;
         const auto above = [&](int p) { return static_cast<int>(one.rig().joints[static_cast<size_t>(p)].above); };
+        // After a hard landing nobody has fine control of what was hit: NUMB is how much dearer toes and ankles get, for LASTS seconds, less and less so
+        const double NUMB = env("NUMB", 0), LASTS = env("LASTS", 0.3);
+        std::vector<double> numb(static_cast<size_t>(T), 0);
+        {
+            const auto foot = [&](int t) { double low = 99; const Rig &r = start[static_cast<size_t>(t)].rig; for (size_t p = 0; p < static_cast<size_t>(P); ++p) if (one.name(p).starts_with("foot")) low = std::min(low, r.parts[p].at.y); return low; };
+            double floor = 99;
+            for (int t = 0; t < T; ++t) floor = std::min(floor, foot(t));
+            for (int t = 1; t < T; ++t)
+            {
+                numb[static_cast<size_t>(t)] = std::max(0.0, numb[static_cast<size_t>(t - 1)] - Whole::TICK / LASTS);
+                if (foot(t) < floor + 0.8 && foot(t - 1) >= floor + 0.8) { const double hits = -start[static_cast<size_t>(t - 1)].rig.parts[0].speed.y; numb[static_cast<size_t>(t)] = std::clamp((hits - 5) / 10, 0.0, 1.0); std::printf("  lands at %.2f s, falling at %.1f, numb %.2f\n", t / 30.0, hits, numb[static_cast<size_t>(t)]); }
+            }
+        }
         std::vector<Table> K(static_cast<size_t>(T), Table{M, S + 1});
         const auto answer = [&](const std::vector<double> &x, int at, std::vector<float> &out) { const Table &K_ = K[static_cast<size_t>(at)]; const double off = std::hypot(std::hypot(x[3], x[5]), std::hypot(x[0], x[1])), hopes = LOST > 0 ? std::clamp(2 - off / LOST, 0.0, 1.0) : 1; for (int m = 0; m < M; ++m) { double s = K_[m][S]; for (int i = 0; i < S; ++i) s += K_[m][i] * x[static_cast<size_t>(i)]; out[static_cast<size_t>(m)] = static_cast<float>(std::clamp(s * hopes, -1.5, 1.5)); } };
         const auto fallen = [&](Whole &b, int at) { return b.rig().parts[0].at.y < high[static_cast<size_t>(at)] - 3.5 || !std::isfinite(b.rig().parts[0].at.y); };
@@ -271,7 +284,7 @@ int main(int count, char **args)
                 a[S][S] = 0.98;
                 const Table bt = tipped(b), pa = times(p, a), pb = times(p, b);
                 Table g = times(bt, pb), h = times(bt, pa);
-                for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i);
+                for (int i = 0; i < M; ++i) g[i][i] += COSTS * dear(i) * (level(static_cast<size_t>(i / 3 + 1)) == 1 ? 1 + NUMB * numb[static_cast<size_t>(ROUND ? k % T : std::min(k, T - 1))] : 1);
                 Table ja, jb;
                 jolts(a, b, ja, jb, ROUND ? k % T : std::min(k, T - 1));
                 { const Table t = tipped(jb), u = times(t, jb), w = times(t, ja); for (size_t i = 0; i < g.v.size(); ++i) g.v[i] += u.v[i]; for (size_t i = 0; i < h.v.size(); ++i) h.v[i] += w.v[i]; }
@@ -288,6 +301,22 @@ int main(int count, char **args)
             std::printf("  round %d: from %.0f moments. Goes on %.1f of 10, pushed %.1f, harder %.1f. Counts %.1f. %.0f s\n", round + 1, all, exam(0.2), exam(1), exam(3), now, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()), std::fflush(stdout);
         }
         K = best;
+        if (std::getenv("LANDS")) // What feet, knees, hips, back and arms do about it, and how the hips go on
+        {
+            Whole &b = one;
+            std::vector<float> does = calm;
+            b.returns(start[0]);
+            for (int t = 0; t < T; ++t)
+            {
+                const std::vector<double> x = feels(b, t);
+                answer(x, std::min(t, T - 2), does);
+                double kinds[5]{};
+                for (int m = 0; m < M; ++m) { const std::string &n = b.name(static_cast<size_t>(m / 3 + 1)); double &q = kinds[n.starts_with("toes") || n.starts_with("foot") ? 0 : n.starts_with("shin") ? 1 : n.starts_with("thigh") ? 2 : n == "belly" || n == "spine" || n == "chest" ? 3 : 4]; q = std::max(q, 57.3 * std::abs(does[static_cast<size_t>(m)])); }
+                const Vec3 v = b.rig().parts[0].speed, w = start[static_cast<size_t>(t)].rig.parts[0].speed;
+                if (t % 2 == 0 && t > T / 3) std::printf("   %.2f s: hips go %5.1f %5.1f %5.1f (should %5.1f %5.1f %5.1f), tilt %4.0f %4.0f, over feet %5.2f %5.2f; corrects feet %3.0f knees %3.0f hips %3.0f back %3.0f arms+head %3.0f\n", t / 30.0, v.x, v.y, v.z, w.x, w.y, w.z, 57.3 * x[3], 57.3 * x[5], x[0] / .3, x[1] / .3, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]);
+                b.act(does.data());
+            }
+        }
         shakes("after");
         std::printf("  best: walks for %.1f s, pushed %.1f, harder %.1f, hard %.1f\n", exam(0.2), exam(1), exam(3), exam(5));
         if (const char *to = std::getenv("FILM")) films((std::string{to} + "-after").c_str());
