@@ -7,12 +7,25 @@
 // motion it is. They add to the balance that was worked out, and learn what to add by trying, on steps down that nobody told them of. brainstem_learn.py is the other half.
 //   ./brainstem_whole tries <file to write> <nerves or none> <how much they try> <seed> <list hand answers>
 //   ./brainstem_whole look <nerves or none> <list hand answers>                                          DEEP, TRIES, TESTS
+// Grounds nobody told them of: 0 a step down, 1 a step up, 2 downhill, 3 uphill, 4 bumpy (up and down by a little, every stride or so). -1: any of them
+static int GROUND = 0;
+static double groundAt(int kind, double d, double much, double wave) // d: how far beyond where it begins
+{
+    if (d <= 0) return 0;
+    const double run = std::min(d, 25.0);
+    if (kind == 0) return -much;
+    if (kind == 1) return much * 0.5;
+    if (kind == 2) return -run * 0.12 * much;
+    if (kind == 3) return run * 0.12 * much;
+    return 0.35 * much * std::sin(d * wave) * std::sin(d * wave * 0.37 + 1);
+}
 static constexpr int AFTER = 120; // Four seconds from the step on
 
 struct Life
 {
     Known &k;
     const Expectation &usual;
+    bool alone{false}; // Without anything worked out beneath: what the nerves say is all there is
     std::vector<float> asks(const std::vector<double> &x, int at, const Inner &in) const
     {
         std::vector<float> o = k.asked(x, at);
@@ -21,6 +34,8 @@ struct Life
         for (double q : s) o.push_back(static_cast<float>(std::clamp(q / 5, -3.0, 3.0)));
         return o;
     }
+    const Nerves *base{nullptr}; // What they know already, and keep while something new is learned on top of it
+    static std::vector<float> &worked() { thread_local std::vector<float> w; return w; } // What the tables say, for whoever is to copy them
     // acts: gets what they are asked and says what they add. tells: how it went, after each thought
     template <class Acts, class Tells> bool live(Whole &b, int i, double deep, Acts &&acts, Tells &&tells) const
     {
@@ -30,12 +45,16 @@ struct Life
         b.returns(k.start[static_cast<size_t>(from)]), Known::sways(b, r, 0.3);
         const Vec3 o = b.rig().parts[0].at, on = k.start[static_cast<size_t>(T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
         const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = 5 + 9 * u(r), low = deep * (0.4 + 0.6 * u(r));
-        if (deep > 0) b.rig().ground = [=](double x, double z) { return (x - o.x) * wx + (z - o.z) * wz > far ? -low : 0.0; };
+        const int kind = GROUND < 0 ? i % 5 : GROUND;
+        const double wave = 0.5 + 0.8 * u(r);
+        if (deep > 0) b.rig().ground = [=](double x, double z) { return groundAt(kind, (x - o.x) * wx + (z - o.z) * wz - far, low, wave); };
         std::vector<float> does = k.calm;
+        std::vector<float> &right = worked();
         Inner in;
         b.feels(in);
         double floor = 0;
         int since = 0;
+        std::vector<float> held;
         for (int n = 0, at = from; n < 400 && since < AFTER; ++n, at = k.after(at))
         {
             const Vec3 h = b.rig().parts[0].at;
@@ -47,12 +66,17 @@ struct Life
             x[2] -= 0.3 * floor;
             k.answer(x, at, does);
             const std::vector<float> asked = asks(x, at, in);
-            const std::vector<float> adds = acts(asked);
+            if (base) { const std::vector<float> a = base->think(asked); std::copy(a.begin(), a.end(), does.begin()); }
+            right = does;
+            static const int EVERY = std::getenv("EVERY") ? std::atoi(std::getenv("EVERY")) : 1; // Thinks only every so often, and holds on to it in between
+            if (n % EVERY == 0) held = acts(asked);
+            const std::vector<float> &adds = held;
+            if (alone) std::fill(does.begin(), does.begin() + k.M, 0.0F);
             double much = 0;
             for (int m = 0; m < k.M && !adds.empty(); ++m) does[static_cast<size_t>(m)] = std::clamp(does[static_cast<size_t>(m)] + adds[static_cast<size_t>(m)], -1.5F, 1.5F), much += adds[static_cast<size_t>(m)] * adds[static_cast<size_t>(m)] / k.M;
             const Rig was = b.rig();
             b.act(does.data()), b.feels(in);
-            const bool falls = !(b.rig().parts[0].at.y >= k.high[static_cast<size_t>(k.after(at))] - 4 - (deep > 0 ? low * (since > 0) : 0));
+            const bool falls = !(b.rig().parts[0].at.y >= k.high[static_cast<size_t>(k.after(at))] - 4 + (deep > 0 ? std::min(b.rig().ground(b.rig().parts[0].at.x, b.rig().parts[0].at.z), since > 0 && kind == 0 ? -low : 9.0) : 0));
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
             for (size_t p = 0; p < static_cast<size_t>(k.P); ++p) { const Vec3 d = b.rig().parts[p].spin - was.parts[p].spin; jolt += dot(d, d) / k.P; }
@@ -66,7 +90,7 @@ struct Life
 int main(int count, char **args)
 {
     const auto env = [](const char *n, double other) { const char *v = std::getenv(n); return v ? std::atof(v) : other; };
-    const bool tries = std::string{args[1]} == "tries";
+    const bool tries = std::string{args[1]} == "tries" || std::string{args[1]} == "copies";
     const int hands = static_cast<int>(std::max(1u, std::thread::hardware_concurrency())), first = tries ? 6 : 3;
     if (count < first + 3) return 1;
     Nerves nerves;
@@ -94,8 +118,44 @@ int main(int count, char **args)
             for (int n = 0, at = from; n < 92; ++n, at = k.after(at)) { k.answer(k.feels(b, at), at, does), b.act(does.data()), b.feels(in); if (n > 3) usual.learns(static_cast<size_t>(k.after(at)), in); }
         }
     }
-    const Life life{k, usual};
+    if (const char *to = std::getenv("USUAL")) // What is usual, for whoever has no tables to find it out with
+    {
+        std::ofstream f{to, std::ios::binary};
+        for (size_t m = 0; m < usual.many.size(); ++m) for (size_t q = 0; q < Inner::MANY; ++q) for (double v : {usual.sum[m][q] / usual.many[m], usual.square[m][q] / usual.many[m]}) { const float w = static_cast<float>(v); f.write(reinterpret_cast<const char *>(&w), 4); }
+    }
+    Nerves knows;
+    const bool has = std::getenv("BASE") && knows.read(std::getenv("BASE"));
+    const Life life{k, usual, env("ALONE", 0) > 0, has ? &knows : nullptr};
     const double DEEP = env("DEEP", 1);
+    GROUND = static_cast<int>(env("GROUND", 0));
+    if (std::string{args[1]} == "copies") // <file to write> <pupil or none> <share the pupil does itself> <seed> <list hand answers>, TEACHER: nerves that add to the tables
+    {
+        Nerves teacher;
+        const bool more = std::getenv("TEACHER") && teacher.read(std::getenv("TEACHER"));
+        std::ofstream out{args[2], std::ios::binary};
+        std::mutex own;
+        const Life real{k, usual, true, has ? &knows : nullptr};
+        grows(std::atoi(args[5]) * 100000, static_cast<int>(env("TRIES", 300)), DEEP, [&](Whole &b, int i, double deep)
+        {
+            std::mt19937 r{static_cast<uint32_t>(i) + 77U};
+            std::normal_distribution<float> g;
+            const bool itself = can && static_cast<double>(r() % 1000) / 1000 < std::atof(args[4]);
+            std::vector<float> rows;
+            real.live(b, i, i % 6 == 0 ? 0 : deep, [&](const std::vector<float> &asked)
+            {
+                std::vector<float> right = Life::worked();
+                right.resize(static_cast<size_t>(k.M));
+                if (more) { const std::vector<float> a = teacher.think(asked); for (size_t m = 0; m < a.size(); ++m) right[m] = std::clamp(right[m] + a[m], -1.5F, 1.5F); }
+                rows.insert(rows.end(), asked.begin(), asked.end()), rows.insert(rows.end(), right.begin(), right.end());
+                std::vector<float> a = itself ? nerves.think(asked) : right;
+                for (float &v : a) v += 0.03F * g(r);
+                return a;
+            }, [](const auto &, const auto &, double, bool) {});
+            const std::lock_guard lock{own};
+            out.write(reinterpret_cast<const char *>(rows.data()), static_cast<std::streamsize>(4 * rows.size()));
+        });
+        return 0;
+    }
     if (tries)
     {
         std::ofstream out{args[2], std::ios::binary};
@@ -148,6 +208,18 @@ int main(int count, char **args)
             const Vec3 o = b.rig().parts[0].at, on = k.start[static_cast<size_t>(k.T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
             const double l_ = std::hypot(on.x, on.z), wx = on.x / l_, wz = on.z / l_, far = 5 + 9 * u(r), low = deep * (0.4 + 0.6 * u(r));
             std::printf("CURB %.4f %.4f %.4f %.4f\n", o.x * wx + o.z * wz + far, low, wx, wz);
+        }
+        return 0;
+    }
+    if (GROUND < 0)
+    {
+        const char *names[]{"steps down, up to 7 cm", "steps up, up to 4 cm", "downhill, up to 12 in 100", "uphill, up to 12 in 100", "bumpy, up to 3 cm"};
+        const int n = static_cast<int>(env("TESTS", 200));
+        for (GROUND = 0; GROUND < 5; ++GROUND)
+        {
+            std::atomic<int> up{0};
+            grows(1000000000, n, 1, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [](const auto &, const auto &, double, bool) {}); });
+            std::printf("  %-28s %3.0f%% of %d still walk four seconds later\n", names[GROUND], 100.0 * up / n, n), std::fflush(stdout);
         }
         return 0;
     }

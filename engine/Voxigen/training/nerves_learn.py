@@ -15,11 +15,27 @@ net=torch.nn.Sequential(*L,torch.nn.Linear(a,O))
 if os.environ.get('FROM'):net.load_state_dict(torch.load(os.environ['FROM'])['net']);s=torch.load(os.environ['FROM']);mean,wide=s['mean'],s['wide']
 x=(x-mean)/wide
 test=torch.arange(len(x))%20==0;tx,ty=x[test],y[test];x,y=x[~test],y[~test]
+# CUT=.9: during the first two thirds, the weakest nine of ten connections are let go, bit by bit. BLIND=a-b,...: never gets these
+CUT=float(os.environ.get('CUT','0'));lins=[m for m in net if isinstance(m,torch.nn.Linear)];keeps=[torch.ones_like(m.weight) for m in lins]
+for q in filter(None,os.environ.get('BLIND','').split(',')):a_,b_=map(int,q.split('-'));keeps[0][:,a_:b_]=0
+def cuts(share):
+    with torch.no_grad():
+        for m,k in zip(lins,keeps):
+            live=k.bool()
+            if share>0:
+                w=(m.weight.abs()*live).flatten();n=int(w.numel()*share)
+                if n:k.copy_((k.bool()&(m.weight.abs()>w.kthvalue(n).values)).float())
+            m.weight.mul_(k)
+cuts(0)
 opt=torch.optim.Adam(net.parameters(),1e-3);t0=time.time();n=0
 while (p:=(time.time()-t0)/60/minutes)<1:
     for g in opt.param_groups:g['lr']=1.5e-3*(1-p)+2e-5
     i=torch.randint(len(x),(1024,));loss=((net(x[i])-y[i])**2).mean();opt.zero_grad();loss.backward();opt.step();n+=1
-with torch.no_grad():print(f"{len(x)} moments, {n} steps, {sum(q.numel() for q in net.parameters())} numbers: off by {((net(tx)-ty)**2).mean()**.5:.4f} of {ty.std():.4f}")
+    if CUT and n%100==0 and p<.67:cuts(CUT*min(1,p/.6)**.5)
+    elif CUT or os.environ.get('BLIND'):
+        with torch.no_grad():
+            for m,k in zip(lins,keeps):m.weight.mul_(k)
+with torch.no_grad():print(f"{len(x)} moments, {n} steps, {sum(int((m.weight!=0).sum()) for m in lins)+sum(m.bias.numel() for m in lins)} numbers: off by {((net(tx)-ty)**2).mean()**.5:.4f} of {ty.std():.4f}")
 torch.save({'net':net.state_dict(),'mean':mean,'wide':wide},to+'.pt')
 lin=[m for m in net if isinstance(m,torch.nn.Linear)]
 with open(to,'wb') as f:

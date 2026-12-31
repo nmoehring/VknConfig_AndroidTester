@@ -4,7 +4,7 @@ prog,out,mins,rest=sys.argv[1],sys.argv[2],float(sys.argv[3]),sys.argv[4:]
 os.makedirs(out,exist_ok=True);torch.manual_seed(1)
 class Soft(torch.nn.Module):
     def forward(s,v):return v/(1+v*v).sqrt()
-def net(I,O,h=(128,64)):
+def net(I,O,h=tuple(int(q) for q in os.environ.get('HIDDEN','128,64').split(','))):
     L=[];a=I
     for w in h:L+=[torch.nn.Linear(a,w),Soft()];a=w
     L.append(torch.nn.Linear(a,O));return torch.nn.Sequential(*L)
@@ -19,16 +19,20 @@ def save(p,to,mean,wide):
 S=float(os.environ.get('MUCH','.08'));G,LAM=.98,.95
 p=v=None;t0=time.time();r=0;best=-1;hist=[]
 while time.time()-t0<mins*60:
-    a=subprocess.run([prog,'tries',out+'/rows','none' if p is None else out+'/now',str(S),str(r+1),*rest],capture_output=True,text=True).stdout.split()
+    a=subprocess.run([prog,'tries',out+'/rows',(os.environ.get('FIRST','none') if p is None else out+'/now'),str(S),str(r+1),*rest],capture_output=True,text=True).stdout.split()
     I,O,up=int(a[-3]),int(a[-2]),int(a[-1]);d=torch.from_numpy(np.fromfile(out+'/rows',np.float32).reshape(-1,I+O+3))
     x,act,rew,fell,last=d[:,:I],d[:,I:I+O],d[:,-3],d[:,-2],d[:,-1]
     if p is None:
         mean,wide=x.mean(0),x.std(0).clamp_min(.05);p,v=net(I,O),net(I,1)
-        with torch.no_grad():p[-1].weight.mul_(0);p[-1].bias.mul_(0)
-        op=torch.optim.Adam(p.parameters(),3e-4);ov=torch.optim.Adam(v.parameters(),1e-3)
-    x=((x-mean)/wide).clamp(-6,6)
+        if os.environ.get('FROM'): # Goes on from nerves that can do something already
+            q=torch.load(os.environ['FROM']);p.load_state_dict(q.get('net',q.get('p')));mean,wide=q['mean'],q['wide']
+        else:
+            with torch.no_grad():p[-1].weight.mul_(0);p[-1].bias.mul_(0)
+        op=torch.optim.Adam(p.parameters(),float(os.environ.get('RATE','3e-4')));ov=torch.optim.Adam(v.parameters(),1e-3)
+    assert torch.isfinite(d).all(),'somebody blew up'
+    x=(x-mean)/wide # As in Nerves::think, which knows no bounds
     with torch.no_grad():
-        val=v(x)[:,0]*10;mu0=p(x);lp0=-((act-mu0)**2).sum(1)/(2*S*S);adv=torch.zeros(len(x));g=0.
+        val=v(x.clamp(-6,6))[:,0]*10;mu0=p(x);lp0=-((act-mu0)**2).sum(1)/(2*S*S);adv=torch.zeros(len(x));g=0.
         for t in range(len(x)-1,-1,-1):
             end=last[t]>0;nxt=0. if fell[t]>0 else (float(val[t]) if end else float(val[t+1]))
             if end:g=0.
@@ -37,9 +41,9 @@ while time.time()-t0<mins*60:
     stop=False
     for e in range(30 if r==0 else 8):
         for i in torch.randperm(len(x)).split(1024):
-            lv=((v(x[i])[:,0]-ret[i])**2).mean();ov.zero_grad();lv.backward();ov.step()
-            if r<1 or stop:continue
-            lp=-((act[i]-p(x[i]))**2).sum(1)/(2*S*S);q=(lp-lp0[i]).exp();l=-torch.min(q*adv[i],q.clamp(.8,1.2)*adv[i]).mean();op.zero_grad();l.backward();torch.nn.utils.clip_grad_norm_(p.parameters(),1.);op.step()
+            lv=((v(x[i].clamp(-6,6))[:,0]-ret[i])**2).mean();ov.zero_grad();lv.backward();ov.step()
+            if r<(3 if os.environ.get('FROM') else 1) or stop:continue
+            lp=-((act[i]-p(x[i]))**2).sum(1)/(2*S*S);q=(lp-lp0[i]).clamp(-5,5).exp();l=-torch.min(q*adv[i],q.clamp(.8,1.2)*adv[i]).mean();op.zero_grad();l.backward();torch.nn.utils.clip_grad_norm_(p.parameters(),1.);op.step()
         with torch.no_grad():
             kl=float(((p(x)-mu0)**2).sum(1).mean()/(2*S*S))
         if kl>.03:stop=True

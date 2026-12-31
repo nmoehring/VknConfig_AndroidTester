@@ -873,7 +873,7 @@ namespace voxigen
         if (m_chorded)
         {
             const size_t joints = 3 * (m_parts - 1);
-            for (size_t i = 0; i < joints; ++i) all[i] *= this->alone(i / 3 + 1);
+            for (size_t i = 0; i < joints; ++i) all[i] *= static_cast<const Whole *>(this)->alone(i / 3 + 1);
             for (size_t k = 0; k < CHORDS.size(); ++k)
                 if (const float loud = muscles[static_cast<size_t>(this->muscles()) + k]; loud != 0) for (size_t i = 0; i < joints; ++i) all[i] += loud * CHORDS[k][i];
         }

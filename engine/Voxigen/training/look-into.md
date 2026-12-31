@@ -400,3 +400,22 @@ Strings (Nathan, 31 December): they work without the neighbour. For reflexes the
 It adds only 1.4 degrees to a joint on average. Trying has to be gentle: 0.08 rad of trembling took him from 60 to 18 %, 0.035 left him at 51.
 Practising curbs with the tables (CURBS in walk_whole.cpp) made it worse: a stumble is where straight lines don't fit. Learning by trying failed for all of the 30th. What is different: firm ground that doesn't throw, a balance to start from, a sense of up, little trembling.
 Only for the town walk, only for steps down. Next: the network does all of it (tables fade), more motions, steps up, slopes; then sight: expectation is what will happen AND how sure (Nathan: he would watch the curb all the way, or slow down; never has to fall off a cliff to know it).
+
+### No tables left, uneven ground, and how small a brain can be (31 December, 10:00)
+- `walk-alone.nerves`: one network copied tables and lower brain, and walks as well without them. The guide is gone.
+- Uneven ground (GROUND=-1) learned as a new small layer on top while what he knew stayed fixed (BASE), 40 minutes, then both merged into one again (`copies`). Learning straight on in the finished network blew up twice.
+  Steps down 98 %, up 4 cm 98 (71 before), downhill 12 % 98 (91), uphill 12 % 90 (28), bumps 97 (75). Merged: 100 98 98 96 96 (`walk-alone-uneven.nerves`).
+- **How small** (steps down, up, downhill, uphill, bumps, 200 each, all copied from the same 160,000 moments):
+| | numbers | |
+|---|---|---|
+| 256, 128 | 148,000 | 100 98 98 96 96 |
+| 64, 32 | 31,000 | 90 98 66 87 94 |
+| 32 / 16 / 8 | 15,000 and less | hardly any |
+| 128, 64 with 80 % of connections cut | 13,400 | 67 88 42 72 70 (one layer with 15,500 numbers: 0 to 6) |
+| the same with 95 % cut | 3,500 | none |
+| 64, 32 without inner ear and surprise | 28,000 | 84 90 66 83 82 |
+| 256, 128, but thinks 15 times a second | | 72 87 53 38 78; 10 times: 1 to 6. NOT FAIR, he never practised that |
+  Fewer connections in a wider, deeper net beat a small full one. The small ones only copied and never practised themselves.
+- **Web page** (`web/`): body and nerves in the browser, an endless course. One walker needs 2 to 3 % of one core here, his brain a tenth to a quarter of a millisecond per thought. Course: a fall about every 16 m, most right after the second step up, when downhill comes before he has settled.
+  He practised one thing at a time. NEXT: practise the course.
+Parked (Nathan): a brain that can ask the system "What is that?".

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walking on his own</title>
+<meta name="claude:search" content="A 3D test page where a small voxel cowboy walks an endless course of curbs, steps, slopes and bumps. His body is simulated with real physics and a small neural network moves every muscle. You add more walkers, drag to look around, and see how much of the phone's processor each one needs.">
+<style>
+:root{--sky:#f7c9d6;--ink:#35122f;--slab:#35122f;--on:#ffeef2;--hot:#ffd45c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sky);color:var(--ink);color-scheme:light;font:16px/1.45 "Nunito",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+button{font:inherit;font-weight:700;color:var(--ink);background:var(--hot);border:0;border-radius:12px;min-height:44px;min-width:48px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>header{padding:14px 16px 6px}h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}header p{margin:4px 0 0}</style>
+<header><h1>Walking on his own</h1><p id="says">Getting his body ready…</p></header>
+<style>main{position:relative;touch-action:none}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}</style>
+<main><canvas id="view" aria-label="A small cowboy walking over uneven ground"></canvas></main>
+<style>
+footer{background:var(--slab);color:var(--on);padding:12px 16px 16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row+dl{margin-top:12px}
+.row output{font-weight:800;font-size:22px;min-width:1.6em;text-align:center}#flat{margin-inline-start:auto}
+dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}dt{font-size:13px;opacity:.85}dd{margin:0;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+@media(max-width:420px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<footer>
+<div class="row"><span>Walkers</span><button id="less" aria-label="One walker fewer">−</button><output id="many">1</output><button id="more" aria-label="One walker more">+</button><button id="flat" aria-pressed="false">Flat ground</button></div>
+<dl><div><dt>Processor per walker</dt><dd id="cost">–</dd></div><div><dt>Of that, his brain</dt><dd id="brain">–</dd></div><div><dt>Speed</dt><dd id="speed">–</dd></div><div><dt>Walked, falls</dt><dd id="far">–</dd></div></dl>
+</footer>
+<script src="walk.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), canvas = $('view'), gl = canvas.getContext('webgl2', { antialias: true });
+const VERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 corner; layout(location=1) in vec3 normal; layout(location=2) in vec4 where; layout(location=3) in vec3 colour;
+uniform mat4 view; uniform vec4 at[32]; uniform vec4 turn[32]; uniform vec4 lane; uniform float size; out vec3 c;
+vec3 turned(vec4 q, vec3 v){ return v + 2.0*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
+vec3 own(vec3 v){ return vec3(v.x*lane.x + v.z*lane.y, v.y, -v.x*lane.y + v.z*lane.x); }
+void main(){ int p = int(where.w); vec3 w = turned(turn[p], where.xyz + corner*size) + at[p].xyz; w = own(w) - vec3(lane.z, 0, lane.w);
+ vec3 n = own(turned(turn[p], normal)); float l = .62 + .30*max(0., n.y) + .16*max(0., dot(n, normalize(vec3(.5,.3,.8)))); c = colour*l; gl_Position = view*vec4(w,1); }`;
+const PLAIN = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 p; layout(location=1) in vec4 colour; uniform mat4 view; out vec4 c; void main(){ c = colour; gl_Position = view*vec4(p,1); }`;
+const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); return p; };
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c*4+r] += a[k*4+r]*b[c*4+k]; return o; };
+let yaw = 1.05, pitch = 0.24, many = 1, flat = false;
+{ let x, y; canvas.onpointerdown = e => { x = e.clientX, y = e.clientY; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => { if (!canvas.hasPointerCapture(e.pointerId)) return; yaw += (e.clientX - x)*.008; pitch = Math.max(.03, Math.min(1.3, pitch + (e.clientY - y)*.006)); x = e.clientX, y = e.clientY; }; }
+
+const run = m => {
+  const n = m._start();
+  if (n < 0 || !gl) { $('says').textContent = 'This browser can\'t show him.'; return; }
+  const wx = m._wayX(), wz = m._wayZ(), body = program(VERT, `#version 300 es
+precision highp float; in vec3 c; out vec4 o; void main(){ o = vec4(c,1); }`), plain = program(PLAIN, `#version 300 es
+precision highp float; in vec4 c; out vec4 o; void main(){ o = c; }`);
+  const u = (p, k) => gl.getUniformLocation(p, k), U = { view: u(body,'view'), at: u(body,'at'), turn: u(body,'turn'), lane: u(body,'lane'), size: u(body,'size'), plain: u(plain,'view') };
+  const cube = []; for (let a = 0; a < 3; a++) for (const s of [-1, 1]) { const q = [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]; for (const [i, j] of q) { const v = [0,0,0], w = [0,0,0]; v[a] = s*.5, v[(a+1)%3] = i*.5*s, v[(a+2)%3] = j*.5, w[a] = s; cube.push(...v, ...w); } }
+  const cubes = m._cubesMany(), men = gl.createVertexArray(); gl.bindVertexArray(men);
+  const buffer = (d, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, use); return b; };
+  const attr = (i, k, stride, off, each = 0) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(i, each); };
+  buffer(new Float32Array(cube)); attr(0, 3, 24, 0); attr(1, 3, 24, 12);
+  buffer(m.HEAPF32.slice(m._cubesAt() >> 2, (m._cubesAt() >> 2) + cubes*7)); attr(2, 4, 28, 0, 1); attr(3, 3, 28, 16, 1);
+  const land = gl.createVertexArray(); gl.bindVertexArray(land); const landing = buffer(new Float32Array(4), gl.DYNAMIC_DRAW); attr(0, 3, 28, 0); attr(1, 4, 28, 12);
+  m._people(many);
+  let was = null, now = null, lanes = [], due = 0, last = performance.now(), cost = 0, brain = 0, speed = 1, seen = [0, 11, 0];
+  const lane = i => (i % 2 ? 1 : -1)*Math.ceil(i/2)*9;
+  const think = () => { const t = performance.now(), p = m._thinks() >> 2; was = now; now = m.HEAPF32.slice(p, p + many*n*7); if (!was || was.length !== now.length) was = now;
+    const ms = performance.now() - t; cost += (ms/many - cost)*.05; brain += (m._nervesTook()/many - brain)*.05; };
+  const reset = () => { was = now = null; lanes = []; think(); for (let i = 0; i < many; i++) lanes[i] = -now[i*n*7]*wz + now[i*n*7+2]*wx; };
+  reset(); cost = 0;
+  const change = k => { many = Math.max(1, Math.min(24, many + k)); $('many').textContent = many; m._people(many); reset(); };
+  $('less').onclick = () => change(-1); $('more').onclick = () => change(1);
+  $('flat').onclick = e => { flat = !flat; e.target.setAttribute('aria-pressed', flat); e.target.textContent = flat ? 'The course' : 'Flat ground'; m._flat(flat ? 1 : 0); reset(); };
+  const parts = new Float32Array(n*4), turns = new Float32Array(n*4), begun = [];
+  const frame = t => {
+    const dt = Math.min(.1, (t - last)/1000); last = t; due += dt*30;
+    let did = 0; const t0 = performance.now(); while (due >= 1 && performance.now() - t0 < 40) { think(); due--; did++; }
+    if (due > 2) due = 0; if (dt > 0) speed += (did/(dt*30) - speed)*.03;
+    const a = Math.min(1, due), at = (i, p, k) => was[(i*n + p)*7 + k] + (now[(i*n + p)*7 + k] - was[(i*n + p)*7 + k])*a;
+    const W = canvas.clientWidth, H = canvas.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(W*r) || canvas.height !== Math.round(H*r)) canvas.width = Math.round(W*r), canvas.height = Math.round(H*r);
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(.969, .788, .839, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const place = i => { const x = at(i, 0, 0), z = at(i, 0, 2); return [x*wx + z*wz - m._began(i), at(i, 0, 1), -x*wz + z*wx - lanes[i] + lane(i)]; }, me = place(0);
+    if (Math.abs(me[0] - seen[0]) > 25) seen = [...me]; for (let k = 0; k < 3; k++) seen[k] += (me[k] - (k === 1 ? 2 : 0) - seen[k])*Math.min(1, dt*(k === 1 ? 2 : 6));
+    const back = 66 + Math.min(40, many*2.5), f = [-Math.sin(yaw)*Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch)], s = [Math.cos(yaw), 0, -Math.sin(yaw)], up = [s[1]*f[2]-s[2]*f[1], s[2]*f[0]-s[0]*f[2], s[0]*f[1]-s[1]*f[0]], eye = seen.map((v, k) => v - f[k]*back), d = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const see = new Float32Array([s[0], up[0], -f[0], 0, s[1], up[1], -f[1], 0, s[2], up[2], -f[2], 0, -d(s, eye), -d(up, eye), d(f, eye), 1]), g = 1/Math.tan(.26*Math.max(1, .62*H/W + .55)), view = mul(new Float32Array([g*H/W, 0, 0, 0, 0, g, 0, 0, 0, 0, -1.01, -1, 0, 0, -4, 0]), see);
+    // Ground: tiles of 6, cut finely where it bends
+    const v = [], from = Math.floor((seen[0] - 90)/6)*6, wide = Math.floor((seen[2] - 54)/6)*6, put = (x, y, z, c) => v.push(x, y, z, ...c);
+    const quad = (a, b, c, e, k) => { put(...a, k), put(...b, k), put(...c, k), put(...a, k), put(...c, k), put(...e, k); };
+    for (let x = from; x < from + 180; x++) { const h0 = m._high(x + .001), h1 = m._high(x + .999), tilt = (h1 - h0)*.5, j = m._high(x + 1.001);
+      for (let z = wide; z < wide + 108; z += 6) { const odd = (Math.floor(x/6) + Math.floor(z/6)) & 1, l = 1 + tilt, fade = Math.min(1, Math.max(0, 1.25 - Math.hypot(x - seen[0], z - seen[2])/70)); const k = [(odd ? .925 : .885)*l, (odd ? .69 : .63)*l, (odd ? .745 : .695)*l, fade]; if (fade <= 0) continue;
+        quad([x, h0, z], [x+1, h1, z], [x+1, h1, z+6], [x, h0, z+6], k); if (Math.abs(j - h1) > .2) quad([x+1, h1, z], [x+1, j, z], [x+1, j, z+6], [x+1, h1, z+6], [.62, .36, .47, fade]); } }
+    for (let i = 0; i < many; i++) { const p = place(i); for (let q = 0; q < 16; q++) { const e = k => { const w = k*Math.PI/8, x = p[0] + Math.cos(w)*2.6; return [x, m._high(x) + .06, p[2] + Math.sin(w)*2.2]; }; const c = [p[0], m._high(p[0]) + .06, p[2]]; for (const w of [c, e(q), e(q + 1)]) put(...w, [.3, .1, .25, .28]); } }
+    gl.useProgram(plain); gl.uniformMatrix4fv(U.plain, false, view); gl.bindVertexArray(land); gl.bindBuffer(gl.ARRAY_BUFFER, landing); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, v.length/7);
+    gl.useProgram(body); gl.uniformMatrix4fv(U.view, false, view); gl.uniform1f(U.size, m._scale()*1.02); gl.bindVertexArray(men);
+    for (let i = 0; i < many; i++) {
+      for (let p = 0; p < n; p++) { for (let k = 0; k < 3; k++) parts[p*4+k] = at(i, p, k); let dotted = 0; for (let k = 3; k < 7; k++) dotted += was[(i*n+p)*7+k]*now[(i*n+p)*7+k]; let l = 0; for (let k = 0; k < 4; k++) { const o = (i*n+p)*7+3+k, q = was[o]*(1-a) + now[o]*a*(dotted < 0 ? -1 : 1); turns[p*4+k] = q; l += q*q; } l = Math.sqrt(l); for (let k = 0; k < 4; k++) turns[p*4+k] /= l; }
+      gl.uniform4fv(U.at, parts); gl.uniform4fv(U.turn, turns); gl.uniform4f(U.lane, wx, wz, m._began(i), lanes[i] - lane(i)); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, cubes); }
+    // After somebody gets up again they are somewhere else: don't slide them there
+    for (let i = 0; i < many; i++) { const b = m._began(i); if (begun[i] !== undefined && b !== begun[i]) was = now; begun[i] = b; }
+    requestAnimationFrame(frame);
+  };
+  setInterval(() => { let falls = 0; for (let i = 0; i < many; i++) falls += m._falls(i);
+    $('cost').textContent = (cost*3).toFixed(1) + '%'; $('brain').textContent = brain.toFixed(2) + ' ms'; $('speed').textContent = speed > .93 ? 'Full' : Math.round(speed*100) + '%'; $('far').textContent = Math.max(0, m._far(0)/13.7).toFixed(0) + ' m, ' + falls;
+    const s = m._surprise(0); $('says').textContent = s > 4 ? 'Surprised! His lower brain is catching him.' : s > 2 ? 'He noticed something.' : 'Nothing holds him up. Drag to look around.'; }, 400);
+  requestAnimationFrame(frame);
+};
+try { Walk().then(run).catch(e => { $('says').textContent = 'He couldn\'t start here: ' + e.message; }); } catch (e) { $('says').textContent = 'He couldn\'t start here: ' + e.message; }
+}
+</script></body></html>
