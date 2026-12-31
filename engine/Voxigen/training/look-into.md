@@ -295,3 +295,13 @@ so that nobody who is out there changes). ALWAYS export LETS_OUT=1 in practice f
 - NUMB (feet can't do fine things for LASTS s after a hard landing, Nathan's idea) is in walk_whole.cpp. On the old ground it was no better (2 of 12 against 4). To be tried again on this one.
 **Touch, for later:** three numbers for each material: rough, hard, sticky (PMC2635116), coarse as a pattern, fine as trembling while sliding; TouchSim is the big model (github hsaal/touchsim).
 Sight: a small, coarse picture with distance. Hearing: how loud in a few bands, at each ear. Same material gives all of them, so they belong together.
+
+### Are the physics alright? (`laws_whole.cpp`, 30 December, 19:30)
+Nathan asked. On the ground for practice (LETS_OUT=1):
+- In the air, thrashing with all muscles for a second: falls at exactly 140, forward speed 18.15 before and after, turning drifts by 4 (a somersault in a second is 88). Nobody can fly or push off nothing.
+- Landing in a pose at 35 down: 10 forward stays 4 to 6, 20 forward stays 14 to 17. The ground slows, and never turned anybody round who came in forward.
+- The recorded hop slows by 164 in the air, gravity is 140, so it is a sixth too quick for this world. For somebody of 1.70 m 149 would be right.
+- So going backwards after the hop is his own doing. In the middle of the take-off he has 4 to 8 forward instead of 20.
+Speed that matters ten times as much (SPEED=40): worse, 55 % of the hop, and less of a hand (HAND=.15) 33 %. The take-off needs something else: practice of only that, from the crouch until the feet leave the ground.
+Nathan on impacts: feet don't shut down after a small hop, it is only harder to be exact. Too strong a correction is what is unrealistic. So NUMB small, or rather slower and less exact than dearer.
+Later: warmth as a sense (a coarse grid of heat in the world, a few numbers on the skin).

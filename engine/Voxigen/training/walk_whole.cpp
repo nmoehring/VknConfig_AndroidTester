@@ -248,7 +248,8 @@ int main(int count, char **args)
                 });
             for (auto &c : crew) c.join();
             // What matters: where the hips are over the feet, how upright, how fast; and a little that joints are as they were
-            const auto matters = [&](int i) { return i < 3 ? 10.0 : i < 6 ? 10.0 : i < 9 ? 4.0 : i < 12 ? 2.0 : i < 12 + 6 * (P - 1) ? ((i - 12) % 6 < 3 ? 0.3 : 0.03) : 0.02; };
+            const double SPEED = env("SPEED", 4); // How much it matters how fast they go. A hop needs its way forward
+            const auto matters = [&](int i) { return i < 3 ? 10.0 : i < 6 ? 10.0 : i < 9 ? SPEED : i < 12 ? 2.0 : i < 12 + 6 * (P - 1) ? ((i - 12) % 6 < 3 ? 0.3 : 0.03) : 0.02; };
             const int N = S + 1;
             // What jolts: muscles that change their pull at once, joints that change their speed at once, and a head that isn't held still
             const auto jolts = [&](const Table &a, const Table &b, Table &ja, Table &jb, int at)
