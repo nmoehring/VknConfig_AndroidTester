@@ -371,5 +371,5 @@ What was learned for the landing did nothing. `TOUCH=1` compares the weight with
 | 0.04 | as always | 7 | 3 |
 | 0.04 | calmer (RELAX=8) | 8 | 4 (2 before) |
 | 0 | calmer | 5 | 1 |
-With both, his weight comes over his feet as the recording's does (within 0.1 to 0.4 from 2.1 s on). Then **handing over to standing** from 1.95 s, merged for 0.8 s: 2 of 12 stand for all of 8 s (0 before). The longest merge was the best.
+With both, his weight comes over his feet as the recording's does (within 0.1 to 0.4 from 2.1 s on). Then **handing over to standing** from 1.95 s, merged for 0.8 s: 2 of 12 stood for all of 8 s in one run, and 0 of 12 in the next three of the same test, after nothing but a rebuild (longest 5.6 s). **So it is not there yet**: he is so close to the edge that rounding decides. Tests of this need many more tries than 12, and slightly different ones.
 NEXT (he said yes): surprise reaches the reflexes. Small: ignored. Medium: he looks. Big: braces.
