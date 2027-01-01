@@ -915,6 +915,10 @@ namespace voxigen
             const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
             const auto l = static_cast<size_t>(m_limb[p]);
             r.joints[p].strong = m_strong[p] * m_how[l] * tense[l] * (m_tires ? m_stores.has(p - 1) : 1), r.joints[p].stiff = m_stiff[p] * m_firm * std::sqrt(m_how[l]) * tense[l];
+            // EASY: how firmly arms, neck and head (and EASY_ALL: everything) hold to what the motion asks. What doesn't carry anybody needn't be exact
+            static const double EASY = std::getenv("EASY") ? std::atof(std::getenv("EASY")) : 1, EASY_ALL = std::getenv("EASY_ALL") ? std::atof(std::getenv("EASY_ALL")) : 1;
+            if (const std::string &n = m_names[p]; EASY < 1 && (n.starts_with("upperarm") || n.starts_with("forearm") || n.starts_with("hand") || n == "neck" || n == "nape" || n == "head")) r.joints[p].stiff *= EASY;
+            else if (EASY_ALL < 1) r.joints[p].stiff *= EASY_ALL;
             Quat pose = m_alone ? Quat{} : this->bent(p, to);
             if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
             Quat does = straight(pose * fromVector({much(m[0]), much(m[1]), much(m[2])}));
