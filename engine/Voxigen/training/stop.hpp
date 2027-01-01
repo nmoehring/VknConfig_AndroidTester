@@ -66,3 +66,34 @@ inline void between(const std::vector<double> &walk, const float *asks, const st
         out[i] = less(v.x), out[i + 1] = less(v.y), out[i + 2] = less(v.z);
     }
 }
+// What a few joints are asked at a few times after a step begins: a last step, or a first
+struct Step
+{
+    int phase{0}, knots{0};
+    std::vector<int> joints;
+    std::vector<double> v;
+    bool read(const char *from) { std::ifstream f{from}; int many = 0; if (!(f >> phase >> knots >> many)) return false; joints.resize(static_cast<size_t>(many)), v.resize(static_cast<size_t>(many * knots)); for (int &j : joints) f >> j; for (double &d : v) f >> d; return static_cast<bool>(f); }
+    void adds(int n, bool fades, std::vector<float> &to) const
+    {
+        const double t = std::min(n / 8.0, knots - 1.001), loud = fades ? std::clamp((60 - n) / 14.0, 0.0, 1.0) : 1.0;
+        const auto q = static_cast<size_t>(t), K = static_cast<size_t>(knots);
+        for (size_t j = 0; j < joints.size(); ++j) to[static_cast<size_t>(joints[j])] += static_cast<float>((v[j * K + q] * (1 - t + static_cast<double>(q)) + v[j * K + q + 1] * (t - static_cast<double>(q))) * loud);
+    }
+};
+// The same body goes on with another motion: everything as it is, turned by so much
+inline void goes_over(Whole &from, Whole &to, const Whole::Kept &as, double by)
+{
+    Whole::Kept t = as;
+    const Whole::Kept f = from.keep();
+    t.rig.parts = f.rig.parts, t.rig.feet = f.rig.feet, t.rig.rest = f.rig.rest, t.rig.ground = to.rig().ground, t.pulls = f.pulls, t.pulled = f.pulled;
+    turns_round(t.rig, by), to.returns(t);
+}
+// How far standing is turned from walking
+inline double turned_from(const Known &k, const Standing &s)
+{
+    const Vec3 on = k.start[static_cast<size_t>(k.T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
+    Vec3 l, r;
+    for (size_t p = 0; p < s.start.rig.parts.size(); ++p) { if (s.body->name(p) == "thigh.l") l = s.start.rig.parts[p].at; if (s.body->name(p) == "thigh.r") r = s.start.rig.parts[p].at; }
+    const Vec3 d = r - l;
+    return std::atan2(d.x, d.z) - std::atan2(-on.z, on.x);
+}

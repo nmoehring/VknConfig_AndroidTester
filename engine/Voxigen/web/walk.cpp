@@ -1,4 +1,5 @@
 #include "../training/alarm.hpp"
+#include "../training/stop.hpp"
 #include "../training/course.hpp"
 #include <emscripten.h>
 #include <string>
@@ -17,9 +18,13 @@ namespace
 {
     std::unique_ptr<Course> ways; // Another one each time
     double course(double d) { return ways->high(d); }
-    struct One { std::unique_ptr<Whole> body; Inner in; std::shared_ptr<Lies> world = std::make_shared<Lies>(); Alarm alarm; double floor{0}, lane{0}, turning{0}, walked{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}, lives{0}; std::mt19937 chance; };
+    enum Does { Walks, Stops, Goes }; // Goes: sets off from standing
+    struct One { std::unique_ptr<Standing> stand; Does does{Walks}; int since{0}; double share{1}; bool wishes{true}, last{false}; std::unique_ptr<Whole> body; Inner in; std::shared_ptr<Lies> world = std::make_shared<Lies>(); Alarm alarm; double floor{0}, lane{0}, turning{0}, walked{0}, far{0}, surprise{0}; int at{0}, lies{0}, falls{0}, ticks{0}, lives{0}; std::mt19937 chance; };
     std::unique_ptr<Known> known;
-    Nerves nerves, startles;
+    Nerves nerves, startles, off, halts;
+    Step left, right, sets;
+    bool wanted = true; // Whether they should walk: what the string says
+    double apart = 0; // How far the pose he stands in is turned from his way
     bool can = false; // Catch himself
     std::unique_ptr<Born> born;
     Expectation usual;
@@ -33,6 +38,7 @@ namespace
     double beside(Vec3 p) { return p.z * wx - p.x * wz; }
     void begins(One &o, double d)
     {
+        o.does = Walks, o.share = 1, o.wishes = wanted;
         Whole &b = *o.body;
         // Nobody is anybody's copy: each begins at another moment of the stride, and sways in their own way. Where it's level for a while
         o.at = static_cast<int>(o.chance() % static_cast<unsigned>(known->T)), b.returns(known->start[static_cast<size_t>(o.at)]), Known::sways(b, o.chance, 0.4);
@@ -45,18 +51,37 @@ namespace
         for (Rig::Part &p : b.rig().parts) p.at.y += h0, p.oldAt.y += h0;
         for (Rig::Corner &c : b.rig().feet) c.out.y += h0, c.left = c.left < 1e29 ? c.left + h0 : c.left;
         b.rig().ground = [w = o.world](double x, double z) { return level ? 0.0 : course(along(w->out({x, 0, z}))); };
+        o.stand->body->rig().ground = b.rig().ground;
         o.turning = 0, ++o.lives, o.alarm = {};
         o.in = {}, b.feels(o.in), o.floor = h0, o.lies = 0, o.ticks = 0;
     }
 }
+namespace
+{
+    // Over from one body to the other, and the world with it, so that nothing moves in ours
+    void changes(One &o, Does to)
+    {
+        Whole &from = to == Stops ? *o.body : *o.stand->body, &into = to == Stops ? *o.stand->body : *o.body;
+        const double by = to == Stops ? apart : -apart;
+        const Vec3 before = o.world->out(from.rig().parts[0].at);
+        goes_over(from, into, to == Stops ? o.stand->start : known->start[static_cast<size_t>(o.at)], by);
+        o.world->round -= by;
+        const Vec3 after = o.world->out(into.rig().parts[0].at);
+        o.world->x += before.x - after.x, o.world->z += before.z - after.z;
+        o.last = o.at == left.phase, o.does = to, o.since = 0, o.share = 0, o.turning = 0;
+    }
+}
 extern "C"
 {
+    EMSCRIPTEN_KEEPALIVE void walks(int yes) { wanted = yes; for (One &o : all) o.wishes = yes; } // The string
+    EMSCRIPTEN_KEEPALIVE int does(int i) { const One &o = all[static_cast<size_t>(i)]; return o.does == Stops ? o.share < 1 ? 1 : 2 : o.does == Goes && o.since < 60 ? 3 : 0; }
     EMSCRIPTEN_KEEPALIVE int start(int seed)
     {
         ways = std::make_unique<Course>(static_cast<uint32_t>(seed));
         const Puppet who = Puppet::whole(3);
         if (!nerves.read("/nerves")) return -1;
         can = startles.read("/alarm");
+        if (!off.read("/off") || !halts.read("/halts") || !left.read("/left") || !right.read("/right") || !sets.read("/sets")) return -2;
         known = std::make_unique<Known>(who, lessonsOf("/list")[0], 0.2, "/none", 1);
         std::ifstream f{"/usual", std::ios::binary};
         for (std::array<float, 2 * Inner::MANY> r; f.read(reinterpret_cast<char *>(r.data()), sizeof r);)
@@ -68,7 +93,8 @@ extern "C"
         const double l = std::hypot(on.x, on.z);
         wx = on.x / l, wz = on.z / l;
         const Whole &w = *known->bodies[0];
-        born = std::make_unique<Born>(w, 1.2);
+        born = std::make_unique<Born>(w, 1.2), known->shows_shapes();
+        { const Standing one{who, lessonsOf("/standlist")[0], "/stand"}; apart = turned_from(*known, one); }
         constexpr int LOOK = 3;
         const size_t parts = w.rig().parts.size();
         // One surface over all of him. A corner near a seam follows the parts on both sides of it, half and half where they meet, so cloth and skin stretch instead of coming apart.
@@ -379,7 +405,7 @@ extern "C"
     {
         const Puppet who = Puppet::whole(3);
         while (static_cast<int>(all.size()) > n) all.pop_back();
-        while (static_cast<int>(all.size()) < n) { One o; o.chance.seed(static_cast<unsigned>(emscripten_random() * 4e9)); o.body = std::make_unique<Whole>(who, known->lesson.motion), o.body->place(0, 0, 0, 0), o.body->loosens(false), o.body->within(true), o.body->guide({}, 0); const int i = static_cast<int>(all.size());
+        while (static_cast<int>(all.size()) < n) { One o; o.stand = std::make_unique<Standing>(who, lessonsOf("/standlist")[0], "/stand"); o.chance.seed(static_cast<unsigned>(emscripten_random() * 4e9)); o.body = std::make_unique<Whole>(who, known->lesson.motion), o.body->place(0, 0, 0, 0), o.body->loosens(false), o.body->within(true), o.body->guide({}, 0); const int i = static_cast<int>(all.size());
             // Beside the first one, and going the same way
             const double off = (i % 2 ? 1 : -1) * std::ceil(i / 2.0) * 9, way = i ? -all[0].world->round : 0;
             o.world->round = -way, o.lane = (i ? all[0].lane : 0) + off * std::cos(way);
@@ -394,12 +420,18 @@ extern "C"
         spent = 0;
         for (One &o : all)
         {
-            Whole &b = *o.body;
+            // Somebody pulls the string: he walks on to where a last step can begin, and then it's the body that knows how to stand
+            if ((o.does == Walks || (o.does == Goes && o.since > 120)) && !o.wishes && !o.lies && o.ticks > 20 && (o.at == right.phase || (o.at == left.phase && o.does == Walks))) changes(o, Stops);
+            else if (o.does == Stops && o.wishes && !o.lies && o.since > 60) o.at = sets.phase, changes(o, Goes);
+            const bool stands = o.does == Stops;
+            Whole &b = stands ? *o.stand->body : *o.body;
+            if (stands && o.share < 1) goes_over(b, *o.body, known->start[static_cast<size_t>(o.at)], -apart);
+            Whole &w = *o.body;
             const double before = emscripten_get_now();
             double y = 1e9;
             for (const Rig::Corner &c : b.rig().feet) if (c.press > 0) { const Rig::Part &q = b.rig().parts[static_cast<size_t>(c.part)]; const Vec3 v = q.at + turned(q.turn, c.at - q.center); y = std::min(y, b.rig().ground(v.x, v.z)); }
             if (y < 1e8) o.floor += (y - o.floor) * 0.3;
-            std::vector<double> x = known->feels(b, o.at);
+            std::vector<double> x = known->feels(w, o.at);
             x[2] -= 0.3 * o.floor;
             std::vector<float> asked = known->asked(x, o.at);
             const auto s = usual.surprises(static_cast<size_t>(o.at), o.in);
@@ -408,11 +440,43 @@ extern "C"
             std::vector<float> does = known->calm;
             const std::vector<float> kept = asked, a = nerves.think(std::move(asked));
             for (size_t m = 0; m < a.size(); ++m) does[m] = std::clamp(a[m], -1.5F, 1.5F) + 0.012F * std::normal_distribution<float>{}(o.chance);
+            if (o.does != Walks)
+            {
+                o.share = std::min(1.0, o.share + Whole::TICK / (stands ? 0.9 : 0.7));
+                const double soft = o.share * o.share * (3 - 2 * o.share);
+                std::vector<float> still(o.stand->calm);
+                std::vector<double> felt;
+                static const std::vector<double> pose = o.stand->body->shape(0);
+                const auto &moves = known->shapes[static_cast<size_t>(known->after(o.at))];
+                if (stands || soft < 1)
+                {
+                    if (!stands) goes_over(w, *o.stand->body, o.stand->start, apart);
+                    felt = o.stand->feels(*o.stand->body, o.floor), o.stand->answer(felt, still);
+                }
+                if (stands) { if (soft < 1) between(moves, does.data(), pose, still.data(), known->P - 1, soft); (o.last ? left : right).adds(o.since, false, still), does = still;
+                    // What practice added to it: he feels the string, how long already, and where in the stride that was
+                    std::vector<float> ask;
+                    for (double v : felt) ask.push_back(static_cast<float>(std::clamp(v, -3.0, 3.0)));
+                    for (float v : o.in.feels) ask.push_back(v);
+                    ask.push_back(1), ask.push_back(static_cast<float>(o.share)), ask.push_back(static_cast<float>(std::min(1.0, o.since / 60.0)));
+                    for (int h = 1; h < 3; ++h) ask.push_back(static_cast<float>(std::sin(6.2831853 * h * o.at / known->T) * (1 - soft))), ask.push_back(static_cast<float>(std::cos(6.2831853 * h * o.at / known->T) * (1 - soft)));
+                    const std::vector<float> l = halts.think(ask);
+                    for (size_t m = 0; m < l.size(); ++m) does[m] += l[m];
+                }
+                else
+                {
+                    if (soft < 1) between(pose, still.data(), moves, does.data(), known->P - 1, soft);
+                    sets.adds(o.since, true, does);
+                    const std::vector<float> l = off.think(kept);
+                    for (size_t m = 0; m < l.size(); ++m) does[m] += l[m]; // That it keeps: a walk of its own, that it found on the way
+                }
+                ++o.since;
+            }
             // What doesn't belong to a walk wakes the alarm, and then he may do anything
             const Vec3 hips = b.rig().parts[0].at;
             const float keeps = static_cast<float>(Alarm::keeps(std::clamp((hips.y - b.rig().ground(hips.x, hips.z)) / known->high[static_cast<size_t>(o.at)], 0.0, 1.05)));
             for (size_t m = 0; m < a.size(); ++m) does[m] *= keeps;
-            if (const double awake = o.alarm.hears(o.ticks > 6 ? Expectation::all(s) : 0); awake > 0)
+            if (const double awake = o.alarm.hears((o.does == Stops || (o.does == Goes && o.since < 90)) && !o.lies ? 0 : o.ticks > 6 ? Expectation::all(s) : 0); awake > 0)
             {
                 std::vector<float> more(a.size(), 0.0F);
                 born->adds(b, Vec3{wx, 0, wz}, more);
@@ -423,11 +487,11 @@ extern "C"
             const Vec3 from = b.rig().parts[0].at;
             b.act(does.data()), b.feels(o.in);
             if (!o.lies) o.walked += (b.rig().parts[0].at.x - from.x) * wx + (b.rig().parts[0].at.z - from.z) * wz;
-            if (o.turning += ((o.lies ? 0 : wants) - o.turning) * 0.15; o.ticks > 10 && std::abs(o.turning) > 1e-5)
+            if (o.turning += ((o.lies || o.does == Stops || (o.does == Goes && o.since < 90) ? 0 : wants) - o.turning) * 0.15; o.ticks > 10 && std::abs(o.turning) > 1e-5)
             {
                 faces(b, o.in, *o.world, -o.turning * Whole::TICK); // Nothing pushes him round: it's his own way of going that is suddenly wrong
             }
-            o.surprise = o.ticks > 6 ? Expectation::all(s) : 0;
+            o.surprise = o.ticks > 6 && o.does != Stops ? Expectation::all(s) : 0;
             o.at = known->after(o.at), ++o.ticks;
             const Rig::Part &h = b.rig().parts[0];
             o.far = along(o.world->out(h.at));
@@ -443,7 +507,7 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE double far(int i) { return all[static_cast<size_t>(i)].far; }
     EMSCRIPTEN_KEEPALIVE void steer(double degrees) { wants = degrees / 57.29578; } // A second, to the right
     EMSCRIPTEN_KEEPALIVE double walked(int i) { return all[static_cast<size_t>(i)].walked; }
-    EMSCRIPTEN_KEEPALIVE double heading(int i) { return -all[static_cast<size_t>(i)].world->round; }
+    EMSCRIPTEN_KEEPALIVE double heading(int i) { const One &o = all[static_cast<size_t>(i)]; return -(o.world->round + (o.does == Stops ? apart : 0)); }
     EMSCRIPTEN_KEEPALIVE int lives(int i) { return all[static_cast<size_t>(i)].lives; }
     EMSCRIPTEN_KEEPALIVE double surprise(int i) { return all[static_cast<size_t>(i)].surprise; }
     EMSCRIPTEN_KEEPALIVE int falls(int i) { return all[static_cast<size_t>(i)].falls; }
