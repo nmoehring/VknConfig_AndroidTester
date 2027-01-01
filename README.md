@@ -61,4 +61,5 @@ To try the page: `cd web && python3 -m http.server`, and open `http://localhost:
 Ideas, direction and taste are Nathan Moehring's. Most of the code since December 2026 was written by Claude, an AI by Anthropic, in
 conversation with him.
 
-A licence for the whole project hasn't been chosen yet.
+The whole project is under the [Apache License 2.0](LICENSE): use it, change it, sell what you make with it, and keep the notices. What
+comes from others keeps its own terms, which are in [NOTICE](NOTICE).

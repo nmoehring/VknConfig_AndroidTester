@@ -1,0 +1,13 @@
+Graphilator and Voxigen
+Copyright 2026-2027 Nathan Moehring
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Some of what is in here comes from others, and is not under that licence:
+
+- Motions made from Carnegie Mellon's motion capture library. The data used in this project was obtained from mocap.cs.cmu.edu.
+  The database was created with funding from NSF EIA-0196217. They may be copied, changed and passed on, but not sold as motions,
+  also not when converted.
+- The fonts DotGothic16 and M PLUS Rounded 1c, under the licences beside them in web/fonts/.
+
+The bodies of the townspeople come from MakeHuman's, which is in the public domain (CC0).
