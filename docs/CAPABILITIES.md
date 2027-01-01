@@ -45,6 +45,13 @@ As of December 2026. *Being built* means that parts of it are in the code, and t
 - *Being built:* one set of nerves for all 21 joints of a body, taught in a school that starts on the floor: lying, rolling, falling,
   crawling, getting up, standing, walking, stumbling. See HOW_IT_WORKS.md.
 
+## Teach a whole body (menu: animate, teach a body)
+
+- A body of 21 parts learns a motion from nothing, on the phone. Work out balance, get to know how it feels, copy into nerves, practise and test are steps, and they go in any order.
+- As many brains as you like, each with its own steps and its last six versions. Copy one to try another way with it.
+- Each step has its own motion, ground, turns, senses, effort, how far each limb may leave the motion, and how large its nerves are.
+- It needs a fairly new browser part (WebView). What it learns doesn't walk in the worlds yet, and a brain is best at the motion it practised last.
+
 ## Not there yet
 
 Hands that take hold of things, hunger and tiredness, sleep, Kindred (characters that go on learning for as long as you keep them),
