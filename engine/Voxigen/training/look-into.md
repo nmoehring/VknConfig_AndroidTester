@@ -472,3 +472,12 @@ A word for an intent is a switch somebody else could turn: play becomes work and
 - The alarm as practised (alarm-first.nerves): pain of a fall 55 -> 30, head at the ground 66 -> 45, falls as often as before.
 - Taking intent away (Nathan): the test of whether they grow independent of it. In practice intent drops out now and then, first shortly: no intent must not mean "let go of everything", what is left is staying up. Intent is one signal of many; one that goes against all the others (walk on, at a cliff) should lose. Lying down he relaxes (the alarm fades after a second), as in "relax your body".
 - He sees and feels the strings himself (Nathan): a pull from a string is a sense of its own (which string, how hard, from where), beside touch and balance. So he knows what came from outside, can lean into it or against it. Must not be possible to pull without it being felt: the only way in is the string.
+
+## Stopping, standing, setting off (31 December)
+- Standing still: one pose and its worked out balance (stand-still.bin): 10 s, also with a sway of 3.
+- Stopping: what he aims for goes over from the walk into standing in 0.9 s. By itself 0 of 230. PPO from any moment: 6% after ten minutes. Found by search instead (numbers for hips, knees, ankles at 7 times, from one fixed moment of the stride):
+  moment 11: 97 of 100 still stand after 10 s, moment 31 (the other foot): 200 of 200. So he walks on to the next of those two, and takes his last step. Level ground only so far.
+- Setting off: the same search got 90 of 100 through 4 s and 10 to 20 through 10 s: he settled at 9-10 instead of 12.5, too slow for the walk's own beat. Practice on top of it (PPO, 420 numbers as for walking) found the way in.
+- Each motion had shaped the soles a little for itself (fitSoles). One pair of feet for all: those he walks with.
+- Nathan: they have to find their way into a motion by themselves, not from its first frame. Small gaps in guidance. Softer expectations as they generalise: a corridor as wide as people differ, then only what a walk is for.
+  Keep two marks: like the recording, and a good walk. If only the first falls, he generalises; if both do, he forgets.

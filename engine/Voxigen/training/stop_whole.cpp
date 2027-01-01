@@ -95,7 +95,11 @@ struct Stops
         std::uniform_real_distribution<double> u{0, 1};
         std::normal_distribution<float> g;
         Whole &b = *s.body;
-        b.returns(s.start), Known::sways(b, r, 0.3);
+        // One pair of feet for everything: those that he walks with
+        Whole::Kept stood = s.start;
+        const auto &own = k.start[0].rig.feet;
+        for (size_t c = 0; c < own.size() && own.size() == stood.rig.feet.size(); ++c) { Rig::Corner now = own[c]; now.was = now.holds = false, now.left = 1e30, now.soft = now.press = now.pressed = 0; stood.rig.feet[c] = now; }
+        b.returns(stood), Known::sways(b, r, 0.3);
         std::vector<float> stands(s.calm), does(k.calm);
         Inner in;
         b.feels(in);
@@ -103,10 +107,15 @@ struct Stops
         int at = std::max(0, wait_);
         const auto moves = [&](Whole &from, Whole &to, const Whole::Kept &as, double by) { Whole::Kept t = as; const Whole::Kept f = from.keep(); t.rig.parts = f.rig.parts, t.rig.feet = f.rig.feet, t.rig.rest = f.rig.rest, t.pulls = f.pulls, t.pulled = f.pulled; turns_round(t.rig, by); to.returns(t); };
         moves(b, w, k.start[static_cast<size_t>(at)], -turn);
+        static const int TRY = std::getenv("TRY") ? std::atoi(std::getenv("TRY")) : 0;
+        if (TRY == 1) w.returns(k.start[static_cast<size_t>(at)]); // Only walks
+        if (TRY == 2) { Whole::Kept t = w.keep(); t.rig.rest = k.start[static_cast<size_t>(at)].rig.rest; w.returns(t); }
+        if (TRY == 3 || TRY == 4) { const Whole::Kept &z = k.start[static_cast<size_t>(at)]; moves(w, b, s.start, turn); Whole::Kept t = z; if (TRY == 4) t.rig.joints = b.keep().rig.joints; w.returns(t); }
+        if (std::getenv("SEE")) std::printf("feet %zu %zu, rest %zu %zu\n", own.size(), s.start.rig.feet.size(), k.start[0].rig.rest.size(), s.start.rig.rest.size());
         const std::vector<double> pose = s.body->shape(0);
         const Vec3 from = w.rig().parts[0].at, on = k.start[static_cast<size_t>(k.T - 1)].rig.parts[0].at - k.start[0].rig.parts[0].at;
         const double l = std::hypot(on.x, on.z), wx = on.x / l, wz = on.z / l;
-        double share = 0;
+        double share = 0, brisk = 0;
         Halt f;
         for (int n = 0; n < longest; ++n)
         {
@@ -128,7 +137,9 @@ struct Stops
             for (double d : x) off += std::min(1.0, d * d);
             const double along = v.x * wx + v.z * wz;
             const bool down = !(h.y > k.high[static_cast<size_t>(at)] - 3.5);
-            each(1 - 0.4 * std::min(1.0, std::sqrt(off) / 4) - 0.4 * std::clamp(1 - along / 9, 0.0, 1.0) * std::min(1.0, n / 30.0), down, asked, adds);
+            brisk += (along - brisk) * 0.06;
+            each(1 - 0.35 * std::min(1.0, std::sqrt(off) / 4) - 0.45 * std::clamp(std::abs(1 - brisk / 12.5) * 2, 0.0, 1.0) * std::min(1.0, n / 45.0), down, asked, adds); // As brisk as the walk's own beat, or his feet come too early
+            if (std::getenv("SEE") && n % 15 == 0) { const Quat d = turns::straight(w.rig().parts[0].turn * back(k.start[static_cast<size_t>(at)].rig.parts[0].turn)); std::printf("%d.%d: along %.1f side %.1f yaw %.2f tilt %.2f %.2f surprise %.1f high %.1f\n", i, n, along, -v.x * wz + v.z * wx, 2 * std::atan2(d.y, d.w), 2 * d.x, 2 * d.z, Expectation::all(q), h.y); }
             if (down) { f.up = false; break; }
         }
         f.moved = (w.rig().parts[0].at.x - from.x) * wx + (w.rig().parts[0].at.z - from.z) * wz;
@@ -180,6 +191,13 @@ int main(int count, char **args)
         for (auto &c : crew) c.join();
     };
     std::mutex own;
+    // A plan for a first or a last step, from a file
+    struct Plan { int phase{0}, knots{0}; std::vector<int> joints; std::vector<double> v; };
+    const auto reads = [](const char *from) { Plan p; std::ifstream f{from}; int many = 0; f >> p.phase >> p.knots >> many; p.joints.resize(static_cast<size_t>(many)), p.v.resize(static_cast<size_t>(many * p.knots)); for (int &j : p.joints) f >> j; for (double &d : p.v) f >> d; return p; };
+    const auto says = [&](const Plan &p, int n, bool fades) { std::vector<float> a(static_cast<size_t>(k.M), 0); if (p.joints.empty()) return a; const double t = std::min(n / 8.0, p.knots - 1.001); const auto q = static_cast<size_t>(t), K_ = static_cast<size_t>(p.knots); for (size_t j = 0; j < p.joints.size(); ++j) a[static_cast<size_t>(p.joints[j])] = static_cast<float>((p.v[j * K_ + q] * (1 - t + static_cast<double>(q)) + p.v[j * K_ + q + 1] * (t - static_cast<double>(q))) * (fades ? std::clamp((60 - n) / 14.0, 0.0, 1.0) : 1.0)); return a; };
+    Plan plan;
+    if (const char *f = std::getenv("GUIDED")) plan = reads(f), life.wait_ = plan.phase;
+    const bool off_ = env("OFF", 0) > 0;
     if (tries)
     {
         std::ofstream out{args[2], std::ios::binary};
@@ -192,8 +210,12 @@ int main(int count, char **args)
             std::normal_distribution<float> g;
             std::vector<float> rows, none(static_cast<size_t>(k.M), 0);
             int in = 0;
-            const Halt f = life.live(w, s, i, 150, [&](const std::vector<float> &asked) { std::vector<float> a = can ? nerves.think(asked) : none; for (float &v : a) v += static_cast<float>(much) * g(r); return a; },
-                [&](double good, bool down, const std::vector<float> &asked, const std::vector<float> &adds) { in = static_cast<int>(asked.size()), rows.insert(rows.end(), asked.begin(), asked.end()), rows.insert(rows.end(), adds.begin(), adds.end()), rows.push_back(static_cast<float>(good)), rows.push_back(down), rows.push_back(0); });
+            int n = 0;
+            std::vector<float> mine;
+            const auto does_ = [&](const std::vector<float> &asked) { mine = can ? nerves.think(asked) : none; for (float &v : mine) v += static_cast<float>(much) * g(r); std::vector<float> a = says(plan, n++, off_); for (size_t m = 0; m < a.size(); ++m) a[m] += mine[m]; return a; };
+            const auto notes = [&](double good, bool down, const std::vector<float> &asked, const std::vector<float> &) { const std::vector<float> &adds = mine; in = static_cast<int>(asked.size()), rows.insert(rows.end(), asked.begin(), asked.end()), rows.insert(rows.end(), adds.begin(), adds.end()), rows.push_back(static_cast<float>(good)), rows.push_back(down), rows.push_back(0); };
+            const int longest = static_cast<int>(env("LONG", 150));
+            const Halt f = off_ ? life.sets_off(w, s, i, longest, does_, notes) : life.live(w, s, i, longest, does_, notes);
             rows.back() = 1;
             const std::lock_guard lock{own};
             up += f.up, wide = in;
@@ -269,14 +291,30 @@ int main(int count, char **args)
         }
         return 0;
     }
+    if (const char *from = std::getenv("PLAY")) // A plan, watched
+    {
+        std::ifstream f{from};
+        int phase, knots, many;
+        f >> phase >> knots >> many;
+        std::vector<int> joints(static_cast<size_t>(many));
+        std::vector<double> v(static_cast<size_t>(many * knots));
+        for (int &j : joints) f >> j;
+        for (double &d : v) f >> d;
+        life.wait_ = phase;
+        for (int i = 0; i < 3; ++i) { int n = 0; life.sets_off(*k.bodies[0], *stand[0], 700 + i, 300, [&](const std::vector<float> &) { std::vector<float> a(static_cast<size_t>(k.M), 0); const double t = std::min(n / 8.0, knots - 1.001); const auto q = static_cast<size_t>(t); for (size_t j = 0; j < joints.size(); ++j) a[static_cast<size_t>(joints[j])] = static_cast<float>((v[j * static_cast<size_t>(knots) + q] * (1 - t + static_cast<double>(q)) + v[j * static_cast<size_t>(knots) + q + 1] * (t - static_cast<double>(q))) * std::clamp((60 - n) / 14.0, 0.0, 1.0)); ++n; return a; }, [](double, bool, const auto &, const auto &) {}); }
+        return 0;
+    }
     const int n = static_cast<int>(env("TESTS", 100)), longest = static_cast<int>(env("LONG", 300));
     std::vector<int> ups(12), all(12);
     double drift = 0, moved = 0, up = 0, shakes = 0;
     grows(1000000000, n, [&](Whole &w, Standing &s, int i)
     {
         Stops mine = life;
-        mine.wait_ = i % k.T;
-        const Halt f = mine.live(w, s, i, longest, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [](double, bool, const auto &, const auto &) {});
+        if (plan.joints.empty()) mine.wait_ = i % k.T;
+        int t = 0;
+        const auto does_ = [&](const std::vector<float> &asked) { std::vector<float> a = says(plan, t++, off_); if (can) { const std::vector<float> b = nerves.think(asked); for (size_t m = 0; m < a.size(); ++m) a[m] += b[m]; } return a; };
+        const auto quiet = [](double, bool, const auto &, const auto &) {};
+        const Halt f = off_ ? mine.sets_off(w, s, i, longest, does_, quiet) : mine.live(w, s, i, longest, does_, quiet);
         const std::lock_guard lock{own};
         const auto q = static_cast<size_t>(i % k.T * 12 / k.T);
         ++all[q], ups[q] += f.up;
