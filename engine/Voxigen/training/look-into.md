@@ -565,3 +565,27 @@ He wants to train himself: start with a fresh one, set every part, choose where 
 - Course from there: see the numbers below this line in the log of that day; slow, 80 rounds of 100 lives are far less than the 45,000 moments a round that did it before.
 - Muscles are worked out left before right (Rig::move), so even an even body isn't quite even.
 - NEXT: old skills mixed in when copying; several motions in one brain; parts that are connected, each at its own pace; what others train, fetched from the repository (the app has no permission to go online: ask).
+
+## WHAT A TRAINING SCREEN SHOULD HAVE, gathered from the whole conversation (1 January 2027, 10:45)
+Nathan asked for what was discussed and isn't there. In the new screen ("teach a body") unless it says otherwise. Order is not decided.
+Small, and there already in the old menu or the engine:
+- The whole library of recordings (2,548 from CMU, 92 % of their time is clean) to choose from, and a part of one or a loop. The new screen only lists the built in and own motions.
+- Gravity, grip, wind, loads, tipping ground, dizzy, weak leg, a wall to lean on, worlds to practise in (old menu: all of them).
+- Reflexes one is born with, under every brain, how strong adjustable; the alarm; a pain map as a trait.
+- The mirrored motion, starting with either foot, turning with the inner foot in the air.
+- A guide (strings that glow less as he needs them less), let go bit by bit, also with the intent taken away now and then.
+Middle:
+- Practise while charging: a switch, without a charger only after a warning about the battery. Kindred mostly with somebody watching. (Agreed, never built.)
+- Old skills mixed in (a third) and all of them tested; several motions in one brain.
+- "Test curiosity": a few honest tries, and then "nothing yet", "something's there" or "nearly". It measures whether tries get better. Motions have others that come before them; the usual order is from the floor up: lie, roll, sit, crawl, kneel, stand, walk, stumble, run, climb, jump. For characters by itself, for Kindred the player finds out.
+- Say WHY it is stuck: still getting better (practise more); the search can do it and he can't (another sense); the same correction again and again (a new chord); new skills push out old ones (grow). Only the last offers more neurons. New ones begin silent.
+- Ranges wider before an old motion is practised again. Trembling counted.
+- Body: looser or tighter, stronger or weaker, begin weak and grow with use; other bodies.
+Large:
+- Brain parts that are connected, each at its own pace, few wires, adjustable. A picture of it, with a lobe for each skill, where a new one appears.
+- Chords: twenty patterns of joints that move together (92 % of movement). A list to tap, each with a slider; a piano roll while a motion plays; "chords only", his pantomime.
+- Intents: what he wants now, shown over his head with what he feels; given from outside only as a string that he feels; later a short stack of them.
+- Sleep and daydreams: the day's few bad moments again, light and short; confusion as a kind of pain that goes on the same pile; growing and trimming.
+- Strong and weak recognition: knows it / tries the nearest thing carefully / looks closer / ignores it.
+- Eyes: a small sharp spot and a wide blur, jumps, a map in the head that fades and can be wrong. They look down the path by themselves.
+- Skills get rusty, never locked. Turning what others trained into steps of one's own; what Claude trains, fetched by a button.
