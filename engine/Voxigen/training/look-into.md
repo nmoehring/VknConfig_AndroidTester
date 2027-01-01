@@ -500,3 +500,18 @@ A word for an intent is a switch somebody else could turn: play becomes work and
 - After 75 minutes of practice (walk-pushes-less + walk-easy-on-top): walks 321-334 s until tired (199 before), work 1.74 W/kg (2.45), right shoulder 36% used (89). Balance on new courses not back: straight a fall every 165 s (331 before), turning every 60 s (69). Not on the page yet.
 - Muscle expectations (Nathan): the balance senses expect a value AND how sure, so small differences don't count. What a joint is asked has only the value. Give it a width as well: how much people differ there, from many recorded walks. Inside it a joint needn't pull; wide for arms and head, narrow where it carries.
   First try, without practice: arms, neck and head held half as firmly (EASY=.5), or everything 15% less (EASY_ALL=.85): he falls within seconds, as his balance counts on how firm they are. So it has to come in bit by bit in practice, differing from try to try.
+
+## Feeling his muscles (Nathan, 1 January 2027, 4:14)
+Nathan: can he feel how much his muscles are used? I can. Then expectation has a low and a high for everything: body, orientation, speed, muscles. And a jump with less power than expected: does one panic?
+- Until now: no. His nerves get how far each joint is from the motion, and the 24 inner senses. Never how hard anything pulls.
+- Tried (`feels_whole.cpp`, the walk that turns, level ground, no practice): a range for each moment, from 60 walks. Each sense may call once a minute while all is well. Then something goes wrong, 100 times each. `asked`: the pull he gets next to what he should get for what he just asked, learned from 80 walks as a straight line.
+| | body | inner ear etc. | muscles | asked |
+|---|---|---|---|---|
+| leg half as strong, 1/3 s | 52, .33 s | 13, .30 s | 27, .33 s | 56, .23 s |
+| leg a fifth as strong | 90, .23 s | 87, .30 s | 85, .27 s | 96, .10 s |
+| back a fifth | 82, .23 s | 86, .37 s | 100, .03 s | 100, .03 s |
+| arm a tenth, 1 s | 100, .40 s | 12, 1.3 s | 99, .43 s | 100, .20 s |
+| step down 7 cm | 100, .40 s | 99, .43 s | 100, .53 s | 100, .37 s |
+| step down 15 cm | 100, .37 s | 100, .43 s | 100, .40 s | 100, .37 s |
+- So his hunch about the jump is right: "I asked for more than I got" is the quickest sense of all. First, or together with the first, in 83 to 100 of 100 but for the weakest (55). He falls 1.7 to 1.8 s after trouble, so there is time.
+- Not shown yet: that it makes him fall less. His nerves have to get it and practise with it. NEXT: nerves get the pulls and `asked`; what the motion asks gets a width (arms, neck and head first), let go bit by bit, only while he falls no more than before.
