@@ -421,7 +421,7 @@ extern "C"
         for (One &o : all)
         {
             // Somebody pulls the string: he walks on to where a last step can begin, and then it's the body that knows how to stand
-            if ((o.does == Walks || (o.does == Goes && o.since > 120)) && !o.wishes && !o.lies && o.ticks > 20 && (o.at == right.phase || (o.at == left.phase && o.does == Walks))) changes(o, Stops);
+            if ((o.does == Walks || (o.does == Goes && o.since > 120)) && !o.wishes && !o.lies && o.ticks > 20 && (o.at == right.phase || o.at == left.phase)) changes(o, Stops);
             else if (o.does == Stops && o.wishes && !o.lies && o.since > 60) o.at = sets.phase, changes(o, Goes);
             const bool stands = o.does == Stops;
             Whole &b = stands ? *o.stand->body : *o.body;
@@ -442,7 +442,7 @@ extern "C"
             for (size_t m = 0; m < a.size(); ++m) does[m] = std::clamp(a[m], -1.5F, 1.5F) + 0.012F * std::normal_distribution<float>{}(o.chance);
             if (o.does != Walks)
             {
-                o.share = std::min(1.0, o.share + Whole::TICK / (stands ? 0.9 : 0.7));
+                o.share = std::min(1.0, o.share + Whole::TICK / (stands ? 0.6 : 0.7));
                 const double soft = o.share * o.share * (3 - 2 * o.share);
                 std::vector<float> still(o.stand->calm);
                 std::vector<double> felt;

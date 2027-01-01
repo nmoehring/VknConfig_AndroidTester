@@ -16,7 +16,7 @@ struct Burns
 };
 // Watts for a kilogram that a body burns for it, over what it needs anyway: muscles turn about a quarter of it into work, braking costs little, and holding costs something too
 inline double watts(const Burns &b, double mass) { const double u = 1 / (mass * 13.7 * 13.7 * std::max(1e-9, b.time)); return u * (b.worked / 0.25 + b.slowed / 1.2 + 0.08 * b.held); }
-struct Halt { Burns walks, steps, stands; double gap{0}, still{-1}; bool up{true}; double drift{0}, shakes{0}, moved{0}, sway{0}; };
+struct Halt { Burns walks, steps, stands; double gap{0}, still{-1}, wide{0}, usual{0}; bool up{true}; double drift{0}, shakes{0}, moved{0}, sway{0}; };
 struct Stops
 {
     const Known &k;
@@ -92,6 +92,9 @@ struct Stops
         const Vec3 fore{across.z / al, 0, -across.x / al};
         const auto gap = [&](const Rig &q) { return dot(q.parts[fl].at - q.parts[fr].at, fore); };
         const double usual_ = gap(s.start.rig);
+        const Vec3 aside{across.x / al, 0, across.z / al};
+        const auto width = [&](const Rig &q) { return dot(q.parts[fr].at - q.parts[fl].at, aside); };
+        const double wide_ = width(s.start.rig);
         for (int n = 0; n < longest; ++n)
         {
             share = std::min(1.0, share + Whole::TICK / ramp);
@@ -122,8 +125,8 @@ struct Stops
             Burns now;
             now.adds(burnt, b.rig());
             (n < 45 ? f.steps : f.stands).adds(now);
-            const double apart = std::abs(gap(b.rig()) - usual_);
-            f.gap = apart;
+            const double ahead_ = std::abs(gap(b.rig()) - usual_), side_ = std::abs(width(b.rig()) - wide_), apart = std::hypot(ahead_, side_);
+            f.gap = ahead_, f.wide = width(b.rig()), f.usual = wide_;
             Vec3 goes;
             double all = 0, jolt = 0, off = 0;
             for (const Rig::Part &p : b.rig().parts) goes = goes + p.speed * (1 / p.lighter), all += 1 / p.lighter;
@@ -136,7 +139,7 @@ struct Stops
             for (float v : adds) much += v * v / k.M;
             // Upright and slower and slower; how the steps go is his affair
             if (speed > 2) f.still = -1; else if (f.still < 0) f.still = (n + 1) * Whole::TICK;
-            if (econ > 0) each(1 - 0.20 * std::min(1.0, std::sqrt(off)) - 0.30 * std::min(1.0, speed / 10 * std::min(1.0, n / soon)) - 0.25 * std::min(1.0, apart / 6) * std::clamp((n - 20) / 15.0, 0.0, 1.0) - econ * std::min(1.5, watts(now, mass) / 20) - 0.01 * std::min(9.0, jolt) - 0.05 * much, down, asked, adds);
+            if (econ > 0) each(1 - 0.20 * std::min(1.0, std::sqrt(off)) - 0.30 * std::min(1.0, speed / 10 * std::min(1.0, n / soon)) - 0.40 * std::min(1.0, apart / 5) * std::clamp((n - 15) / 15.0, 0.0, 1.0) - econ * std::min(1.5, watts(now, mass) / 20) - 0.01 * std::min(9.0, jolt) - 0.05 * much, down, asked, adds);
             else each(1 - 0.35 * std::min(1.0, std::sqrt(off)) - 0.35 * std::min(1.0, speed / 12 * std::min(1.0, n / 25.0)) - 0.02 * std::min(9.0, jolt) - 0.3 * much, down, asked, adds);
             if (n > longest - 60) f.drift += speed / 60, f.shakes += std::sqrt(jolt) / 60;
             if (down) { f.up = false; break; }
@@ -191,13 +194,15 @@ struct Stops
             const auto burnt = Burns::of(w.rig());
             w.act(does.data()), w.feels(in), at = k.after(at);
             (n < 45 ? f.steps : f.walks).adds(burnt, w.rig());
+            Burns now;
+            now.adds(burnt, w.rig());
             const Vec3 h = w.rig().parts[0].at, v = w.rig().parts[0].speed;
             double off = 0;
             for (double d : x) off += std::min(1.0, d * d);
             const double along = v.x * wx + v.z * wz;
             const bool down = !(h.y > k.high[static_cast<size_t>(at)] - 3.5);
             brisk += (along - brisk) * 0.06;
-            each(1 - 0.35 * std::min(1.0, std::sqrt(off) / 4) - 0.45 * std::clamp(std::abs(1 - brisk / 12.5) * 2, 0.0, 1.0) * std::min(1.0, n / 45.0), down, asked, adds); // As brisk as the walk's own beat, or his feet come too early
+            each(1 - 0.35 * std::min(1.0, std::sqrt(off) / 4) - 0.45 * std::clamp(std::abs(1 - brisk / 12.5) * 2, 0.0, 1.0) * std::min(1.0, n / 45.0) - econ * std::min(1.5, watts(now, w.rig().mass()) / 30), down, asked, adds); // As brisk as the walk's own beat, or his feet come too early
             if (std::getenv("SEE") && n % 15 == 0) { const Quat d = turns::straight(w.rig().parts[0].turn * back(k.start[static_cast<size_t>(at)].rig.parts[0].turn)); std::printf("%d.%d: along %.1f side %.1f yaw %.2f tilt %.2f %.2f surprise %.1f high %.1f\n", i, n, along, -v.x * wz + v.z * wx, 2 * std::atan2(d.y, d.w), 2 * d.x, 2 * d.z, Expectation::all(q), h.y); }
             if (down) { f.up = false; break; }
         }
@@ -341,11 +346,12 @@ int main(int count, char **args)
             }
             return best;
         };
-        for (int c = 0; c < static_cast<int>(env("PHASES", 8)); ++c) { bests.push_back(search((static_cast<int>(env("AROUND", 0)) + c * static_cast<int>(env("APART", k.T / 8))) % k.T, std::vector<double>(D, 0), 0.5, rounds / 3)); std::printf("moment %d: %.3f\n", bests.back().phase, bests.back().is), std::fflush(stdout); }
+        for (int c = 0; c < static_cast<int>(env("PHASES", 8)); ++c) { bests.push_back(search((static_cast<int>(env("AROUND", 0)) + c * static_cast<int>(env("APART", k.T / 8))) % k.T, std::vector<double>(D, 0), 0.5, std::getenv("INIT") ? 1 : rounds / 3)); std::printf("moment %d: %.3f\n", bests.back().phase, bests.back().is), std::fflush(stdout); }
         std::sort(bests.begin(), bests.end(), [](const Best &a, const Best &b) { return a.is > b.is; });
         for (int c = 0; c < std::min(static_cast<int>(env("REFINE", 2)), static_cast<int>(bests.size())); ++c)
         {
-            const Best b = search(bests[static_cast<size_t>(c)].phase, bests[static_cast<size_t>(c)].v, 0.25, rounds);
+            if (const char *from = std::getenv("INIT")) { const Plan old = reads(from); bests[static_cast<size_t>(c)].phase = old.phase, bests[static_cast<size_t>(c)].v = old.v; }
+            const Best b = search(bests[static_cast<size_t>(c)].phase, bests[static_cast<size_t>(c)].v, env("WIDE", 0.25), rounds);
             std::atomic<int> up{0}, late{0};
             grows(0, 100, [&](Whole &w, Standing &s, int i) { bool u = false; score(w, s, b.v, b.phase, 9000 + i, longest, &u), up += u; score(w, s, b.v, b.phase, 9000 + i, 300, &u), late += u; });
             std::printf("moment %d, longer: %.3f. Up after %d s: %d of 100, after 10 s: %d\n", b.phase, b.is, longest / 30, static_cast<int>(up), static_cast<int>(late)), std::fflush(stdout);
@@ -373,7 +379,7 @@ int main(int count, char **args)
     }
     const int n = static_cast<int>(env("TESTS", 100)), longest = static_cast<int>(env("LONG", 300));
     std::vector<int> ups(12), all(12);
-    double gaps = 0, stills = 0, drift = 0, moved = 0, up = 0, shakes = 0;
+    double wides = 0, usuals = 0, gaps = 0, stills = 0, drift = 0, moved = 0, up = 0, shakes = 0;
     Burns walks_, steps_, stands_;
     grows(1000000000, n, [&](Whole &w, Standing &s, int i)
     {
@@ -388,10 +394,10 @@ int main(int count, char **args)
         const auto q = static_cast<size_t>(plan.joints.empty() ? i % k.T * 12 / k.T : i % 8);
         ++all[q], ups[q] += f.up;
         if (f.up) walks_.adds(f.walks), steps_.adds(f.steps), stands_.adds(f.stands);
-        if (f.up) gaps += f.gap, stills += f.still < 0 ? longest / 30.0 : f.still;
+        if (f.up) wides += f.wide, usuals += f.usual, gaps += f.gap, stills += f.still < 0 ? longest / 30.0 : f.still;
         if (f.up) ++up, drift += f.drift, moved += f.moved, shakes += f.shakes;
     });
-    std::printf("still after %.2f s, one foot %.1f before the other (a foot is about 3.5 long). ", stills / std::max(1.0, up), gaps / std::max(1.0, up));
+    std::printf("still after %.2f s, one foot %.1f before the other, %.1f apart (would be %.1f). ", stills / std::max(1.0, up), gaps / std::max(1.0, up), wides / std::max(1.0, up), usuals / std::max(1.0, up));
     std::printf("%.0f of %d stand %.0f s later. Still going %.2f, went %.1f on, shakes %.2f. By moment of the stride:", up, n, longest / 30.0, drift / std::max(1.0, up), moved / std::max(1.0, up), shakes / std::max(1.0, up));
     for (size_t q = 0; q < 12; ++q) std::printf(" %d", 100 * ups[q] / std::max(1, all[q]));
     std::puts("");
