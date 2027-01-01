@@ -1,6 +1,6 @@
 #include "course.hpp"
 #include "known.hpp"
-#include "VoxStores.hpp"
+#include "muscles.hpp"
 #include <map>
 #include <thread>
 
@@ -8,35 +8,6 @@
 // how he is bent and moves (body), the inner ear, neck, trunk and soles (inner), and the pull in every joint (muscles).
 // A fourth: the pull he gets, next to what he should get after what he asked of his muscles just now (asked). That is learned from walking too, as a straight line Then something goes wrong, and it is seen which notice, and when.
 //   ./feels_whole <walking nerves> <list hand answers>      TOP: nerves on top, TESTS
-struct Range // A low and a high for everything that is felt, in every moment
-{
-    std::vector<std::vector<double>> sum, square;
-    std::vector<double> many;
-    double least; // Nobody notices less than that
-    double heard{1}; // As loud as it only gets once a minute while all is well
-    void learns(size_t m, const std::vector<double> &x)
-    {
-        if (m >= many.size()) sum.resize(m + 1), square.resize(m + 1), many.resize(m + 1, 0);
-        if (sum[m].empty()) sum[m].assign(x.size(), 0), square[m].assign(x.size(), 0);
-        for (size_t i = 0; i < x.size(); ++i) sum[m][i] += x[i], square[m][i] += x[i] * x[i];
-        ++many[m];
-    }
-    double surprise(int at, const std::vector<double> &x, std::vector<double> *which = nullptr) const
-    {
-        double best = 1e30;
-        const int T = static_cast<int>(many.size());
-        for (int o = -1; o < 2; ++o)
-        {
-            const auto m = static_cast<size_t>((at + o + T) % T);
-            if (many[m] < 2) continue;
-            double s = 0;
-            std::vector<double> z(x.size());
-            for (size_t i = 0; i < x.size(); ++i) { const double a = sum[m][i] / many[m]; z[i] = (x[i] - a) / (std::sqrt(std::max(0.0, square[m][i] / many[m] - a * a)) + least), s += std::min(z[i] * z[i], 400.0); }
-            if (s < best) { best = s; if (which) *which = z; }
-        }
-        return std::sqrt(best / static_cast<double>(x.size()));
-    }
-};
 int main(int, char **a)
 {
     const Puppet who = Puppet::whole(3);
@@ -138,6 +109,7 @@ int main(int, char **a)
         for (int i = 0; i < 60; ++i) lives(*k.bodies[0], 7000 + i, 320, level, -1, 0, 0, 1, [&](int, int at, const Felt &f) { for (size_t g = 0; g < 4; ++g) loud[g].push_back(range[g].surprise(at, f[g])); });
         for (size_t g = 0; g < 4; ++g) std::sort(loud[g].begin(), loud[g].end()), range[g].heard = loud[g][loud[g].size() - 1 - loud[g].size() / 1800], std::printf("%-8s usually %.2f, once a minute %.2f\n", names[g], loud[g][loud[g].size() / 2], range[g].heard);
     }
+    if (const char *to = std::getenv("TO")) { Muscles m; m.A = A, m.ins = ins, m.pulls = range[2], m.asked = range[3], m.writes(to); return 0; }
     struct Test { const char *name; int weak; int lasts; double left; double down; };
     for (const Test &t : {Test{"a leg gives way a little (half as strong, 1/3 s)", 1, 10, 0.5, 0}, {"a leg gives way (a fifth, 1/3 s)", 1, 10, 0.2, 0}, {"his back gives way (a fifth, 1/3 s)", 0, 10, 0.2, 0}, {"an arm hangs (a tenth, 1 s)", 3, 30, 0.1, 0}, {"a step down, 7 cm", -1, 0, 1, 1}, {"a step down, 15 cm", -1, 0, 1, 2}})
     {

@@ -17,6 +17,8 @@ def save(p,to,mean,wide):
             if k==0:b-=w@(mean/wide);w/=wide
             f.write(struct.pack('ii',m.in_features,m.out_features)+w.numpy().astype('f4').tobytes()+b.numpy().astype('f4').tobytes())
 S=float(os.environ.get('MUCH','.08'));G,LAM=.98,.95
+# ROOMS: how much wider the ranges get each time that BAR of 100 stay up, on average over four rounds (ROOM, as in VoxWhole.cpp)
+ROOMS,BAR,room,since=float(os.environ.get('ROOMS','0')),float(os.environ.get('BAR','75')),float(os.environ.get('ROOM','0')),0
 p=v=None;t0=time.time();r=0;best=-1;hist=[]
 while time.time()-t0<mins*60:
     a=subprocess.run([prog,'tries',out+'/rows',(os.environ.get('FIRST','none') if p is None else out+'/now'),str(S),str(r+1),*rest],capture_output=True,text=True).stdout.split()
@@ -25,7 +27,9 @@ while time.time()-t0<mins*60:
     if p is None:
         mean,wide=x.mean(0),x.std(0).clamp_min(.05);p,v=net(I,O),net(I,1)
         if os.environ.get('FROM'): # Goes on from nerves that can do something already
-            q=torch.load(os.environ['FROM']);p.load_state_dict(q.get('net',q.get('p')));mean,wide=q['mean'],q['wide']
+            q=torch.load(os.environ['FROM']);w=q.get('net',q.get('p'));old=w['0.weight'].shape[1]
+            if old<I:w['0.weight']=torch.cat([w['0.weight'],torch.zeros(w['0.weight'].shape[0],I-old)],1);q['mean']=torch.cat([q['mean'],mean[old:]]);q['wide']=torch.cat([q['wide'],wide[old:]]) # New senses, which say nothing yet
+            p.load_state_dict(w);mean,wide=q['mean'],q['wide']
         else:
             with torch.no_grad():p[-1].weight.mul_(0);p[-1].bias.mul_(0)
         op=torch.optim.Adam(p.parameters(),float(os.environ.get('RATE','3e-4')));ov=torch.optim.Adam(v.parameters(),1e-3)
@@ -50,8 +54,11 @@ while time.time()-t0<mins*60:
     # Steps that go too far wreck what was learned: slower when they do, and the best is kept
     if r>2:
         for q in op.param_groups:q['lr']=min(3e-4,max(1e-5,q['lr']*(.9 if kl>.12 else 1.05)))
-    hist.append(up)
+    hist.append(up);since+=1
+    if ROOMS and since>=4 and np.mean(hist[-4:])>=BAR and os.path.exists(out+'/now'):
+        open(out+f'/room{room:.2f}','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+f'/room{room:.2f}.pt')
+        print(f'  ranges {room:.2f}: {np.mean(hist[-4:]):.0f}% stay up. Wider',flush=True);room+=ROOMS;os.environ['ROOM']=str(room);since=0;best=-1
     if len(hist)>=8 and np.mean(hist[-8:])>best and os.path.exists(out+'/now'):best=np.mean(hist[-8:]);open(out+'/best','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+'/best.pt')
     save(p,out+'/now',mean,wide);r+=1
-    if r%5==0:print(f'round {r} {int(time.time()-t0)}s: {np.mean(hist[-5:]):.0f}% while trying, good {float(rew.mean()):.3f}, adds {float(mu0.pow(2).mean().sqrt()):.3f}, kl {kl:.3f}, {len(x)} moments',flush=True)
+    if r%5==0:print(f'round {r} room {room:.2f} {int(time.time()-t0)}s: {np.mean(hist[-5:]):.0f}% while trying, good {float(rew.mean()):.3f}, adds {float(mu0.pow(2).mean().sqrt()):.3f}, kl {kl:.3f}, {len(x)} moments',flush=True)
 torch.save({'p':p.state_dict(),'v':v.state_dict(),'mean':mean,'wide':wide},out+'/brain.pt')

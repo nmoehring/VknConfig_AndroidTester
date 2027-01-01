@@ -515,3 +515,15 @@ Nathan: can he feel how much his muscles are used? I can. Then expectation has a
 | step down 15 cm | 100, .37 s | 100, .43 s | 100, .40 s | 100, .37 s |
 - So his hunch about the jump is right: "I asked for more than I got" is the quickest sense of all. First, or together with the first, in 83 to 100 of 100 but for the weakest (55). He falls 1.7 to 1.8 s after trouble, so there is time.
 - Not shown yet: that it makes him fall less. His nerves have to get it and practise with it. NEXT: nerves get the pulls and `asked`; what the motion asks gets a width (arms, neck and head first), let go bit by bit, only while he falls no more than before.
+
+## Ranges instead of exact angles, and a feeling for muscles (1 January 2027, 4:30 to 8:00)
+- Ranges from 18 people's walks (`ranges.cpp`), spread in degrees: upper arms 9, nape 8, neck 7, hands 6, forearms and thighs 5, belly 5, feet 5, head 4, toes 3, chest 3, knees 2.5, spine 2. ROOM: how much of that. Inside it the motion asks nothing, only his nerves pull. CARRIES: share for legs and trunk (0 so far).
+- Nerves get 120 more (`muscles.hpp`): each pull, and asked next to got.
+- Unpractised, 0.1 of it everywhere: falls every 4 s. Arms, neck, head only: 28 s.
+- 150 minutes, wider by 0.03 whenever 74 of 100 stayed up while trying. THE BAR WAS WRONG: tries last some 10 s, with trembling, and can't tell a steady walk from a shaky one. On minute-long courses: 0.03 to 0.24 a fall every 48 to 81 s, 0.30 every 138 s (182 with exact angles), 0.39 every 47, 0.51 every 17. Kept: 0.30.
+  So: widen only after a test without trembling on long courses, and stay where it is for longer: it got better with time at the same width.
+- Checked and false: that arms drift away slowly.
+
+Mirrored motions (Nathan, 6:17): start with either foot, whichever is easier. Let him stand, give him the intent to walk, help only as he begins a step, and let him choose each time. Our bodies are the same left and right, so one set of nerves can do the mirrored motion without learning it again: swap left and right in what it gets and in what it says. To be tried.
+Coming back to an old motion (Nathan, 6:28): widen ranges BEFORE practising it again, so that it becomes general and not exact again.
+Mixed motions (Nathan, 4:40): only stopping and setting off mix two (`between`). To be replaced by ranges he finds his own way between.

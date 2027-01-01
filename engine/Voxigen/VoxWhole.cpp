@@ -921,6 +921,20 @@ namespace voxigen
             else if (EASY_ALL < 1) r.joints[p].stiff *= EASY_ALL;
             Quat pose = m_alone ? Quat{} : this->bent(p, to);
             if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
+            // ROOM: what the motion asks is a range, as wide as people differ there when they walk (training/ranges.cpp, in degrees), times this. Inside it, it asks for nothing:
+            // the aim is where he is already, and all that pulls is what his own nerves say
+            static const double ROOM = std::getenv("ROOM") ? std::atof(std::getenv("ROOM")) : 0;
+            if (ROOM > 0 && !m_alone)
+            {
+                static const std::array<std::pair<const char *, double>, 13> WIDE{{{"belly", 4.8}, {"thigh", 5.4}, {"spine", 1.9}, {"shin", 2.5}, {"chest", 2.7}, {"foot", 4.7}, {"neck", 7.2}, {"upperarm", 9.3}, {"toes", 2.8}, {"nape", 8.4}, {"forearm", 5.1}, {"head", 4.0}, {"hand", 6.4}}};
+                double room = 0;
+                static const double CARRIES = std::getenv("CARRIES") ? std::atof(std::getenv("CARRIES")) : 1; // How much of it legs and trunk get, next to arms, neck and head
+                for (const auto &[name, wide] : WIDE) if (m_names[p].starts_with(name)) room = wide * ROOM / 57.3;
+                if (const std::string &n = m_names[p]; !(n.starts_with("upperarm") || n.starts_with("forearm") || n.starts_with("hand") || n == "neck" || n == "nape" || n == "head")) room *= CARRIES;
+                const Quat is = straight(back(home) * back(r.parts[static_cast<size_t>(r.joints[p].above)].turn) * r.parts[p].turn * back(away));
+                const Vec3 off = asVector(straight(back(pose) * is));
+                if (const double far = length(off); far > 1e-9) pose = straight(pose * fromVector(off * std::min(1.0, room / far)));
+            }
             Quat does = straight(pose * fromVector({much(m[0]), much(m[1]), much(m[2])}));
             if (!reflex.empty())
             {

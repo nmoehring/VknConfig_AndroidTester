@@ -1,5 +1,6 @@
 #include "known.hpp"
 #include "course.hpp"
+#include "muscles.hpp"
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -25,8 +26,10 @@ static constexpr int AFTER = 120; // Four seconds from the step on
 static double ROUND_AND_ROUND = 0;
 static double TURNS = 0; // Up to how many degrees a second they want to turn, one way or the other, and how long: chance has it
 
+struct Spends { std::atomic<double> watts{0}; std::atomic<int> many{0}; };
 struct Life
 {
+    Spends *spends{nullptr};
     Known &k;
     const Expectation &usual;
     bool alone{false}; // Without anything worked out beneath: what the nerves say is all there is
@@ -38,6 +41,7 @@ struct Life
         for (double q : s) o.push_back(static_cast<float>(std::clamp(q / 5, -3.0, 3.0)));
         return o;
     }
+    const Muscles *own{nullptr}; // Whoever feels their muscles. Nerves from before just don't look at it
     const Nerves *base{nullptr}; // What they know already, and keep while something new is learned on top of it
     static std::vector<float> &worked() { thread_local std::vector<float> w; return w; } // What the tables say, for whoever is to copy them
     // acts: gets what they are asked and says what they add. tells: how it went, after each thought
@@ -67,6 +71,7 @@ struct Life
         if (deep > 0) b.rig().ground = [=](double x, double z) { const double d = along(x, z); return kind == 5 ? ways->high(d + begins) - h0 : groundAt(kind, d - far, low, wave); };
         std::vector<float> does = k.calm;
         std::vector<float> &right = worked();
+        std::vector<double> before, pulls;
         Inner in;
         b.feels(in);
         double floor = 0;
@@ -84,7 +89,19 @@ struct Life
             std::vector<double> x = k.feels(b, at);
             x[2] -= 0.3 * floor;
             k.answer(x, at, does);
-            const std::vector<float> asked = asks(x, at, in);
+            std::vector<float> asked = asks(x, at, in);
+            if (own)
+            {
+                pulls = own->feels(b);
+                const std::vector<double> gets = own->gets(pulls, before);
+                std::vector<double> z(pulls.size(), 0);
+                for (const auto &[range, felt] : std::array<std::pair<const Range *, const std::vector<double> *>, 2>{{{&own->pulls, &pulls}, {&own->asked, &gets}}})
+                {
+                    if (!before.empty()) range->surprise(at, *felt, &z);
+                    static const bool DEAF = std::getenv("DEAF") != nullptr; // To see whether he uses it
+                    for (double v : z) asked.push_back(DEAF ? 0.0F : static_cast<float>(std::clamp(v / 5, -3.0, 3.0)));
+                }
+            }
             if (base) { const std::vector<float> a = base->think(asked); std::copy(a.begin(), a.end(), does.begin()); }
             right = does;
             static const int EVERY = std::getenv("EVERY") ? std::atoi(std::getenv("EVERY")) : 1; // Thinks only every so often, and holds on to it in between
@@ -93,6 +110,7 @@ struct Life
             if (alone) std::fill(does.begin(), does.begin() + k.M, 0.0F);
             double much = 0;
             for (int m = 0; m < k.M && !adds.empty(); ++m) does[static_cast<size_t>(m)] = std::clamp(does[static_cast<size_t>(m)] + adds[static_cast<size_t>(m)], -1.5F, 1.5F), much += adds[static_cast<size_t>(m)] * adds[static_cast<size_t>(m)] / k.M;
+            if (own) before = Muscles::asks(k, x, pulls, does, at);
             const Rig was = b.rig();
             std::array<double, 3> burnt{};
             for (const auto &j : b.rig().joints) burnt[0] -= j.worked, burnt[1] -= j.slowed, burnt[2] -= j.held;
@@ -102,6 +120,10 @@ struct Life
             static const double ECON = std::getenv("ECON") ? std::atof(std::getenv("ECON")) : 0;
             static const double HOLDS_ = std::getenv("HOLDS") ? std::atof(std::getenv("HOLDS")) : 0.25;
             const double watts = (burnt[0] / 0.25 + burnt[1] / 1.2 + HOLDS_ * burnt[2]) / (b.rig().mass() * 13.7 * 13.7 * Whole::TICK);
+            if (spends) // What it cost: work in W a kilogram, and how hard the head, the neck and the right shoulder pull
+            {
+                spends->watts += (burnt[0] + burnt[1]) / (b.rig().mass() * 13.7 * 13.7 * Whole::TICK), ++spends->many;
+            }
             const bool falls = !(b.rig().parts[0].at.y >= k.high[static_cast<size_t>(k.after(at))] - 4 + (deep > 0 ? std::min(b.rig().ground(b.rig().parts[0].at.x, b.rig().parts[0].at.z), since > 0 && kind == 0 ? -low : 9.0) : 0));
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
@@ -153,7 +175,11 @@ int main(int count, char **args)
     }
     Nerves knows;
     const bool has = std::getenv("BASE") && knows.read(std::getenv("BASE"));
-    const Life life{k, usual, env("ALONE", 0) > 0, has ? &knows : nullptr};
+    static Spends spent;
+    Muscles muscles;
+    muscles.knows(*k.bodies[0]);
+    const bool feels = std::getenv("MUSCLES") && muscles.reads(std::getenv("MUSCLES"));
+    const Life life{&spent, k, usual, env("ALONE", 0) > 0, feels ? &muscles : nullptr, has ? &knows : nullptr};
     const double DEEP = env("DEEP", 1);
     GROUND = static_cast<int>(env("GROUND", 0)), TURNS = env("TURNS", 0);
     if (std::string{args[1]} == "copies") // <file to write> <pupil or none> <share the pupil does itself> <seed> <list hand answers>, TEACHER: nerves that add to the tables
@@ -162,7 +188,7 @@ int main(int count, char **args)
         const bool more = std::getenv("TEACHER") && teacher.read(std::getenv("TEACHER"));
         std::ofstream out{args[2], std::ios::binary};
         std::mutex own;
-        const Life real{k, usual, true, has ? &knows : nullptr};
+        const Life real{nullptr, k, usual, true, feels ? &muscles : nullptr, has ? &knows : nullptr};
         grows(std::atoi(args[5]) * 100000, static_cast<int>(env("TRIES", 300)), DEEP, [&](Whole &b, int i, double deep)
         {
             std::mt19937 r{static_cast<uint32_t>(i) + 77U};
@@ -204,7 +230,7 @@ int main(int count, char **args)
             const std::lock_guard lock{own};
             out.write(reinterpret_cast<const char *>(rows.data()), static_cast<std::streamsize>(4 * rows.size()));
         });
-        std::printf("%d %d %d\n", static_cast<int>(k.asked(std::vector<double>(static_cast<size_t>(k.S), 0), 0).size() + 2 * Inner::MANY), k.M, 100 * up / n);
+        std::printf("%d %d %d\n", static_cast<int>(k.asked(std::vector<double>(static_cast<size_t>(k.S), 0), 0).size() + 2 * Inner::MANY + (feels ? 2 * static_cast<size_t>(k.M) : 0)), k.M, 100 * up / n);
         return 0;
     }
     if (const char *to = std::getenv("FILM")) // Two steps that he falls from without these nerves, and doesn't with them
@@ -258,7 +284,7 @@ int main(int count, char **args)
         std::atomic<int> up{0}, lived{0};
         const int n = static_cast<int>(env("TESTS", 60));
         grows(1000000000, n, 1, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [&](const auto &, const auto &, double, bool) { ++lived; }); });
-        std::printf("  %d of %d walk a whole minute of new courses. A fall every %.0f s\n", static_cast<int>(up), n, lived / 30.0 / std::max(1, n - up));
+        std::printf("  %d of %d walk a whole minute of new courses. A fall every %.0f s. Work %.2f W/kg\n", static_cast<int>(up), n, lived / 30.0 / std::max(1, n - up), spent.watts / std::max(1, static_cast<int>(spent.many)));
         return 0;
     }
     if (GROUND < 0)
