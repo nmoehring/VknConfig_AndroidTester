@@ -16,7 +16,7 @@ def save(p,to,mean,wide):
             w,b=m.weight.detach().clone(),m.bias.detach().clone()
             if k==0:b-=w@(mean/wide);w/=wide
             f.write(struct.pack('ii',m.in_features,m.out_features)+w.numpy().astype('f4').tobytes()+b.numpy().astype('f4').tobytes())
-S=float(os.environ.get('MUCH','.08'));G,LAM=.98,.95
+S=float(os.environ.get('MUCH','.08'));G,LAM=float(os.environ.get('AHEAD','.98')),.95 # AHEAD: how much the next moment counts next to this one
 # ROOMS: how much wider the ranges get each time that BAR of 100 stay up, on average over four rounds (ROOM, as in VoxWhole.cpp)
 ROOMS,BAR,room,since=float(os.environ.get('ROOMS','0')),float(os.environ.get('BAR','75')),float(os.environ.get('ROOM','0')),0
 tested={};p=v=None;t0=time.time();r=0;best=-1;hist=[]
