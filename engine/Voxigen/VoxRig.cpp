@@ -593,6 +593,7 @@ namespace voxigen
             const double k = std::min(joints[i].strong * dt * dt, angle / (dot(axis, ease(a, axis)) + dot(axis, ease(b, axis)) + 1 / (joints[i].stiff * dt * dt)));
             const double turns = dot(b.spin - a.spin, axis);
             spent += k / dt * (std::max(turns, -SLOWS * turns) + HOLDS);
+            (turns > 0 ? joints[i].worked : joints[i].slowed) += k / dt * std::abs(turns), joints[i].held += k / dt;
             spinBy(b.turn, ease(b, axis * k));
             spinBy(a.turn, ease(a, axis * -k));
         }

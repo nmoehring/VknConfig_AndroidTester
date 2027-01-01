@@ -106,6 +106,7 @@ namespace voxigen
             int above{0};
             Vec3 on, self; ///< Where it is, from the corner of the tree above and of its own
             double strong{0}, stiff{0}, damp{26};
+            double worked{0}, slowed{0}, held{0}; ///< Since ever: what its muscles did on turning, on slowing down, and how hard they pulled for how long
             Quat aim{};
             double drag{0}; ///< Turning force against each radian a second, so that light parts don't flap
             double slow{1}; ///< How much more it takes than drag says
