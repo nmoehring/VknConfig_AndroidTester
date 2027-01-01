@@ -556,3 +556,12 @@ He wants to train himself: start with a fresh one, set every part, choose where 
 - Measured: a page does 1,921 moments a second on one core where a program does 2,450. A round of practice is 45,000. So a page can practise, with one worker for each core.
 - Needs: PPO and merging in C++ (now Python with torch), balance worked out for a new motion (walk_whole), and FRESH tests in the page. Then settings: motion, ground, turns, trembling, effort, ranges by limb, senses on and off, size of the nerves, how far ahead, old skills mixed in, save, go back.
 - Light mode: no picture while it practises, fewer and shorter tries, smaller nerves.
+
+## The learner is in the app (1 January 2027, 9:45 on)
+`VoxSchool` (engine), `web/body_web.cpp` -> `body.js` (own file, needs SIMD), `web/school.js` (menu: animate, teach a body). Steps in any order: balance, expect, copy, practise, test. Every brain has its own steps, log, last six versions. `learns_whole.cpp` does the same here, without a page.
+- Even body (`Ways::even`, `Whole::evens`): right is made as the left. Only for the school so far: what was learned on the uneven one falls in it after 5 s.
+- From nothing, town walk, 2 cores here: balance worked out in 2.4 minutes (level: a fall every 29 to 39 s), copied into 256+128 nerves in 3.3 more (44 s). Breathe and wave: no fall in 20 lives after 24 s. Jump, run, sidestep, dance as we made them: 0.5 to 1.5 s after two rounds.
+- In a page: 300 bundles on one core of a page take about as long as here.
+- Course from there: see the numbers below this line in the log of that day; slow, 80 rounds of 100 lives are far less than the 45,000 moments a round that did it before.
+- Muscles are worked out left before right (Rig::move), so even an even body isn't quite even.
+- NEXT: old skills mixed in when copying; several motions in one brain; parts that are connected, each at its own pace; what others train, fetched from the repository (the app has no permission to go online: ask).
