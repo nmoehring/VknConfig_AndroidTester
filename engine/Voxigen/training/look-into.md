@@ -550,3 +550,9 @@ On 200 courses that nothing was ever chosen by (FRESH), a fall every: walk-turns
 - Since midnight he tires less (-14 to -16 % work) and falls MORE than walk-turns. Loose arms cost no balance next to pushes less, but gained none.
 - "Fast walk 12 of 12" was on the old ground (the trampoline), before 30 December 19:00. Not tested on this one.
 - First a body that is the same left and right, as everything learned on this one is learned again after that. Then sight.
+
+## A training ground for Nathan (1 January 2027, 9:34)
+He wants to train himself: start with a fresh one, set every part, choose where and what, try his own order. In the app, "Practise" has a lot of settings but teaches the small old brain (26 senses, 12 neurons, 8 muscles, up to five layers of 4 to 16 on top, each with at most 6 wires to those below). The one that walks (VoxWhole, 420 senses, 147,968 connections) is only on the walking page and in the programs here.
+- Measured: a page does 1,921 moments a second on one core where a program does 2,450. A round of practice is 45,000. So a page can practise, with one worker for each core.
+- Needs: PPO and merging in C++ (now Python with torch), balance worked out for a new motion (walk_whole), and FRESH tests in the page. Then settings: motion, ground, turns, trembling, effort, ranges by limb, senses on and off, size of the nerves, how far ahead, old skills mixed in, save, go back.
+- Light mode: no picture while it practises, fewer and shorter tries, smaller nerves.
