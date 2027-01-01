@@ -914,7 +914,7 @@ namespace voxigen
             const float *m = muscles + 3 * (p - 1);
             const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
             const auto l = static_cast<size_t>(m_limb[p]);
-            r.joints[p].strong = m_strong[p] * m_how[l] * tense[l], r.joints[p].stiff = m_stiff[p] * m_firm * std::sqrt(m_how[l]) * tense[l];
+            r.joints[p].strong = m_strong[p] * m_how[l] * tense[l] * (m_tires ? m_stores.has(p - 1) : 1), r.joints[p].stiff = m_stiff[p] * m_firm * std::sqrt(m_how[l]) * tense[l];
             Quat pose = m_alone ? Quat{} : this->bent(p, to);
             if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
             Quat does = straight(pose * fromVector({much(m[0]), much(m[1]), much(m[2])}));
@@ -1011,8 +1011,18 @@ namespace voxigen
         for (size_t p = 1; p < m_parts; ++p) m_hurts += r.joints[p].strained / FRAMES;
         m_effort = m_spent / FRAMES / (r.mass() * Follower::GRAVITY * Follower::TALL), m_pain = m_hurts;
     }
+    void Whole::tires(bool yes)
+    {
+        if ((m_tires = yes) && !m_stores.size()) for (size_t p = 1; p < m_parts; ++p) m_stores.add(m_names[p]);
+    }
     void Whole::act(const float *muscles)
     {
+        if (m_tires) // What the last thought cost is counted before the next
+        {
+            constexpr double METER = 13.7;
+            const double k = 1 / (m_as.m_rig.mass() * METER * METER);
+            for (size_t p = 1; p < m_parts; ++p) { Rig::Joint &j = m_as.m_rig.joints[p]; m_stores.pulls(p - 1, j.held * k / TICK, j.slowed * k, TICK), j.held = j.slowed = j.worked = 0; }
+        }
         this->means(muscles);
         for (int f = 0; f < FRAMES; ++f) this->before(), Rig::step({&m_as.m_rig}, {1}, {}, Follower::FRAME, 14), this->after();
     }

@@ -94,14 +94,20 @@ struct Life
             double much = 0;
             for (int m = 0; m < k.M && !adds.empty(); ++m) does[static_cast<size_t>(m)] = std::clamp(does[static_cast<size_t>(m)] + adds[static_cast<size_t>(m)], -1.5F, 1.5F), much += adds[static_cast<size_t>(m)] * adds[static_cast<size_t>(m)] / k.M;
             const Rig was = b.rig();
+            std::array<double, 3> burnt{};
+            for (const auto &j : b.rig().joints) burnt[0] -= j.worked, burnt[1] -= j.slowed, burnt[2] -= j.held;
             b.act(does.data()), b.feels(in);
+            for (const auto &j : b.rig().joints) burnt[0] += j.worked, burnt[1] += j.slowed, burnt[2] += j.held;
+            // Watts for a kilogram: muscles turn about a quarter into work, braking and holding cost something too
+            static const double ECON = std::getenv("ECON") ? std::atof(std::getenv("ECON")) : 0;
+            const double watts = (burnt[0] / 0.25 + burnt[1] / 1.2 + 0.25 * burnt[2]) / (b.rig().mass() * 13.7 * 13.7 * Whole::TICK);
             const bool falls = !(b.rig().parts[0].at.y >= k.high[static_cast<size_t>(k.after(at))] - 4 + (deep > 0 ? std::min(b.rig().ground(b.rig().parts[0].at.x, b.rig().parts[0].at.z), since > 0 && kind == 0 ? -low : 9.0) : 0));
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
             for (size_t p = 0; p < static_cast<size_t>(k.P); ++p) { const Vec3 d = b.rig().parts[p].spin - was.parts[p].spin; jolt += dot(d, d) / k.P; }
             if (ROUND_AND_ROUND > 0 && n > 10) turning += ((i % 2 ? 1 : -1) * ROUND_AND_ROUND / 57.3 - turning) * 0.15, faces(b, in, *world, turning * Whole::TICK);
             if (TURNS > 0) { if (n == goesFor) goesFor = n + 15 + static_cast<int>(135 * u(r)), want = u(r) < 0.25 ? 0 : (2 * u(r) - 1) * TURNS / 57.3; if (n > 10) turning += (want - turning) * 0.15, faces(b, in, *world, turning * Whole::TICK); }
-            tells(asked, adds, 1 - 0.6 * std::min(1.0, std::sqrt(off)) - 0.03 * std::min(9.0, jolt) - 0.5 * much, falls);
+            tells(asked, adds, 1 - 0.6 * std::min(1.0, std::sqrt(off)) - 0.03 * std::min(9.0, jolt) - (ECON > 0 ? 0.05 : 0.5) * much - ECON * std::min(2.0, watts / 20), falls);
             if (falls) return false;
         }
         return true;

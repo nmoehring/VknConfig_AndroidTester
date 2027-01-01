@@ -7,6 +7,7 @@
  * a little later. What they say is how every joint should be bent. Nothing here knows of legs or steps.
  */
 #pragma once
+#include "VoxStores.hpp"
 #include "VoxInner.hpp"
 #include "VoxFollow.hpp"
 #include <memory>
@@ -102,6 +103,8 @@ namespace voxigen
         void firm(double much) { m_firm = much; }            ///< Tighter or looser than others, who have 1
         double tense() const { return m_tense; } ///< From 0, limp, to 1
         double effort() const { return m_effort; }
+        void tires(bool yes); ///< Whether muscles get tired, each joint's on its own
+        Stores &stores() { return m_stores; }
         bool ended() const { return !m_as.m_loops && m_time >= m_as.m_seconds - 1e-6; }
         double seconds() const { return m_as.m_loops ? 12 : m_as.m_seconds; } ///< What goes round is practised for so long
         double time() const { return m_time; }
@@ -135,6 +138,8 @@ namespace voxigen
         size_t m_parts;
         std::vector<Quat> m_rest;
         std::vector<double> m_size, m_strong, m_stiff;
+        Stores m_stores;
+        bool m_tires{false};
         std::vector<int> m_limb;
         std::array<double, LIMBS> m_how{1, 1, 1, 1, 1};
         bool m_waits{false}, m_alone{false}, m_chorded{false}, m_listens{false}, m_loosens{true};
