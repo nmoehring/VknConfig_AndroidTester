@@ -212,6 +212,7 @@ int main(int count, char **args)
     }
     if (tries)
     {
+        LONG = static_cast<int>(env("LONG", 0));
         std::ofstream out{args[2], std::ios::binary};
         std::mutex own;
         const double much = std::atof(args[4]);

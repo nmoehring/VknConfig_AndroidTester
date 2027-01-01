@@ -527,3 +527,14 @@ Nathan: can he feel how much his muscles are used? I can. Then expectation has a
 Mirrored motions (Nathan, 6:17): start with either foot, whichever is easier. Let him stand, give him the intent to walk, help only as he begins a step, and let him choose each time. Our bodies are the same left and right, so one set of nerves can do the mirrored motion without learning it again: swap left and right in what it gets and in what it says. To be tried.
 Coming back to an old motion (Nathan, 6:28): widen ranges BEFORE practising it again, so that it becomes general and not exact again.
 Mixed motions (Nathan, 4:40): only stopping and setting off mix two (`between`). To be replaced by ranges he finds his own way between.
+
+## The mirrored walk, without learning it (1 January 2027, `mirror.hpp`, `mirror_whole.cpp`)
+Left and right swapped in all that his nerves get and in all they say. walk-turns, 40 tries of a minute:
+| | as learned | mirrored | mirrored, body too |
+|---|---|---|---|
+| level | 40 | 40 | 40 |
+| courses, a fall every | 36, 570 s | 23, 111 s | 36, 586 s |
+So one set of nerves knows both sides. What is missing on courses is his body: it isn't the same left and right. Right thigh of another shape (voxels of the hip), soles fitted to this recording (the right one narrower), arms may come as near as they do in the recording, and muscles are worked out left before right. NEXT: a body that is the same on both sides. And then choosing a side when he sets off.
+(It fell after 1 s at first: my test took every step twice.)
+Turning (Nathan, 7:31): he turns in one piece, head straight ahead. People look first: eyes, then head (0.2 to 0.6 s before the trunk: Grasso, Courtine, Prevost), then the rest. In 31 recorded turns here heads go up to 29 degrees ahead of the hips, mostly to the right, but not earlier. Own eye movements don't surprise, as the brain gets a copy of what was asked (corollary discharge): the same as `asked`. So sight must be next to what he asked his eyes and head to do.
+He has to expect the twist of his head (Nathan, 7:38): neck and rings are expected as in walking straight. At 20 degrees a second the rings are below what anybody notices here (0.07 of 0.08), at 90 they are about 4 times that. So what is expected has to move with what he wants: the turn that he asks for, taken off before surprise is counted.

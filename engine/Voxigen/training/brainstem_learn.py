@@ -19,7 +19,7 @@ def save(p,to,mean,wide):
 S=float(os.environ.get('MUCH','.08'));G,LAM=.98,.95
 # ROOMS: how much wider the ranges get each time that BAR of 100 stay up, on average over four rounds (ROOM, as in VoxWhole.cpp)
 ROOMS,BAR,room,since=float(os.environ.get('ROOMS','0')),float(os.environ.get('BAR','75')),float(os.environ.get('ROOM','0')),0
-p=v=None;t0=time.time();r=0;best=-1;hist=[]
+tested={};p=v=None;t0=time.time();r=0;best=-1;hist=[]
 while time.time()-t0<mins*60:
     a=subprocess.run([prog,'tries',out+'/rows',(os.environ.get('FIRST','none') if p is None else out+'/now'),str(S),str(r+1),*rest],capture_output=True,text=True).stdout.split()
     I,O,up=int(a[-3]),int(a[-2]),int(a[-1]);d=torch.from_numpy(np.fromfile(out+'/rows',np.float32).reshape(-1,I+O+3))
@@ -55,7 +55,14 @@ while time.time()-t0<mins*60:
     if r>2:
         for q in op.param_groups:q['lr']=min(3e-4,max(1e-5,q['lr']*(.9 if kl>.12 else 1.05)))
     hist.append(up);since+=1
-    if ROOMS and since>=4 and np.mean(hist[-4:])>=BAR and os.path.exists(out+'/now'):
+    # STEADY: every 12 rounds a real test, a minute each on new courses without trembling. Wider only when they fall less often than every STEADY seconds, and the steadiest is kept
+    if os.environ.get('STEADY') and since%12==0 and os.path.exists(out+'/now'):
+        said=subprocess.run([prog,'look',out+'/now',*rest],capture_output=True,text=True,env={**os.environ,'GROUND':'5','TURNS':'0','TESTS':'80'}).stdout
+        every=float(said.split('A fall every ')[1].split()[0]);print(f'  test: ranges {room:.2f}, a fall every {every:.0f} s',flush=True)
+        if every>tested.get(room,0):
+            tested[room]=every;open(out+f'/room{room:.2f}','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+f'/room{room:.2f}.pt')
+        if every>=float(os.environ['STEADY']):room+=ROOMS;os.environ['ROOM']=str(room);since=0;best=-1
+    if ROOMS and not os.environ.get('STEADY') and since>=4 and np.mean(hist[-4:])>=BAR and os.path.exists(out+'/now'):
         open(out+f'/room{room:.2f}','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+f'/room{room:.2f}.pt')
         print(f'  ranges {room:.2f}: {np.mean(hist[-4:]):.0f}% stay up. Wider',flush=True);room+=ROOMS;os.environ['ROOM']=str(room);since=0;best=-1
     if len(hist)>=8 and np.mean(hist[-8:])>best and os.path.exists(out+'/now'):best=np.mean(hist[-8:]);open(out+'/best','wb').write(open(out+'/now','rb').read());torch.save({'p':{k:q.clone() for k,q in p.state_dict().items()},'mean':mean,'wide':wide},out+'/best.pt')
