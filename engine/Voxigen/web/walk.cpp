@@ -421,7 +421,7 @@ extern "C"
         for (One &o : all)
         {
             // Somebody pulls the string: he walks on to where a last step can begin, and then it's the body that knows how to stand
-            if ((o.does == Walks || (o.does == Goes && o.since > 120)) && !o.wishes && !o.lies && o.ticks > 20 && (o.at == right.phase || o.at == left.phase)) changes(o, Stops);
+            if ((o.does == Walks || (o.does == Goes && o.since > 120)) && !o.wishes && !o.lies && o.ticks > 20 && (o.at == right.phase || (o.at == left.phase && o.does == Walks))) changes(o, Stops);
             else if (o.does == Stops && o.wishes && !o.lies && o.since > 60) o.at = sets.phase, changes(o, Goes);
             const bool stands = o.does == Stops;
             Whole &b = stands ? *o.stand->body : *o.body;
