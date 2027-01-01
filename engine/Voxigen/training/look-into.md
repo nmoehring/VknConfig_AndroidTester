@@ -543,3 +543,10 @@ He has to expect the twist of his head (Nathan, 7:38): neck and rings are expect
 - 50 minutes with much weight on effort (ECON=.5): thriftier and no steadier (a fall every 59 to 106 s). With ECON=.1 and AHEAD=.99, tries of 20 s: 200 courses straight, a fall every 162 s (129 before, 184 with exact angles), turning every 73 s (55). Passed 150 s once at 0.30, 0.35 doesn't yet (72 s). Tests on 80 courses jump about a lot: 52 to 158 s. Use 200.
 - Turning (Nathan: a beginner's mistake is to begin with the outer foot, legs cross): `turn_feet.cpp`, 600 turns each on level ground. Outer foot in the air as he begins: legs cross in 76 % at 45 degrees a second (inner: 6 %), at 90 97 % (69 %) and 28 % fall (18 %). He is RIGHT. So a turn should begin as the outer foot is down and the inner one swings, and the intent should wait for that, half a step at most.
 - Sight (Nathan): none yet, his feet find out. People look about two steps, or 1.5 s, ahead on rough ground (Matthis 2018). First sight: the height of the ground along his way, only where he looks, so looking up costs him. Nobody tells him where to look.
+
+## Looking back (1 January 2027, 9:20)
+On 200 courses that nothing was ever chosen by (FRESH), a fall every: walk-turns 248 s straight, 90 turning up to 20, 3.78 W/kg. Pushes less: 149, 74, 3.16. Loose arms and muscle sense: 155, 74, 3.27.
+- The usual test courses flatter: the best were chosen by them (331 s for walk-turns, 184 for pushes less). Say numbers of FRESH only, and take new ones each time.
+- Since midnight he tires less (-14 to -16 % work) and falls MORE than walk-turns. Loose arms cost no balance next to pushes less, but gained none.
+- "Fast walk 12 of 12" was on the old ground (the trampoline), before 30 December 19:00. Not tested on this one.
+- First a body that is the same left and right, as everything learned on this one is learned again after that. Then sight.

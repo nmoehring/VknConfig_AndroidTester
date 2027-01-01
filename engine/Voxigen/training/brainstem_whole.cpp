@@ -282,9 +282,10 @@ int main(int count, char **args)
     if (GROUND == 5) // A minute each on courses they have never seen
     {
         LONG = 1800;
+        const int fresh = static_cast<int>(env("FRESH", 1000000000)); // Other courses than those that the best were chosen by
         std::atomic<int> up{0}, lived{0};
         const int n = static_cast<int>(env("TESTS", 60));
-        grows(1000000000, n, 1, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [&](const auto &, const auto &, double, bool) { ++lived; }); });
+        grows(fresh, n, 1, [&](Whole &b, int i, double d) { up += life.live(b, i, d, [&](const std::vector<float> &asked) { return can ? nerves.think(asked) : std::vector<float>{}; }, [&](const auto &, const auto &, double, bool) { ++lived; }); });
         std::printf("  %d of %d walk a whole minute of new courses. A fall every %.0f s. Work %.2f W/kg\n", static_cast<int>(up), n, lived / 30.0 / std::max(1, n - up), spent.watts / std::max(1, static_cast<int>(spent.many)));
         return 0;
     }
