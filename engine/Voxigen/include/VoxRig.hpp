@@ -255,6 +255,17 @@ namespace voxigen
         void grasp(Grasp &g, double dt);
         std::vector<Pair> m_self;
     public:
+        /// And the same on both sides: what two may overlap by, their twins may, too
+        void evens(const std::vector<size_t> &twin)
+        {
+            std::vector<Pair> all = m_self;
+            for (Pair &p : m_self)
+                for (const Pair &q : all)
+                {
+                    const int a = static_cast<int>(twin[static_cast<size_t>(q.a)]), b = static_cast<int>(twin[static_cast<size_t>(q.b)]);
+                    if ((a == p.a && b == p.b) || (a == p.b && b == p.a)) p.slack = std::max(p.slack, q.slack);
+                }
+        }
         /// Parts look out for each other as they do in another one, whose part p is this one's twin[p]
         void looksOutAs(const Rig &o, const std::vector<size_t> &twin) { m_self = o.m_self; for (Pair &p : m_self) p.a = static_cast<int>(twin[static_cast<size_t>(p.a)]), p.b = static_cast<int>(twin[static_cast<size_t>(p.b)]); }
         /// These parts needn't look out for each other, as their joints keep them apart: a back

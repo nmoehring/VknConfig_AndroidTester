@@ -31,6 +31,16 @@ namespace voxigen
         static constexpr int FRAMES = 2; ///< Of the body, for each thought
         static constexpr double TICK = FRAMES * Follower::FRAME;
         static constexpr int LIMBS = 5; ///< Back and neck, left leg, right leg, left arm, right arm
+        /// How all bodies are, until it is changed. Training programs set it from outside (SLOW, LETS_OUT, WEIGHS, EVEN, ROOM, CARRIES), the app by its settings
+        struct Ways
+        {
+            double slow{0};     ///< Seconds that muscles lag behind what nerves say. 0.035 for everybody who learned since 30 December 2026
+            double lets{0};     ///< See Rig::lets. 1 for them, too
+            bool weighs{false}; ///< Weight is shifted until the motion is one that a body with weight can do. True for them
+            bool even{false};   ///< The same left and right: the right is made as the left is, in the mirror
+            std::array<double, 4> room{}; ///< Of legs, trunk, arms, neck and head: how much of the range that people have the motion leaves to their nerves
+        };
+        static Ways &ways();
         Whole(const Puppet &puppet, const Motion &motion, std::function<double(double, double)> ground = {});
         int senses() const { return 10 + LIMBS + 8 * static_cast<int>(m_parts - 1) + 2 * static_cast<int>(m_parts) + 2 * (3 * static_cast<int>(m_parts - 1) + 7); }
         int muscles() const { return 3 * static_cast<int>(m_parts - 1) + LIMBS; } ///< Where every joint should be, and how tense each limb is
@@ -127,6 +137,7 @@ namespace voxigen
         void makeSoles(const Puppet &puppet);
         void makeRound(const Puppet &puppet);
         void fitHands();
+        void evens(); ///< See Ways::even
         void fitSoles();
         void fitFeet(const Puppet &puppet);
         struct Want { Quat turn; Vec3 at; };

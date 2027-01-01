@@ -80,12 +80,13 @@ namespace voxigen
             m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
         }
         // 1 in practice from now on. Whoever learned before that learned on ground that throws back, and stays on it until they learn anew
-        static const double LETS_OUT = std::getenv("LETS_OUT") ? std::atof(std::getenv("LETS_OUT")) : 0;
-        rig.lets = LETS_OUT;
+        rig.lets = ways().lets;
         this->makeSoles(puppet), this->makeRound(puppet);
+        if (ways().even) this->evens();
         if (motion.flies) this->fitFeet(puppet);
         static const bool SOLES = !std::getenv("SOLES") || std::atof(std::getenv("SOLES")) > 0;
         if (SOLES) this->fitSoles();
+        if (ways().even) this->evens();
         // Someone who lies lies on their back or their side, and not on the one hand that a recording has below the floor
         if (motion.flies && !m_as.m_loops)
         {
@@ -116,6 +117,98 @@ namespace voxigen
         std::vector<char> trunk(m_parts, 1);
         for (size_t p = 0; p < m_parts; ++p) trunk[p] = !limb(puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])]);
         rig.trusts(trunk);
+    }
+    Whole::Ways &Whole::ways()
+    {
+        static Ways w = []
+        {
+            const auto env = [](const char *n, double other) { const char *v = std::getenv(n); return v ? std::atof(v) : other; };
+            const double room = env("ROOM", 0), carries = env("CARRIES", 1);
+            return Ways{env("SLOW", 0), env("LETS_OUT", 0), env("WEIGHS", 0) > 0, env("EVEN", 0) > 0, {room * carries, room * carries, room, room}};
+        }();
+        return w;
+    }
+    // Nobody who was made from voxels is quite the same on both sides, and nobody who was recorded stands on both feet alike. What is learned on one side only holds on
+    // the other if they are. So what is on the right becomes what is on the left, in the mirror, and the middle is in the middle
+    void Whole::evens()
+    {
+        Rig &rig = m_as.m_rig;
+        size_t belly = 0;
+        std::vector<size_t> twin(m_parts);
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            twin[p] = p;
+            std::string n = m_names[p];
+            if (n == "belly") belly = p;
+            if (!n.ends_with(".l") && !n.ends_with(".r")) continue;
+            n.back() = n.back() == 'l' ? 'r' : 'l';
+            for (size_t q = 0; q < m_parts; ++q) if (m_names[q] == n) twin[p] = q;
+        }
+        if (!belly || std::abs(m_as.m_facing.w) < 0.999) return; // Only for those who look along x
+        const double wide = 2 * rig.joints[belly].on.z;
+        const auto in = [&](Vec3 v) { return Vec3{v.x, v.y, wide - v.z}; };
+        const auto spin = [](Vec3 v) { return Vec3{-v.x, -v.y, v.z}; };
+        const auto turn = [](Quat q) { return Quat{q.w, -q.x, -q.y, q.z}; };
+        for (size_t p = 0; p < m_parts; ++p)
+        {
+            Rig::Part &to = rig.parts[p];
+            const Vec3 was = to.center;
+            if (twin[p] == p)
+            {
+                to.center.z = wide / 2;
+                for (auto *t : {&to.inertia, &to.ease}) (*t)[4] = (*t)[5] = 0;
+                if (p) for (Vec3 *v : {&rig.joints[p].on, &rig.joints[p].self}) v->z = wide / 2;
+            }
+            else if (m_names[p].ends_with(".r"))
+            {
+                const size_t l = twin[p];
+                const Rig::Part &from = rig.parts[l];
+                to.center = in(from.center), to.lighter = from.lighter, to.inertia = from.inertia, to.ease = from.ease;
+                for (auto *t : {&to.inertia, &to.ease}) (*t)[4] = -(*t)[4], (*t)[5] = -(*t)[5];
+                const Rig::Joint &f = rig.joints[l];
+                Rig::Joint &j = rig.joints[p];
+                j.on = in(f.on), j.self = in(f.self), j.strong = f.strong, j.stiff = f.stiff, j.damp = f.damp, j.drag = f.drag, j.slow = f.slow, j.tone = f.tone, j.firm = f.firm, j.stops = f.stops, j.rest = spin(f.rest);
+                const auto over = [](const std::array<double, 6> &m) { return std::array<double, 6>{m[0], m[1], -m[3], -m[2], -m[5], -m[4]}; };
+                j.most = over(f.most), j.soft = over(f.soft), j.can = over(f.can);
+                m_rest[p] = turn(m_rest[l]), m_strong[p] = m_strong[l], m_stiff[p] = m_stiff[l], m_size[p] = m_size[l];
+                if (p < rig.shells.size() && rig.shells[l])
+                {
+                    const Shell &a = *rig.shells[l];
+                    auto s = std::make_shared<Shell>(a);
+                    s->low.z = wide - (a.low.z + (a.many[2] - 1) * a.cell), s->middle = in(a.middle);
+                    for (Vec3 &v : s->points) v = in(v);
+                    const size_t X = static_cast<size_t>(a.many[0]), Y = static_cast<size_t>(a.many[1]), Z = static_cast<size_t>(a.many[2]);
+                    for (size_t z = 0; z < Z; ++z) std::copy_n(a.deep.begin() + static_cast<std::ptrdiff_t>((Z - 1 - z) * X * Y), X * Y, s->deep.begin() + static_cast<std::ptrdiff_t>(z * X * Y));
+                    rig.shells[p] = s;
+                }
+            }
+            // Where a part balances is where a motion has it
+            const Vec3 by = to.center - was;
+            for (Follower::Moment &m : m_as.m_moments) m.at[p] = m.at[p] + turned(m.turns[p], by);
+        }
+        for (Rig::Flesh &f : rig.flesh)
+            if (const auto p = static_cast<size_t>(f.part); m_names[p].ends_with(".r"))
+                for (const Rig::Flesh &l : rig.flesh) if (static_cast<size_t>(l.part) == twin[p]) { f.from = in(l.from), f.to = in(l.to), f.wide = l.wide; break; }
+        for (auto *corners : {&rig.feet, &rig.rest})
+        {
+            std::vector<Rig::Corner> all;
+            for (const Rig::Corner &c : *corners)
+            {
+                const auto p = static_cast<size_t>(c.part);
+                if (m_names[p].ends_with(".r")) continue;
+                if (twin[p] == p) // In the middle: what is on the left, on both sides
+                {
+                    if (c.at.z > wide / 2 + 1e-6) continue;
+                    all.push_back(c);
+                    if (c.at.z < wide / 2 - 1e-6) all.push_back(c), all.back().at = in(c.at);
+                    continue;
+                }
+                all.push_back(c);
+                if (twin[p] != p) all.push_back(c), all.back().part = static_cast<int>(twin[p]), all.back().at = in(c.at);
+            }
+            *corners = std::move(all);
+        }
+        rig.evens(twin);
     }
     void Whole::goesOnFrom(const Whole &other)
     {
@@ -451,8 +544,7 @@ namespace voxigen
         }
         // Whoever was recorded was built differently. Where ground would have to push from outside of these soles for this body to move like that, nobody
         // could balance it, so its weight goes elsewhere, as little and as smoothly as will do. Feet stay where they stand. (WEIGHS=1)
-        static const bool WEIGHS = std::getenv("WEIGHS") && std::atoi(std::getenv("WEIGHS"));
-        if (WEIGHS && many > 20)
+        if (ways().weighs && many > 20)
         {
             constexpr double F_ = Follower::FRAME;
             const auto at = [&](int o) { return static_cast<size_t>(m_as.m_loops ? (o % many + many) % many : std::clamp(o, 0, many - 1)); };
@@ -904,7 +996,7 @@ namespace voxigen
         }
         // Nerves can change their mind thirty times a second. Muscles that obeyed at once would make everybody tremble, so they follow
         // with a delay of SLOW seconds. Without it they are as they were for whoever learned before that.
-        static const double SLOW = std::getenv("SLOW") ? std::atof(std::getenv("SLOW")) : 0, FOLLOWS = SLOW > 0 ? 1 - std::exp(-TICK / SLOW) : 1;
+        const double SLOW = ways().slow, FOLLOWS = SLOW > 0 ? 1 - std::exp(-TICK / SLOW) : 1;
         const bool slow = SLOW > 0, pulled = slow && !m_pulls.empty();
         if (pulled) for (size_t l = 0; l < tense.size(); ++l) tense[l] = m_pulled[l] + (tense[l] - m_pulled[l]) * FOLLOWS;
         if (slow) m_pulled = tense, m_pulls.resize(m_parts);
@@ -923,14 +1015,14 @@ namespace voxigen
             if (m_loose > 0 && !m_alone) pose = straight(pose * fromVector(asVector(straight(back(pose) * m_bent[p])) * m_loose));
             // ROOM: what the motion asks is a range, as wide as people differ there when they walk (training/ranges.cpp, in degrees), times this. Inside it, it asks for nothing:
             // the aim is where he is already, and all that pulls is what his own nerves say
-            static const double ROOM = std::getenv("ROOM") ? std::atof(std::getenv("ROOM")) : 0;
+            const std::string &named_ = m_names[p];
+            const size_t group = named_.starts_with("thigh") || named_.starts_with("shin") || named_.starts_with("foot") || named_.starts_with("toes") ? 0 : named_ == "belly" || named_ == "spine" || named_ == "chest" ? 1 : named_ == "neck" || named_ == "nape" || named_ == "head" ? 3 : 2;
+            const double ROOM = ways().room[group];
             if (ROOM > 0 && !m_alone)
             {
                 static const std::array<std::pair<const char *, double>, 13> WIDE{{{"belly", 4.8}, {"thigh", 5.4}, {"spine", 1.9}, {"shin", 2.5}, {"chest", 2.7}, {"foot", 4.7}, {"neck", 7.2}, {"upperarm", 9.3}, {"toes", 2.8}, {"nape", 8.4}, {"forearm", 5.1}, {"head", 4.0}, {"hand", 6.4}}};
                 double room = 0;
-                static const double CARRIES = std::getenv("CARRIES") ? std::atof(std::getenv("CARRIES")) : 1; // How much of it legs and trunk get, next to arms, neck and head
                 for (const auto &[name, wide] : WIDE) if (m_names[p].starts_with(name)) room = wide * ROOM / 57.3;
-                if (const std::string &n = m_names[p]; !(n.starts_with("upperarm") || n.starts_with("forearm") || n.starts_with("hand") || n == "neck" || n == "nape" || n == "head")) room *= CARRIES;
                 const Quat is = straight(back(home) * back(r.parts[static_cast<size_t>(r.joints[p].above)].turn) * r.parts[p].turn * back(away));
                 const Vec3 off = asVector(straight(back(pose) * is));
                 if (const double far = length(off); far > 1e-9) pose = straight(pose * fromVector(off * std::min(1.0, room / far)));
