@@ -106,8 +106,11 @@ namespace voxigen
             int above{0};
             Vec3 on, self; ///< Where it is, from the corner of the tree above and of its own
             double strong{0}, stiff{0}, damp{26};
+            Vec3 pulls, frames, did; ///< What it pulled just now, in this frame so far, and in the last one
             double worked{0}, slowed{0}, held{0}; ///< Since ever: what its muscles did on turning, on slowing down, and how hard they pulled for how long
             Quat aim{};
+            Vec3 glides; ///< How far the aim goes on in each little step, as it lies in itself: a target that jumps makes muscles snap to it and stop, over and over
+            double knows{0}; ///< How much of that speed the steadying allows for
             double drag{0}; ///< Turning force against each radian a second, so that light parts don't flap
             double slow{1}; ///< How much more it takes than drag says
             double hold{0};   ///< The pull it can take before it breaks, or 0 for any

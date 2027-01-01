@@ -123,6 +123,12 @@ namespace voxigen
     }
     void Rig::finish(int substeps)
     {
+        for (size_t i = 1; i < parts.size(); ++i) // What they did in this frame
+        {
+            Joint &j = joints[i];
+            const double done = dot(j.frames, parts[i].spin - parts[static_cast<size_t>(j.above)].spin);
+            (done > 0 ? j.worked : j.slowed) += std::abs(done), j.held += length(j.frames), j.did = j.frames, j.frames = {};
+        }
         for (auto *corners : {&feet, &rest})
             for (Corner &c : *corners)
                 c.press /= substeps;
@@ -576,6 +582,8 @@ namespace voxigen
         }
         for (size_t i = 1; i < parts.size(); ++i) // Muscles
         {
+            joints[i].pulls = {};
+            if (const Vec3 g = joints[i].glides; g.x != 0 || g.y != 0 || g.z != 0) { const Quat q = joints[i].aim * Quat{1, g.x / 2, g.y / 2, g.z / 2}; const double l = 1 / std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z); joints[i].aim = {q.w * l, q.x * l, q.y * l, q.z * l}; }
             if (joints[i].broken)
                 continue;
             Part &a = parts[joints[i].above], &b = parts[i];
@@ -593,7 +601,7 @@ namespace voxigen
             const double k = std::min(joints[i].strong * dt * dt, angle / (dot(axis, ease(a, axis)) + dot(axis, ease(b, axis)) + 1 / (joints[i].stiff * dt * dt)));
             const double turns = dot(b.spin - a.spin, axis);
             spent += k / dt * (std::max(turns, -SLOWS * turns) + HOLDS);
-            (turns > 0 ? joints[i].worked : joints[i].slowed) += k / dt * std::abs(turns), joints[i].held += k / dt;
+            joints[i].pulls = axis * (k / dt);
             spinBy(b.turn, ease(b, axis * k));
             spinBy(a.turn, ease(a, axis * -k));
         }
@@ -749,15 +757,19 @@ namespace voxigen
             if (joints[i].broken)
                 continue;
             Part &a = parts[joints[i].above], &b = parts[i];
-            const Vec3 off = b.spin - a.spin;
+            const Vec3 off = b.spin - a.spin - (joints[i].knows > 0 ? turned(a.turn * joints[i].aim, joints[i].glides) * (joints[i].knows / dt) : Vec3{});
             const double fast = length(off);
             if (fast < 1e-9)
+            {
+                joints[i].frames = joints[i].frames + joints[i].pulls;
                 continue;
+            }
             const Vec3 n = off * (1 / fast);
             const double loose = dot(n, ease(a, n)) + dot(n, ease(b, n));
             const Vec3 by = n * (std::min(fast * std::min(1.0, joints[i].damp * dt) / loose + std::min(fast * joints[i].drag * joints[i].slow, joints[i].strong) * dt, fast / loose));
             a.spin = a.spin + ease(a, by);
             b.spin = b.spin - ease(b, by);
+            joints[i].frames = joints[i].frames + joints[i].pulls - by; // A muscle does what is left of pulling and of steadying, not both
         }
     }
 }

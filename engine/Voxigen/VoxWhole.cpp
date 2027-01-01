@@ -926,7 +926,11 @@ namespace voxigen
             }
             if (pulled) does = straight(m_pulls[p] * fromVector(asVector(straight(back(m_pulls[p]) * does)) * FOLLOWS));
             if (slow) m_pulls[p] = does;
-            r.joints[p].aim = straight(home * does * away);
+            // GLIDE: the aim goes there evenly until the next thought, and what steadies a joint doesn't hold that back
+            static const double GLIDE = std::getenv("GLIDE") ? std::atof(std::getenv("GLIDE")) : 0;
+            const Quat next = straight(home * does * away);
+            if (GLIDE > 0 && pulled) r.joints[p].glides = asVector(straight(back(r.joints[p].aim) * next)) * (1.0 / (FRAMES * 14)), r.joints[p].knows = GLIDE - 1;
+            else r.joints[p].aim = next, r.joints[p].glides = {};
         }
         if (m_born && !m_caught) // Where on the ground it happens doesn't matter to them, only how
         {

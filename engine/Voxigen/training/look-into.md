@@ -491,3 +491,9 @@ A word for an intent is a switch somebody else could turn: play becomes work and
 - Goals decide how much effort to spend and how well: hang out, exercise (waste it on purpose), get somewhere, be on time, get something to eat. Simple dials below them: how soon, how much to spend. Talking matters once there are goals.
 - Found: he stood 50 cm wide, as only front to back was asked for. Asked for both: 4.2 apart (somebody in the recording 3.6), 200 of 200, standing burns 1.3 W/kg (2.4 before, 3.3 with the first stop).
 - Single muscles tire (Nathan): legs far apart is no pain but the thighs give; then the rest makes up for it, and that burns even more. They get sore. To build: for each joint a store; how hard it pulls next to what it can, to the power 2.5, over 10 s, drains it (all out for 10 s, half for a minute, a fifth for ten minutes); rest fills it over minutes; what is empty is weaker, and he feels it.
+
+## Why his walk tired him out (New Year's night)
+- Stores: three for each joint, after Xia and Frey-Law 2008, Frey-Law, Looft and Heitsman 2012 (VoxStores.hpp). Strongest twists (Nm/kg) are rough. Soreness is there as well (from braking, unaccustomed, comes a day later), its amounts are guesses, nothing uses it yet.
+- Walking wore him out in 157 s. Counted wrong at first: the spring of a joint and what steadies it work against each other, and only the spring was counted. The net: 2.45 W/kg of work, not 4.7. So about three times too much, not five.
+- Tried: nerves half as quick to change: -10%. Aims that glide (GLIDE): worse. Not trembling.
+- It is pushing against himself: the recording wants the head 38 degrees back where the neck ends at 26 (0.62 Nm/kg for what its weight needs 0.02 of), and the right arm is pressed into his side (0.95 for 0.02). Taken out all at once he falls, as he had learned to walk with it. 0.3 of it: a fall every 112 s. So: 0.6 of it and practice on top, with work and holding counted rightly.

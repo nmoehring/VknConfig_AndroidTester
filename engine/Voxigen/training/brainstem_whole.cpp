@@ -100,7 +100,8 @@ struct Life
             for (const auto &j : b.rig().joints) burnt[0] += j.worked, burnt[1] += j.slowed, burnt[2] += j.held;
             // Watts for a kilogram: muscles turn about a quarter into work, braking and holding cost something too
             static const double ECON = std::getenv("ECON") ? std::atof(std::getenv("ECON")) : 0;
-            const double watts = (burnt[0] / 0.25 + burnt[1] / 1.2 + 0.25 * burnt[2]) / (b.rig().mass() * 13.7 * 13.7 * Whole::TICK);
+            static const double HOLDS_ = std::getenv("HOLDS") ? std::atof(std::getenv("HOLDS")) : 0.25;
+            const double watts = (burnt[0] / 0.25 + burnt[1] / 1.2 + HOLDS_ * burnt[2]) / (b.rig().mass() * 13.7 * 13.7 * Whole::TICK);
             const bool falls = !(b.rig().parts[0].at.y >= k.high[static_cast<size_t>(k.after(at))] - 4 + (deep > 0 ? std::min(b.rig().ground(b.rig().parts[0].at.x, b.rig().parts[0].at.z), since > 0 && kind == 0 ? -low : 9.0) : 0));
             double off = 0, jolt = 0;
             for (int q = 0; q < 6; ++q) off += x[static_cast<size_t>(q)] * x[static_cast<size_t>(q)];
