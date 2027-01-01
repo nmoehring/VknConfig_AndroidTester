@@ -8,6 +8,11 @@ em++ -std=c++20 -O3 -fwasm-exceptions -I"$ENGINE" voxigen_web.cpp "$ENGINE"/Voxi
   "$ENGINE"/Voxigen/VoxRig.cpp "$ENGINE"/Voxigen/VoxJoints.cpp "$ENGINE"/Voxigen/VoxShell.cpp "$ENGINE"/Voxigen/VoxPerson.cpp "$ENGINE"/Voxigen/VoxMind.cpp "$ENGINE"/Voxigen/VoxRecipe.cpp "$ENGINE"/Voxigen/VoxRuin.cpp "$ENGINE"/Voxigen/VoxGrove.cpp "$ENGINE"/Voxigen/VoxWorkshop.cpp "$ENGINE"/Voxigen/VoxBuild.cpp "$ENGINE"/Voxigen/VoxMotion.cpp "$ENGINE"/Voxigen/VoxPosing.cpp "$ENGINE"/Voxigen/VoxFollow.cpp "$ENGINE"/Voxigen/VoxFolk.cpp "$ENGINE"/Voxigen/VoxField.cpp \
     -sMODULARIZE=1 -sEXPORT_NAME=Voxigen -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker \
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32,HEAP32,HEAPF32 -o voxigen.js
+# The whole body that learns, for browsers that can do four sums at once
+V="$ENGINE"/Voxigen
+em++ -std=c++20 -O3 -msimd128 -ffast-math -fwasm-exceptions -I"$ENGINE" body_web.cpp "$V"/VoxSchool.cpp "$V"/VoxWhole.cpp "$V"/VoxInner.cpp "$V"/VoxFlock.cpp "$V"/VoxFollow.cpp "$V"/VoxMotion.cpp "$V"/VoxPosing.cpp "$V"/VoxRig.cpp "$V"/VoxJoints.cpp \
+    "$V"/VoxShell.cpp "$V"/VoxDag.cpp "$V"/VoxGrowth.cpp "$V"/VoxMesh.cpp "$V"/VoxLand.cpp "$V"/VoxSculpt.cpp "$V"/VoxAlgebra.cpp "$V"/VoxWalker.cpp "$V"/VoxPerson.cpp "$V"/VoxMind.cpp "$V"/VoxRecipe.cpp "$V"/VoxRuin.cpp "$V"/VoxGrove.cpp "$V"/VoxWorkshop.cpp "$V"/VoxBuild.cpp "$V"/VoxFolk.cpp "$V"/VoxField.cpp \
+    -sMODULARIZE=1 -sEXPORT_NAME=Learner -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sTOTAL_STACK=2097152 -sENVIRONMENT=web,worker -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPF32,HEAPF64 -o body.js
 # The places that come with it, and the guide to writing one
 python3 - "$ENGINE/Voxigen/recipes" > recipes.js <<'PY'
 import json, sys

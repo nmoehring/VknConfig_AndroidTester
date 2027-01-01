@@ -88,6 +88,11 @@ namespace voxigen
         std::string learns(Kind kind);
         /// To look at: it lives on and on, and begins again when it has fallen
         void shows(int thoughts);
+        /// What to draw: for each piece where it is and how it is turned (7 numbers), and then the ground around it, GROUND by GROUND: how high, and which
+        /// of two colours its square has. The ground is ACROSS pieces' voxels wide
+        static constexpr int GROUND = 64;
+        static constexpr double ACROSS = 96;
+        std::vector<float> picture() const;
         struct Seen { double lasted{0}, far{0}; int falls{0}; double surprise{0}; } seen;
 
     private:

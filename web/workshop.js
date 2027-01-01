@@ -1603,5 +1603,6 @@ onmessage = async ({ data }) => {
     });
   }
 
-  return { panel, convert, materialRow, grown: grow, practiceOf, part, bones, joints, reach, grab, drag, drop, moves, motions, nerves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
+  const school = makeSchool({ host, panel, E, putText, words, back: () => { lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet(); back(); host.frame(shown(), bench.levels); host.returns?.(); } });
+  return { school: () => school.open(), panel, convert, materialRow, grown: grow, practiceOf, part, bones, joints, reach, grab, drag, drop, moves, motions, nerves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
 }

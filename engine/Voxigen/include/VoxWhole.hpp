@@ -107,6 +107,7 @@ namespace voxigen
         double tips() const;    ///< How far its weight will soon be from where the motion has it: where it is, and where that is going
         double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
         std::string why() const; ///< What is off, in words
+        std::vector<Rig::Pose> drawn(double half, double low) const { return m_as.drawn(half, low); } ///< Where each piece of the puppet is now, for Puppet::drawn
         double pain() const { return m_pain; }
         double tense(size_t limb) const { return m_tenses[limb]; }
         double works(size_t limb) const;                     ///< How much of its strength a limb is using, from 0 to 1

@@ -819,7 +819,7 @@ namespace voxigen
         std::vector<float> held = x;
         for (float &q : held) q = std::clamp(q, -6.0f, 6.0f);
         const float S2 = static_cast<float>(2 * m_set.tremble * m_set.tremble), G = static_cast<float>(m_set.ahead), LAM = 0.95f;
-        constexpr int SOME = 1024;
+        constexpr int SOME = 1024, FEW = 256; // A phone sees less at once, so it learns from fewer at a time
         Layers a;
         std::vector<float> thought(count), was(count * O), chance(count), adv(count), back_(count);
         for (size_t f = 0; f < count; f += SOME)
@@ -849,9 +849,9 @@ namespace voxigen
         for (int e = 0; e < (t.round == 0 ? 16 : 6); ++e)
         {
             std::shuffle(order.begin(), order.end(), t.r);
-            for (size_t f = 0; f + 64 <= count; f += SOME)
+            for (size_t f = 0; f + 64 <= count; f += FEW)
             {
-                const int rows = static_cast<int>(std::min<size_t>(SOME, count - f));
+                const int rows = static_cast<int>(std::min<size_t>(FEW, count - f));
                 some.resize(static_cast<size_t>(rows) * I);
                 for (int r = 0; r < rows; ++r) std::copy_n(&held[order[f + static_cast<size_t>(r)] * I], I, &some[static_cast<size_t>(r) * I]);
                 forward(v, some.data(), rows, a);
@@ -884,6 +884,24 @@ namespace voxigen
         for (float q : was) says += q * q;
         said << "round " << t.round << " stays " << 100 * (1 - falls / std::max(1.0, lives)) << " every " << static_cast<double>(count) * Whole::TICK / std::max(1.0, falls) << " good " << mean / static_cast<double>(count) << " adds " << std::sqrt(says / static_cast<double>(was.size())) << " moments " << count;
         return said.str();
+    }
+    std::vector<float> School::picture() const
+    {
+        static const Puppet who = Puppet::whole(3);
+        const double half = who.pieces().empty() ? 0 : static_cast<double>(who.pieces()[0].size()) / 2;
+        std::vector<float> out;
+        for (const Rig::Pose &p : m_body->drawn(half, who.low())) for (double v : {p.at.x, p.at.y, p.at.z, p.turn.w, p.turn.x, p.turn.y, p.turn.z}) out.push_back(static_cast<float>(v));
+        const Rig &r = m_body->rig();
+        const Vec3 h = r.parts[0].at;
+        const double k = m_body->scale(), under = r.ground(h.x, h.z);
+        for (int z = 0; z < GROUND; ++z) for (int x = 0; x < GROUND; ++x)
+        {
+            const double gx = h.x + ((x + 0.5) / GROUND - 0.5) * ACROSS * k, gz = h.z + ((z + 0.5) / GROUND - 0.5) * ACROSS * k;
+            const Vec3 w = m_life ? m_life->world.out({gx, 0, gz}) : Vec3{gx, 0, gz};
+            out.push_back(static_cast<float>((r.ground(gx, gz) - under) / k));
+            out.push_back(static_cast<float>((static_cast<int>(std::floor(w.x / 6)) + static_cast<int>(std::floor(w.z / 6))) & 1));
+        }
+        return out;
     }
     void School::shows(int thoughts)
     {

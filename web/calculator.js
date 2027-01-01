@@ -587,6 +587,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (!big) return;
     if (!bench.names) { workshop.person(); Object.assign(bench, { person: true, motions: [], saved: true }); keepBench(); }
     animating = from;
+    if (name === 'school') { tell(['どこから始めるかは自由です。', 'Begin wherever you like.']); return workshop.school(); }
     tell(name === 'nerves' ? ['神経を選んで、この体で試せます。', 'Choose some, and see them in this body.'] : ['動きを選ぶと、この体がやって見せます。', 'Choose one, and this body shows it.']);
     if (name === 'nerves') workshop.nerves(); else workshop.motions();
   }
@@ -1447,7 +1448,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     worldwords: { up: 'library', name: ['世界の言葉', 'Worlds, in words'], get items() { return ['blankworld', ...texts(isWorld)]; } },
     programs: { up: 'library', name: ['プログラム', 'Programs, in words'], get items() { return ['blank', ...texts((t, id) => !isWorld(t) && !Object.hasOwn(MOTIONS, id))]; } },
     starts: { name: ['どの塊から始めますか', 'Start from which block?'], items: Object.keys(STARTS) },
-    animate: { up: 'main', name: ['動かす', 'Animate'], get items() { const others = shelf.items.some(t => !isCharacter(t)); return ['motions', 'nerves', 'person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.filter(isCharacter).map(t => t.id), ...(others ? ['bodies'] : [])]; } },
+    animate: { up: 'main', name: ['動かす', 'Animate'], get items() { const others = shelf.items.some(t => !isCharacter(t)); return ['school', 'motions', 'nerves', 'person', ...(bench.words?.length > 1 && !(bench.id && shelf.items.some(t => t.id === bench.id)) ? ['thisone'] : []), ...shelf.items.filter(isCharacter).map(t => t.id), ...(others ? ['bodies'] : [])]; } },
     bodies: { up: 'animate', name: ['どの模型を動かしますか', 'Animate which model?'], get items() { return shelf.items.filter(t => !isCharacter(t)).map(t => t.id); } },
     develop: { up: 'main', name: ['世界を作る', 'Develop a world'], get items() { return ['newland', ...texts(isWorld).filter(k => !Object.hasOwn(TRAINING, k)), 'landgrounds']; } },
     landgrounds: { up: 'develop', name: ['練習場', 'Practice grounds'], items: Object.keys(TRAINING) },
@@ -1467,7 +1468,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     parts: ['育てる', 'そだてる', 'grow'], import: ['読み込む', 'よみこむ', 'import'], cut: ['切る', 'きる', 'cut'], join: ['足す', 'たす', 'join'], pieces: ['部品', 'ぶひん', 'pieces'], own: ['ルール', 'るーる', 'own rule'], bones: ['骨', 'ほね', 'bones'], moves: ['動き', 'うごき', 'motions'], inwords: ['言葉', 'ことば', 'words'], morphs: ['変形', 'へんけい', 'morph'],
     stairs: ['階段', 'かいだん', 'stairs'], spiral: ['螺旋階段', 'らせん', 'spiral'], wall: ['壁', 'かべ', 'wall'], roof: ['屋根', 'やね', 'roof'], dome: ['ドーム', 'どーむ', 'dome'], table: ['机と椅子', 'つくえ', 'table'], tree: ['木', 'き', 'tree']
   });
-  Object.assign(places, { animate: ['動かす', 'うごかす', 'animate'], develop: ['世界作り', 'せかいづくり', 'develop'], thisone: ['今の作品', 'いまのさくひん', 'this one'], newland: ['新天地', 'しんてんち', 'new land'] });
+  Object.assign(places, { school: ['教室', 'きょうしつ', 'teach a body'], animate: ['動かす', 'うごかす', 'animate'], develop: ['世界作り', 'せかいづくり', 'develop'], thisone: ['今の作品', 'いまのさくひん', 'this one'], newland: ['新天地', 'しんてんち', 'new land'] });
   for (const k in TRAINING) places[k] = three(titled(TRAINING[k]));
   for (const k in MOTIONS) places[k] = three(titled(MOTIONS[k]));
   for (const k in STARTS) places[k] = STARTS[k][2];
@@ -1495,7 +1496,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   const FOLDERS = ['worlds', 'grounds', 'library', 'characters', 'models', 'motions', 'nerves', 'worldwords', 'programs', 'animate', 'bodies', 'develop', 'landgrounds'];
   function pickItem(name) {
     spoken = false;
-    if (name === 'motions' || name === 'nerves') return folder(name);
+    if (name === 'motions' || name === 'nerves' || name === 'school') return folder(name);
     if (FOLDERS.includes(name)) return openMenu(true, name);
     if (menuPage === 'models') return open(name);
     if (menuPage === 'starts') return begin(name);
@@ -1707,6 +1708,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   icon.blankworld = icon.blank;
   icon.moves = '<path d="M20 3h7v7h-7z" fill="#e0a07c"/><path d="M14 11h11v4h7v4H22v5l7 5-3 4-9-6v-8l-6 5-3-3z" fill="#c9527f"/><path d="M17 25l3 3-7 8H7v-4h4z" fill="#8e2453"/><path d="M2 8h8v3H2zm-1 7h6v3H1z" fill="#3fb6b0"/>';
   icon.animate = icon.motions = icon.moves;
+  icon.school = '<path d="M3 5h34v22H3z" fill="#8e5a3c"/><path d="M6 8h28v16H6z" fill="#2f6b55"/><path d="M14 10h4v4h-4zm-2 5h8v4h-3v4h-2v-4h-3z" fill="#fff1ea"/><path d="M23 12h8v2h-8zm0 4h6v2h-6zm0 4h8v2h-8z" fill="#ffd66b"/><path d="M8 27h3v9H8zm21 0h3v9h-3z" fill="#6b4030"/>';
   icon.nerves = '<path d="M20 20 7 8m13 12L33 7M20 20 5 27m15-7 14 9M20 20l-3 15M7 8 3 13m4-5V3m26 4 4 5M34 29l1 6" stroke="#c9527f" stroke-width="2.500" fill="none"/><path d="M14 14h12v12H14z" fill="#e8779c"/><path d="M18 18h4v4h-4z" fill="#fff1ea"/><path d="M5 6h4v4H5zm26-1h4v4h-4zM3 25h4v4H3zm29 2h4v4h-4zM15 33h4v4h-4z" fill="#ffd66b"/>';
   icon.characters = '<path d="M24 5h7v7h-7z" fill="#c98f63"/><path d="M21 13h13v11H21z" fill="#3fb6b0"/><path d="M22 24h5v11h-5zm6 0h5v11h-5z" fill="#6b4030"/><path d="M9 7h8v8H9z" fill="#e0a07c"/><path d="M7 4h12v3H7z" fill="#8e2453"/><path d="M6 16h14v11H6z" fill="#b8365a"/><path d="M7 27h5v10H7zm7 0h5v10h-5z" fill="#3d5a94"/>';
   icon.models = icon.bodies = '<path d="M3 17h34v3H3zm0 17h34v3H3z" fill="#6b4030"/><path d="M6 8h9v9H6z" fill="#ffa9c0"/><path d="M20 5h7v12h-7z" fill="#3fb6b0"/><path d="M30 11h5v6h-5z" fill="#f2a93b"/><path d="M9 25h12v9H9z" fill="#b8365a"/><path d="M26 23h8v11h-8z" fill="#ffd66b"/>';
