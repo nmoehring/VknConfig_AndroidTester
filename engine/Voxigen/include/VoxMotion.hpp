@@ -200,6 +200,7 @@ namespace voxigen
         const std::vector<VoxDag> &pieces() const { return m_pieces; }
         const std::vector<std::string> &names() const { return m_names; }
         const std::vector<Joint> &joints() const { return m_joints; }
+        size_t mark() const { return m_mark; } ///< The same for copies of it, and for nobody else
         Vec3 center(int piece) const { return m_centers[static_cast<size_t>(piece)]; }
 
         /// Which bone of the motion a piece follows, or -1 if it stays as it is on the one above it
@@ -241,6 +242,7 @@ namespace voxigen
         std::vector<std::array<int, 6>> m_boxes;
         Quat m_facing;
         double m_height{1}, m_low{0};
+        size_t m_mark{0};
         bool m_newer{false}; ///< With bones that were chosen: shoulders go along with arms, and every piece of the back follows its own
     };
 }

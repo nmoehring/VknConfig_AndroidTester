@@ -228,6 +228,8 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     const at = engine._vox_words_of(1) >> 2;
     return engine.HEAPU32.slice(at, at + engine._vox_word_count());
   }
+  // A body that moves, from its pieces, as the engine left it (see vox_body)
+  const body = (levels, fine = 0) => { view.cube = null; view.setBody(engine, levels, fine, state.style); };
   const look = (words, levels, fine = bench.fine) => { view.cube = shaving.shown(levels - fine); view.setTree(words, levels, palette(), jelly({}), fine); view.draw(); };
   const refresh = () => look(together(), bench.levels);
   // After an edit: show it, and keep a copy in this browser in case the page closes. same says that the
@@ -486,7 +488,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     pick(then) { const input = $('motionfiles'); input.value = ''; input.onchange = () => { const files = [...input.files]; if (files.length) then(files); }; input.click(); }
   });
   const workshop = makeWorkshop({
-    bench, maker, snapshot, edited, refresh, look, activate, colorOf: i => colorOf(i), copy: (...a) => copy(...a), tell: m => tell(m),
+    bench, maker, snapshot, edited, refresh, look, body, activate, colorOf: i => colorOf(i), copy: (...a) => copy(...a), tell: m => tell(m),
     get engine() { return engine; }, get english() { return state.english; },
     materials: NAMES, get names() { return MATERIAL_WORDS; },
     put(words, levels) { load({ words, levels }); bench.words = words; bench.levels = levels; }, // Then edited() shows it
@@ -610,12 +612,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     tell(['図書館から捨てました。', 'Gone from the library.']);
   }
 
-  let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, retro: 1, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
+  let state = { program: 'cake', english: false, own: {}, pins: ['crystal', 'rule', 'life', 'sand', ...Object.keys(RECIPES)], light: 0, fog: 0, motion: 0, detail: 0, buzz: 1, move: 0, intro: 0, style: 1, each: 0, f: EXAMPLES[0], by: 0, reach: 1, filled: 0 }; // intro: asked for, even where the phone wants less motion
   let world = null, walking = false, big = false; // Whether a game, or the creator, has the whole window
   const building = () => state.program === 'make' && !walking && !!view; // Not until there is something to build with
   let caret = 0, chosen = null, lastRewrite = null; // Where typing goes, which part is chosen, and the last ∂ or ∫
   let typed = '', setting = false, took = 0, past = [], engine = null, view = null, message = ['準備中です。', 'Getting ready.'];
-  const numeric = ['light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'retro', 'by', 'reach', 'filled'];
+  const numeric = ['light', 'fog', 'motion', 'detail', 'buzz', 'move', 'intro', 'style', 'each', 'by', 'reach', 'filled'];
 
   // --- remembering between visits, and across an update of the page
   function restore(saved) {
@@ -624,8 +626,9 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     if (saved.own && typeof saved.own === 'object') for (const [id, own] of Object.entries(saved.own)) if (textOf(id) && own) state.own[id] = Object.fromEntries(Object.entries(own).filter(([k, v]) => /^[a-z_]\w*$/.test(k) && Number.isInteger(v)));
     if (Array.isArray(saved.pins)) state.pins = saved.pins.filter(p => typeof p === 'string');
     else state.pins.push(...written_.map(w => w.id));
-    const limits = { light: 4, fog: 3, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, retro: 1, by: 1, reach: 4, filled: 2 };
+    const limits = { light: 4, fog: 3, motion: 2, detail: 1, buzz: 1, move: 2, intro: 1, style: STYLES.length - 1, each: 1, by: 1, reach: 4, filled: 2 };
     for (const k of numeric) if (Number.isInteger(saved[k]) && saved[k] >= 0 && saved[k] <= (limits[k] ?? 255)) state[k] = saved[k];
+    if (saved.style === undefined && saved.retro === 0) state.style = 0; // From when there were two
     if (saved.intro === undefined) state.intro = 1; // From before there was a choice, when it was asked for
     if (typeof saved.f === 'string' && /^[\dxzSlog()[\]|+*^-]{1,2000}$/.test(saved.f)) state.f = saved.f;
     if (['graph', 'make'].includes(saved.program) || textOf(saved.program) && !isWorld(textOf(saved.program)) && !isMotion(textOf(saved.program))) state.program = saved.program;
@@ -667,7 +670,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     $('rules').textContent = walking && world.place ? developer.on ? developer.clock() : '' : (walking ? cakeNow().slice(0, 3) : p.numbers(state)).join(' ');
     if (building()) $('rules').append(...(maker.mirror ? [Object.assign(document.createElement('span'), { textContent: state.english ? 'mirror' : '左右' })] : []), Object.assign(document.createElement('span'), { textContent: `${maker.material} `, className: 'chip' }), Object.assign(document.createElement('i'), { style: `background:${colorOf(maker.material)}` }));
     const on = setting ? -1 : walking && developer.on ? developer.lit() : walking ? (ownKeys?.() ?? []).flatMap((k, i) => k?.[2] ? [i] : []) : p.on(state);
-    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion']] : p.soft;
+    const soft = walking && game === 'legs' && world.legs.length ? legKeys() : walking && world.place ? placeKeys() : walking ? [...Object.keys(outside).map(k => outside[k][state[k]]), ['終わる', 'おわる', 'done']] : setting ? [state.buzz ? ['振動', 'しんどう', 'buzz on'] : ['静か', 'しずか', 'buzz off'], still.matches ? ['静止', 'せいし', 'still'] : ['動く', 'うごく', 'motion'], STYLES[state.style][1], state.each ? ['各自', 'かくじ', 'own styles'] : ['同じ', 'おなじ', 'one style']] : p.soft;
     $('soft').replaceChildren(...soft.map((w, i) => Object.assign(document.createElement('button'), { textContent: state.english ? w[2] : w[0], className: i === on || on.includes?.(i) ? 'on' : '', tabIndex: walking || big ? 0 : -1, disabled: !w[0], onclick: e => press(`f${i}`, w[3] === 1 && e.detail ? e.offsetX < e.currentTarget.clientWidth / 2 ? -1 : 1 : 0) })));
     $('soft').toggleAttribute('inert', !walking && !big);
     $('expand').hidden = !building() || big;
@@ -693,13 +696,13 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   // The buttons of a full window. They belong to what is being done, not to the calculator.
   const extras = {
     ball: ['鉄球', 'てっきゅう', 'ball'], tags: ['気持ち', 'きもち', 'minds'], turn: ['横', 'よこ', 'turn'], done: ['終わる', 'おわる', 'done'], undo: ['戻る', 'もどる', 'undo'], save: ['保存', 'ほぞん', 'save'],
-    draw: ['計測', 'けいそく', 'measure'], pixel: ['ドット', 'どっと', 'pixels'], 'par': ['左右', 'さゆう', 'mirror'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
+    draw: ['計測', 'けいそく', 'measure'], pixel: ['描き方', 'かきかた', 'style'], 'par': ['左右', 'さゆう', 'mirror'], '−': ['−', '', '−'], '+': ['+', '', '+'], del: ['捨てる', 'すてる', 'discard']
   };
   let throwing = false; // Whether a tap in a world throws an iron ball
   function drawTools() {
     const upright = innerHeight > innerWidth; // Turning the phone does the same as the button
     const names = walking ? [...(world?.place && !developer.on ? ['ball', ...(world.people.length ? ['tags'] : [])] : []), 'pixel', '−', '+', ...(upright ? ['turn'] : []), 'done'] : big ? ['undo', 'save', 'par', ...(bench.id ? ['del'] : []), ...(upright ? ['turn'] : []), 'done'] : [];
-    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (world.retro ? ['なめらか', '', 'smooth'] : ['ドット', '', 'pixels'])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror || n === 'ball' && throwing || n === 'tags' && world.tags ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
+    $('tools').replaceChildren(...names.map(n => { const b = Object.assign(document.createElement('button'), { textContent: n === 'done' ? '' : n === 'pixel' ? (world.each ? ['各自', '', 'own styles'] : STYLES[world.style][1])[state.english ? 2 : 0] : extras[n][state.english ? 2 : 0], className: n === 'par' && maker.mirror || n === 'ball' && throwing || n === 'tags' && world.tags ? 'on' : '', onclick: () => press(n) }); if (n === 'done') b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2h2v6H2V6h4zm6 0h2v4h4v2h-6zM2 12h6v6H6v-4H2zm10 0h6v2h-4v4h-2z"/></svg>'; b.setAttribute('aria-label', n === 'done' ? '全画面を終わる, leave full screen' : `${extras[n][0]}, ${extras[n][2]}`); return b; }));
     if (!big) return $('paints').replaceChildren();
     if ($('paints').children.length !== NAMES.length - 1) $('paints').replaceChildren(...NAMES.slice(1).map((n, i) => { const b = Object.assign(document.createElement('button'), { onclick: () => choose(i + 1) }); b.style.background = colorOf(i + 1); b.setAttribute('aria-label', `${n[0]}, ${n[1]}`); return b; }));
     [...$('paints').children].forEach((b, i) => b.classList.toggle('on', i + 1 === maker.material));
@@ -771,9 +774,11 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
 
   // --- settings
   function useLook(p) { view.shape = Math.max(0, SHAPES.indexOf(p.text ? running?.about?.look?.shape : 'cubes')); }
-  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1とF2で変えます。「戻る」で終わり。', 'F1 and F2. Back when done.']); labels(); }
+  function openSettings() { setting = true; typed = ''; openMenu(false); tell(['F1〜F4で変えます。F3は描き方です。', 'F1 to F4. F3 is the drawing style.']); labels(); }
   function change(i) {
     if (i === 0) { state.buzz ^= 1; keep(); buzz('key'); return tell(state.buzz ? ['ボタンが少し震えます。', 'Buttons give a small tick.'] : ['震えません。', 'Buttons stay still.']); }
+    if (i === 2) { state.style = (state.style + 1) % STYLES.length; keep(); labels(); return tell(STYLES[state.style][2]); }
+    if (i === 3) { state.each ^= 1; keep(); labels(); return tell(state.each ? ['人はそれぞれ自分の描き方です。', 'Everybody has a style of their own.'] : ['人も世界と同じ描き方です。', 'People look like their world.']); }
     if (i !== 1) return;
     state.move = still.matches ? 1 : 2;
     keep();
@@ -1370,7 +1375,10 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
   function useOutside() {
     const look = world.place ? { ...world.place.about.look, ...visit } : null;
     for (const k in outside) world[k] = look ? look[k] ?? outside[k][0][3] : outside[k][state[k]][3];
-    world.retro = look?.pixels ? look.pixels === 'on' : !!state.retro;
+    // How it is drawn: what was chosen just now, or what the world says, or what the settings say
+    world.style = STYLE[look?.style ?? (look?.pixels ? look.pixels === 'on' ? 'pixels' : 'voxels' : '')] ?? state.style;
+    world.each = look?.people ? look.people === 'own' : !!state.each;
+    world.styles = look && !visit.style ? Object.fromEntries(['manager', 'trucker', 'student', 'cowboy', 'model'].filter(k => look[k]).map(k => [k, STYLE[look[k]]])) : {};
   }
   const lightNow = () => outside.light.find(l => l[3] === world.light) ?? outside.light[0];
   let quiet = 0;
@@ -1634,7 +1642,12 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
       if (key === 'draw') return outsideKey(5);
       if (key === 'ball') { throwing = !throwing; tell(throwing ? ['触った所に鉄球を投げます。', 'Tap anything to throw an iron ball at it.'] : ['手で押します。', 'Taps push again.']); return labels(); }
       if (key === 'tags') { world.tags = !world.tags; world.english = state.english; return drawTools(); }
-      if (key === 'pixel') { if (world.place) visit.pixels = world.retro ? 'off' : 'on'; if (!world.place?.about.look?.pixels) state.retro = +!world.retro; useOutside(); keep(); return labels(); }
+      if (key === 'pixel') { // The next style, and after the last one everybody has one of their own, if there is anybody
+        const next = world.each ? 0 : world.style + 1, each = next === STYLES.length && world.place && (world.people.length || world.place.build), style = next % STYLES.length, says = world.place?.about.look ?? {};
+        if (world.place) Object.assign(visit, { people: each ? 'own' : 'same', style: each ? STYLES[world.style][0] : STYLES[style][0] });
+        if (!world.place || !says.style && !says.pixels && !says.people) { if (!each) state.style = style; state.each = +!!each; }
+        useOutside(); keep(); quiet = performance.now() + 3000; tell(each ? ['みんな、自分の描き方です。', 'Everyone in a style of their own.'] : STYLES[style][2]); return labels();
+      }
       if (key === '+' || key === '−') { world.zoom = Math.min(12, Math.max(1, world.zoom * (key === '+' ? 1.5 : 1 / 1.5))); quiet = performance.now() + 2500; return tell([`望遠鏡 ${world.zoom.toFixed(1)}倍`, `Telescope ×${world.zoom.toFixed(1)}`]); }
       if (key === 'home') { world.home(); return tell(['全体です。', 'Back to the cake.']); }
       if (!['up', 'down', 'left', 'right'].includes(key)) { quiet = performance.now() + 2500; tell(['今は歩いています。', 'You are out walking.']); }
@@ -1961,7 +1974,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     caret = typed.length;
     try {
       labels();
-      const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; if (setting) timed(); });
+      const v = makeView(canvas, lost => tell(lost ? ['画面が切れました。', 'The screen went out.'] : ['戻りました。', 'Back.']), ms => { took = ms; });
       if (!v) { document.body.classList.remove('arriving'); return tell(['WebGL 2 が必要です。', 'This needs WebGL 2.']); }
       const mark = name => performance.mark('graphilator: ' + name);
       engine = await engineComing;

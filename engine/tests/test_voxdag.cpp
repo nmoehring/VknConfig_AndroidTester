@@ -254,6 +254,34 @@ TEST(VoxMeshTest, JoinsAFlatSideIntoOneRectangle)
     EXPECT_TRUE(meshTree(VoxDag{4}).empty());
 }
 
+// Corners that can move: the same surface, flat where it is flat, and the same corner for all who share it
+TEST(VoxMeshTest, SoftMeshesHaveTheSameSurfaceAndAgreeOnCorners)
+{
+    VoxDag ball{5}, block{4};
+    ball.build([](uint32_t x, uint32_t y, uint32_t z) -> Material { const double a = x - 15.5, b = y - 15.5, c = z - 15.5; return a * a + b * b + c * c < 150 ? 3 : 0; });
+    block.build([](uint32_t x, uint32_t y, uint32_t z) -> Material { return x > 2 && x < 13 && y > 2 && y < 13 && z > 2 && z < 13 ? 3 : 0; });
+    const auto size = [](const std::vector<MeshVertex> &mesh)
+    {
+        int sum{0};
+        for (size_t i = 0; i < mesh.size(); i += 4) sum += (std::abs(mesh[i].x - mesh[i + 2].x) + (mesh[i].face < 2)) * (std::abs(mesh[i].y - mesh[i + 2].y) + (mesh[i].face / 2 == 1)) * (std::abs(mesh[i].z - mesh[i + 2].z) + (mesh[i].face > 3));
+        return sum;
+    };
+    const auto plain = meshTree(ball);
+    softMeshes(true);
+    const auto soft = meshTree(ball), cube = meshTree(block);
+    softMeshes(false);
+    EXPECT_EQ(size(plain), size(soft));
+    for (const auto &v : plain) EXPECT_EQ(v.soft[0], 0);
+    std::map<std::array<int, 3>, std::array<int, 3>> known;
+    for (const auto &v : soft)
+    {
+        EXPECT_NE(v.soft[0], 0);
+        const auto [it, fresh] = known.insert({{v.x, v.y, v.z}, {v.soft[0], v.soft[1], v.soft[2]}});
+        EXPECT_EQ(it->second, (std::array<int, 3>{v.soft[0], v.soft[1], v.soft[2]}));
+    }
+    EXPECT_LT(cube.size() / 4, 6u * 100u); // The middle of each side is joined
+}
+
 TEST(VoxLandTest, PiecesFitTogetherAndEmptySpaceIsFree)
 {
     Land land{{30, 90, 170, 1, 3}};

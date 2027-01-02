@@ -124,7 +124,7 @@ onmessage = async ({ data: d }) => {
       return r;
     };
     (async () => {
-      const many = Math.max(2, Math.min(7, (navigator.hardwareConcurrency || 4) - (on.light() ? 0 : 1)));
+      const many = Math.max(2, Math.min(7, (navigator.hardwareConcurrency || 4) - (on.light() ? 0 : 2)));
       all = await team(many);
       for (S.step = 0; S.step < steps.length && !S.over; ++S.step) {
         const s = { ...steps[S.step] }, kind = KINDS.indexOf(s.kind), began = performance.now(), done = () => s.kind === 'practise' ? (performance.now() - began) / 60000 / s.minutes : S.round / s.rounds;
@@ -189,7 +189,7 @@ onmessage = async ({ data: d }) => {
     const to = E()._vox_learner(n) >> 2;
     E().HEAPF32.set(m.HEAPF32.subarray(at, at + n), to);
     if (!E()._vox_learner_show(big(), 0)) return;
-    host.look(words(1), big(), 0);
+    host.body(big());
     if (!framed) { framed = true; host.frame(words(1), big()); }
     const s = m._body_seen() >> 3; seen = { lasted: m.HEAPF64[s], falls: m.HEAPF64[s + 1], surprise: m.HEAPF64[s + 2] };
   }
@@ -197,8 +197,8 @@ onmessage = async ({ data: d }) => {
     cancelAnimationFrame(looks); framed = false; wasIn = 0;
     const tick = t => {
       looks = requestAnimationFrame(tick);
-      if (document.hidden || dark() || t - wasIn < 66 || !shownMotion) return;
-      engine.m._body_shows(Math.min(6, Math.max(1, Math.round((wasIn ? t - wasIn : 66) * 0.03)))); wasIn = t;
+      if (document.hidden || dark() || t - wasIn < 30 || !shownMotion) return;
+      engine.m._body_shows(Math.min(6, Math.max(1, Math.round((wasIn ? t - wasIn : 33) * 0.03)))); wasIn = t;
       look();
     };
     looks = requestAnimationFrame(tick);
@@ -237,9 +237,9 @@ onmessage = async ({ data: d }) => {
     let about = null, began = 0, run = 0, was = 0, framed_ = false;
     const tick = t => {
       run = requestAnimationFrame(tick);
-      if (!about || t - was < 80 || document.hidden) return;
+      if (!about || t - was < 15 || document.hidden) return;
       was = t; E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big(), 0);
-      host.look(words(1), big(), 0);
+      host.body(big());
       if (!framed_) { framed_ = true; host.frame(words(1), big()); }
     };
     return {

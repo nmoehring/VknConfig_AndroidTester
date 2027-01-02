@@ -118,6 +118,7 @@ namespace voxigen
         /// How it is seen, where it says so: what, and which of its LOOKS. Everything else is up to whoever shows it.
         const std::map<std::string, std::string> &seen() const { return m_look; }
         static const std::vector<std::pair<std::string, std::vector<std::string>>> &LOOKS();
+        static const std::vector<std::string> &STYLES(); ///< The ways to draw that there are, from the plainest on
         bool lively() const; ///< Whether anything can happen in it at all
         const State &state() const { return m_state; }
         struct Happened

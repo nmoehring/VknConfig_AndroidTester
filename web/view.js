@@ -381,7 +381,7 @@ void main() {
 
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
   if (!gl) return null;
-  let program, at, texture, tree = null, programs = new Map();
+  let program, at, texture, tree = null, programs = new Map(), plain = null, bodies = null, body = false; // body: one that moves is shown, see bodies.js
 
   // Each shape of voxel is a program of its own, made when it is first wanted. One that could
   // draw them all would take a phone several times longer to get ready.
@@ -413,15 +413,19 @@ void main() {
   function setUp() {
     programs = new Map();
     compile(0);
-    gl.bindVertexArray(gl.createVertexArray());
+    plain = gl.createVertexArray();
+    gl.bindVertexArray(plain);
     texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    bodies?.setUp();
     if (tree) upload();
   }
 
   function upload() {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     const rows = Math.ceil(tree.words.length / TEX);
     const padded = new Uint32Array(rows * TEX);
     padded.set(tree.words);
@@ -433,7 +437,7 @@ void main() {
     turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1, height: 0.25,
     shape: 0, // What the shader calls shape, for a still picture
     cube: null, // { from, size, color }, in voxels of the usual size
-    draw, setTree, home, ray, project, lost: false, rough: false
+    draw, setTree, setBody, home, ray, project, lost: false, rough: false
   };
   function camera() {
     const size = 1 << tree.levels, far = 2.6 * size, target = [size / 2, view.height * size, size / 2];
@@ -460,8 +464,22 @@ void main() {
   function home(to) { Object.assign(view, { turn: Math.PI / 4, tilt: 0.56, zoom: 1, cut: 1 }, to); draw(); }
 
   function setTree(words, levels, colors, solid, fine = 0) { // fine: how many of its levels are for voxels smaller than usual
+    if (body) { body = false; gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); }
     tree = { words, levels, fine, colors: new Float32Array(colors.flat()), solid: new Float32Array(solid) };
     if (!view.lost) upload();
+    draw();
+  }
+
+  /// The body that the engine shows (see vox_body). It doesn't have to be made into a tree for that
+  const shades = new Float32Array(48 * 3);
+  function setBody(engine, levels, fine, style) {
+    if (view.lost) return;
+    if (!shades[3]) for (let i = 1; i < 48; ++i) { const c = Math.max(0, engine._vox_color(i)); shades.set([c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), i * 3); }
+    bodies ??= makeBodies(gl);
+    bodies.set(engine, levels, style);
+    tree = { words: new Uint32Array(8), levels, fine, colors: shades, solid: new Float32Array(48).fill(1) };
+    body = true;
+    clearTimeout(settle);
     draw();
   }
 
@@ -475,20 +493,28 @@ void main() {
       const gap = now - last;
       last = now;
       if (gap < 400) detail = gap > 40 ? Math.max(0.4, detail * 0.8) : gap < 20 ? Math.min(1, detail * 1.04) : detail;
+      if (body) return paintBody(detail);
       paint(detail, 1);
       clearTimeout(settle);
       settle = setTimeout(finish, 160);
     });
   }
 
+  function paintBody(scale) {
+    if (view.lost) return;
+    const sharp = Math.min(devicePixelRatio || 1, 2) * Math.max(0.5, scale), w = Math.max(1, Math.round(canvas.clientWidth * sharp)), h = Math.max(1, Math.round(canvas.clientHeight * sharp));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    bodies.paint(camera(), w, h, tree.colors, 1);
+  }
+
   // The still picture can be slow, so it is drawn in strips with room for touches between.
   function finish() {
-    if (view.lost || view.rough) return; // rough: there is something better to do than polish the picture
+    if (body || view.lost || view.rough) return; // rough: there is something better to do than polish the picture
     paint(1, 1);
     const strips = 12, h = canvas.height, pixel = new Uint8Array(4);
     let i = 0, took = 0;
     const strip = () => {
-      if (view.lost) return;
+      if (view.lost || body) return;
       const began = performance.now(), from = Math.floor(h * i / strips);
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(0, from, canvas.width, Math.floor(h * (i + 1) / strips) - from);
@@ -507,6 +533,9 @@ void main() {
     const w = Math.max(1, Math.round(canvas.clientWidth * sharp)), h = Math.max(1, Math.round(canvas.clientHeight * sharp));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
+    gl.bindVertexArray(plain);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     use(shape);
     const { size, target, eye, lens } = camera();
     gl.uniform2f(at.screen, w, h);

@@ -148,11 +148,18 @@ namespace voxigen
         const std::vector<std::string> VERBS{"kind", "map", "sprout", "live", "become", "rooms", "here", "step", "world", "turn", "let", "grow", "rule", "origin", "box", "ball", "tube", "carve", "repeat", "make", "put", "write", "end", "person", "stand", "walk", "grill", "spot", "slider", "gravity", "hour", "day", "model", "wind", "sway", "grip", "start", "look"};
     }
 
+    const std::vector<std::string> &Recipe::STYLES()
+    {
+        static const std::vector<std::string> all{"voxels", "pixels", "bits8", "bits16", "mosaic", "cells", "cartoon"};
+        return all;
+    }
     const std::vector<std::pair<std::string, std::vector<std::string>>> &Recipe::LOOKS()
     {
         static const std::vector<std::pair<std::string, std::vector<std::string>>> all{
             {"shape", {"cubes", "octahedra", "dodecahedra", "spheres", "none"}}, {"see", {"solid", "through"}}, {"fog", {"far", "near", "mist", "clear"}}, {"light", {"day", "dusk", "purple", "blue", "plain"}},
-            {"motion", {"glide", "held", "smooth"}}, {"detail", {"natural", "blocky"}}, {"pixels", {"off", "on"}}};
+            {"motion", {"glide", "held", "smooth"}}, {"detail", {"natural", "blocky"}}, {"pixels", {"off", "on"}},
+            {"style", STYLES()}, {"people", {"same", "own"}},
+            {"manager", STYLES()}, {"trucker", STYLES()}, {"student", STYLES()}, {"cowboy", STYLES()}, {"model", STYLES()}};
         return all;
     }
     const std::vector<std::string> &Recipe::materials()
@@ -1950,7 +1957,7 @@ namespace voxigen
         {
             VoxDag tree{6};
             tree.build([&](uint32_t x, uint32_t y, uint32_t z) -> Material { return static_cast<Material>(voxel(x0 + x, y0 + y, z0 + z)); });
-            return meshTree(tree, step);
+            return meshTree(tree, step, {}, true);
         }
         constexpr int M = CHUNK + 2;
         const int n = static_cast<int>(m_size), t = static_cast<int>(m_tall);

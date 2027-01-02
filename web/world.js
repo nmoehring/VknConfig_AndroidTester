@@ -4,6 +4,7 @@ function makeWorld(canvas, engine, tell) {
 precision highp float;
 layout(location = 0) in uvec4 corner;   // x, y, z in voxels, and which way the face looks
 layout(location = 1) in uint material;
+${STYLE_CORNER}
 uniform mat4 camera;
 uniform vec4 place;   // Where the object's pivot is, and its size
 uniform vec3 pivot;
@@ -12,6 +13,9 @@ uniform vec2 stretch; // Across, and up
 uniform float grow;
 out vec3 world;
 out vec3 local;
+out vec3 own;    // Its place in whatever patterns belong to, in the world's units
+out vec3 smoothed;
+flat out vec3 side;
 flat out vec3 normal;
 flat out uint kind;
 const vec3 FACES[6] = vec3[](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
@@ -19,7 +23,12 @@ vec3 spin(vec3 p) { return p + 2.0 * cross(turn.xyz, cross(turn.xyz, p) + turn.w
 void main() {
   local = vec3(corner.xyz);
   world = spin((local - pivot) * stretch.xyx) * place.w + place.xyz;
-  normal = spin(FACES[corner.w]);
+  own = still > 0.5 ? world : local * place.w;
+  side = FACES[corner.w];
+  normal = spin(side);
+  vec3 faces = side, moved = corners(local, own, 1.0, faces);
+  if (moved != local) world = spin((moved - pivot) * stretch.xyx) * place.w + place.xyz;
+  smoothed = spin(faces);
   kind = material;
   gl_Position = camera * vec4(world, 1.0);
   // Where one long edge meets several short ones, rounding can leave pinholes. Growing every
@@ -65,6 +74,9 @@ precision highp float;
 precision highp sampler2DShadow;
 in vec3 world;
 in vec3 local;
+in vec3 own;
+in vec3 smoothed;
+flat in vec3 side;
 flat in vec3 normal;
 flat in uint kind;
 uniform vec3 palette[64];
@@ -73,20 +85,21 @@ uniform vec3 dim;         // Light from the whole sky
 uniform vec4 tint;        // The colour of the hour, and how far everything takes it on
 uniform mat4 fromSun;
 uniform vec4 shade;       // Middle of the shadow map on the ground, its reach, and whether to use it
-uniform float retro;      // 1 for a few flat tones, mixed by a pattern, as on an old screen
 uniform vec2 dark;        // How dark the hour is, and whether darkness is a colour
 uniform float dot_;       // 1 when this is so far away that it is only a dark speck
 uniform float solid;      // Less than 1 for the blur behind something moving
 uniform sampler2DShadow shadows;
 out vec4 outColor;
 ${AIR}
+${STYLE_PAINT}
+vec3 spot; // Where the light is looked at. All of a pixel or a cell has the light of one place
 // How much of the sun gets here. The map holds how far each ray from the sun went before it
 // hit something. Anything further along that ray is in shadow.
 float sunlight() {
-  vec2 out_ = abs(world.xz - shade.xy) / shade.z;
+  vec2 out_ = abs(spot.xz - shade.xy) / shade.z;
   float edge = max(out_.x, out_.y);
   if (shade.w < 0.5 || edge > 1.0) return 1.0;
-  vec4 p = fromSun * vec4(world + normal * 0.35, 1.0);
+  vec4 p = fromSun * vec4(spot + normal * (style > 4 ? 0.7 : 0.35), 1.0);
   vec3 q = p.xyz * 0.5 + 0.5;
   if (any(greaterThan(abs(p.xyz), vec3(1.0)))) return 1.0;
   q.z -= 0.0006;
@@ -108,11 +121,11 @@ vec3 darken(vec3 base, float d) {
 // shadow is then wide enough to go through every colour, and a small thing's shadow never gets
 // as dark as a big one's.
 float softSunlight() {
-  vec2 out_ = abs(world.xz - shade.xy) / shade.z;
+  vec2 out_ = abs(spot.xz - shade.xy) / shade.z;
   float edge = max(out_.x, out_.y);
   if (shade.w < 0.5 || edge > 1.0) return 1.0;
   vec3 a = abs(normal.y) > 0.5 ? vec3(1, 0, 0) : vec3(0, 1, 0), b = cross(normal, a);
-  vec3 p = (fromSun * vec4(world + normal * 0.35, 1.0)).xyz * 0.5 + 0.5;
+  vec3 p = (fromSun * vec4(spot + normal * (style > 4 ? 0.7 : 0.35), 1.0)).xyz * 0.5 + 0.5;
   vec3 pa = mat3(fromSun) * a * 0.5, pb = mat3(fromSun) * b * 0.5;
   if (any(greaterThan(abs(p - 0.5), vec3(0.49)))) return 1.0;
   p.z -= 0.0006;
@@ -132,13 +145,8 @@ float lump(vec2 p) {
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 float cloudy() {
-  vec2 p = (world.xz + sun.xz / max(sun.y, 0.3) * (90.0 - world.y)) / 95.0 + vec2(clouds.x, clouds.x * 0.35);
+  vec2 p = (spot.xz + sun.xz / max(sun.y, 0.3) * (90.0 - spot.y)) / 95.0 + vec2(clouds.x, clouds.x * 0.35);
   return smoothstep(0.50, 0.66, lump(p) * 0.68 + lump(p * 2.3 + 7.0) * 0.32) * clouds.y;
-}
-float pattern() { // Bayer's, four by four
-  ivec2 p = ivec2(gl_FragCoord.xy) & 3;
-  int a = p.x ^ p.y, v = ((a & 1) << 3) | ((p.y & 1) << 2) | ((a >> 1) << 1) | (p.y >> 1);
-  return (float(v) + 0.5) / 16.0;
 }
 // Lamps. Each has a place and how far it reaches, and a colour
 uniform vec4 lamps[10];
@@ -160,13 +168,16 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
   float facing = max(dot(n, sun), 0.0);
   bool coloured = dark.y > 0.5;
   float lit = facing > 0.0 ? facing * (coloured ? softSunlight() : sunlight()) : 0.0;
+  if (style == 6) lit = 0.88 * smoothstep(0.20, 0.25, lit);
   vec3 light = dim * (0.72 + 0.28 * n.y + 0.08 * abs(n.x)) + sunColor * lit;
   vec3 toEye = eye - at;
   float far = length(toEye);
   float near_ = max(dot(n, toEye / far), 0.0) * pow(max(1.0 - far / lamp.w, 0.0), 2.0);
   light += lamp.rgb * near_;
   vec3 lamplight = burning > 0 ? lampLight(at, n) : vec3(0.0);
-  if (retro > 0.5) lamplight = floor(lamplight * 7.0 + pattern()) / 7.0;
+  if (style == 1) lamplight = floor(lamplight * 7.0 + weave) / 7.0;
+  else if (style == 6) lamplight = mix(lamplight, floor(lamplight * 3.0 + 0.5) / 3.0, 0.7);
+  else if (style > 1) lamplight = vec3(toned(lamplight.r), toned(lamplight.g), toned(lamplight.b));
   float lamped = max(lamplight.r, max(lamplight.g, lamplight.b));
   // In coloured light, things of other colours would turn black. They keep their brightness instead.
   vec3 color;
@@ -177,7 +188,7 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
     d *= mix(0.62, 1.0, smoothstep(0.0, 0.28, dark.x));
     d = mix(dark.x, 1.0, d) - 1.5 * lamp.r * near_ * step(0.01, lamp.r) - 0.25 * min(lamped, 1.0);
     d = clamp(d, 0.0, 1.0);
-    if (retro > 0.5) d = min(1.0, floor(d * 5.0 + 0.30 + 0.4 * pattern()) / 5.0);
+    d = min(1.0, toned(d));
     color = mix(darken(base, d), darken(vec3(0.02), 0.95), dot_);
     // The darker the hour, the less there is to see on things. Dusk keeps all of it. In purple what is far off runs together, and in
     // the blue of the night only shapes are left, of one colour, in front of the light that is still there far away.
@@ -191,13 +202,13 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
   } else {
     light += lamplight;
     base = mix(base, dot(base, vec3(0.30, 0.55, 0.15)) * tint.rgb * 1.5, tint.a);
-    if (retro > 0.5) light = floor(light * 5.0 + 0.30 + 0.4 * pattern()) / 5.0;
+    light = vec3(toned(light.r), toned(light.g), toned(light.b));
     color = mix(base * light + dim * 0.05 * tint.a, mix(vec3(0.012, 0.006, 0.012), dim * 0.1, tint.a), dot_);
   }
 
   if (clouds.y > 0.0) {
     float c = cloudy();
-    if (retro > 0.5) c = min(1.0, floor(c * 4.0 + pattern()) / 4.0);
+    if (style == 6) c = smoothstep(0.45, 0.55, c); else if (style > 0) c = min(1.0, floor(c * 4.0 + (pixelled() ? weave : 0.5)) / 4.0);
     color *= mix(vec3(1.0), vec3(0.66, 0.62, 0.84), c);
   }
 
@@ -210,15 +221,17 @@ vec3 seen(vec3 base, vec3 at, vec3 n) {
   return sqrt(max(throughAir(color, at), 0.0));
 }
 void main() {
-  vec3 base = palette[kind & 63u];
+  vec3 base = palette[kind & 63u], n = style > 4 ? normalize(smoothed) : normal, to = vec3(0.0);
+  if (style > 0) styled(base, int(kind), own, side, n, length(world - eye), to);
+  spot = world + to;
   base *= base;
   // Faint seams between voxels, while they are big enough on screen to see
   vec3 wide = fwidth(local);
   vec3 near = abs(fract(local) - 0.5);
   vec3 seam = smoothstep(0.5 - 1.5 * wide, vec3(0.5), near) * step(1e-5, wide) * smoothstep(0.3, 0.08, wide);
-  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z)) * (1.0 - retro);
+  base *= 1.0 - 0.16 * max(seam.x, max(seam.y, seam.z)) * (style == 0 ? 1.0 : 0.0);
 
-  outColor = vec4(seen(base, world, normal), solid);
+  outColor = vec4(seen(base, world, n), solid);
 }`;
 
   // An eye is a ball in a hole in the face. It is worked out for every pixel, so it is as round as the screen allows.
@@ -253,6 +266,7 @@ void main() {
   if (d < 0.0) discard;
   vec3 at = eye + way * (-b - sqrt(d)), n = (at - ball.xyz) / ball.w, own = unspin(n);
   if (own.x < 0.15) discard;
+  spot = at;
   float off = acos(clamp(dot(own, gaze), -1.0, 1.0)), soft = 0.7 * fwidth(off);
   vec3 base = mix(vec3(0.80, 0.77, 0.74), vec3(0.62, 0.36, 0.34), smoothstep(0.55, 1.25, off) * 0.6); // Warmer towards the corners
   float ring = 0.60, in_ = 1.0 - smoothstep(ring - soft, ring + soft, off);
@@ -276,7 +290,7 @@ void main() {
   vec3 lamp_ = normalize(sun * vec3(1.0, 1.0, 1.0) + spin(vec3(0.9, 0.35, 0.0)) * 0.9); // A window's worth of light is never far
   float spark = smoothstep(0.955, 0.975, dot(n, normalize(lamp_ - way * 0.6)));
   float second = smoothstep(0.975, 0.99, dot(n, normalize(-lamp_ * vec3(1.0, 0.4, 1.0) - way * 1.9))) * 0.35;
-  if (retro > 0.5) spark = step(0.5, spark);
+  if (pixelled()) spark = step(0.5, spark);
   shown = mix(shown, vec3(1.0, 0.98, 0.94), max(spark, second) * wet * (1.0 - 0.35 * dark.x));
   outColor = vec4(shown, solid);
   vec4 clip = camera * vec4(at, 1.0);
@@ -332,7 +346,9 @@ precision highp float;
 in vec3 way;
 out vec4 outColor;
 ${AIR}
-uniform float drift, retro;
+uniform float drift;
+${STYLE_PAINT}
+bool squares() { return style >= 1 && style <= 3; }
 float grain(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float soft(vec2 p, float round_) { // Noise that comes round again after a full turn
   vec2 i = floor(p), f = fract(p);
@@ -343,10 +359,17 @@ float soft(vec2 p, float round_) { // Noise that comes round again after a full 
 float puff(vec2 p) { return soft(p, 14.0) * 0.52 + soft(p * 2.0, 28.0) * 0.27 + soft(p * 4.0, 56.0) * 0.14 + soft(p * 8.0, 112.0) * 0.07; }
 void main() {
   vec3 dir = normalize(way);
+  float seam = 0.0;
+  if (style == 4 || style == 5) { // Cells in the sky, as large as those far away
+    vec3 seed, id;
+    float edge = cellAt(dir * 13.0, seed, id), pixel = 13.0 * length(fwidth(dir));
+    dir = normalize(seed);
+    seam = (1.0 - smoothstep(0.0, pixel * 1.5 + 0.02, edge)) * (style == 4 ? 0.22 : 0.10) + (hash1(id) - 0.5) * 0.10;
+  }
   float turn = atan(dir.z, dir.x) / 6.28318 + 0.5, high = asin(clamp(dir.y, -1.0, 1.0));
-  if (retro > 0.5) { turn = floor(turn * 900.0) / 900.0; high = floor(high * 143.0) / 143.0; } // In little squares
+  if (squares()) { float k = style == 2 ? 0.66 : style == 3 ? 1.4 : 1.0; turn = floor(turn * 900.0 * k) / (900.0 * k); high = floor(high * 143.0 * k) / (143.0 * k); } // In little squares
   vec3 flat_ = normalize(vec3(-cos(turn * 6.28318) * cos(high), sin(high), -sin(turn * 6.28318) * cos(high)));
-  vec3 c = sky(retro > 0.5 ? vec3(flat_.x, floor(max(flat_.y, 0.0) * 22.0) / 22.0, flat_.z) : dir);
+  vec3 c = sky(squares() ? vec3(flat_.x, floor(max(flat_.y, 0.0) * 22.0) / 22.0, flat_.z) : dir);
   // Clouds: heaped above, flat below, lit from over there
   vec3 warm = mix(vec3(1.0, 0.86, 0.80), sunColor / max(0.6, max(sunColor.r, sunColor.b)), 0.35) * (0.35 + 0.75 * dot(sunColor, vec3(0.33))) + skyLow * 0.35;
   for (int k = 0; k < 2; ++k) {
@@ -356,9 +379,9 @@ void main() {
     float here = puff(p) - 0.50 - 0.30 * lift * lift, over = puff(p + vec2(0.10, 0.22)) - 0.50 - 0.30 * lift * lift;
     if (here < 0.0) continue;
     float lit = clamp((here - over) * 5.0 + 0.45 + lift * 0.5, 0.0, 1.0);
-    if (retro > 0.5) lit = floor(lit * 4.0) / 3.0;
+    if (style == 6) lit = smoothstep(0.44, 0.50, lit) * 0.75 + 0.25; else if (style > 0) lit = floor(lit * 4.0) / 3.0;
     vec3 body = mix(mix(skyHigh, vec3(0.80, 0.36, 0.55) * (0.3 + dot(skyLow, vec3(0.3))), 0.62), warm, lit);
-    c = mix(c, body, retro > 0.5 ? 0.92 : smoothstep(0.0, 0.05, here) * 0.92);
+    c = mix(c, body, style > 0 ? 0.92 : smoothstep(0.0, 0.05, here) * 0.92);
   }
   // Table mountains, in two rows
   for (int k = 0; k < 2; ++k) {
@@ -370,7 +393,7 @@ void main() {
     }
   }
   if (high < -0.004) c = sky(vec3(dir.x, 0.0, dir.z));
-  outColor = vec4(sqrt(max(c, 0.0)), 1.0);
+  outColor = vec4(sqrt(max(c * (1.0 - seam), 0.0)), 1.0);
 }`;
   // Small pictures made large, each pixel a square, with a dark line around whatever stands out
   const COPY = `#version 300 es
@@ -507,7 +530,7 @@ void main() {}`;
 
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
-  let retro, moody, small = null; // The small picture
+  let retro, moody, inked, small = null; // The small picture
   let boxes; // To ask whether anything of a box can be seen
   let ball, scene, casting, surface, sky, index, shadowMap, shadowFrame, empty;
 
@@ -527,7 +550,6 @@ void main() {}`;
     return { p, at };
   }
 
-  const ROWS = 320;
   function smallPicture(w, h) {
     if (small?.w === w && small.h === h) return small;
     if (small) { gl.deleteFramebuffer(small.after); gl.deleteTexture(small.moody); gl.deleteFramebuffer(small.frame); gl.deleteTexture(small.color); gl.deleteTexture(small.depth); }
@@ -561,6 +583,7 @@ void main() {
     sky = program(FULL, SKY);
     retro = program(COPY, RETRO);
     moody = program(COPY, MOOD);
+    inked = program(COPY, STYLE_INK);
     small = null;
     empty = gl.createVertexArray();
     // Every mesh is a list of rectangles, so they can all share one list of triangles.
@@ -597,6 +620,8 @@ void main() {
     gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_BYTE, 8, 0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_BYTE, 8, 4);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, false, 8, 5);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
     gl.bindVertexArray(null);
     return { rectangles, vao, buffer };
@@ -622,6 +647,42 @@ void main() {
     if (debt > 0) for (const o of others) { const m = shapes.get(o); if (m) return m; }
     return build1(name, make);
   }
+
+  // --- styles: one for the world, and maybe others for those who are in it
+  const OWN = ['cartoon', 'bits8', 'cells', 'bits16', 'mosaic', 'pixels', 'voxels'].map(n => STYLE[n]), LOOKS = ['manager', 'trucker', 'student', 'cowboy'];
+  const styleOf = p => world.styles[LOOKS[p.look]] ?? (world.each ? OWN[p.i % OWN.length] : world.style);
+  const modelStyle = () => world.styles.model ?? (world.each ? STYLE.cartoon : world.style);
+  let present = new Set([0]), softNow = false;
+  function restyle() {
+    present = new Set([world.style]);
+    if (indoors) { for (const p of people) present.add(styleOf(p)); if (place.build) present.add(modelStyle()); }
+    const soft = [...present].some(styleSoft);
+    if (soft === softNow) return;
+    softNow = soft;
+    engine._vox_mesh_soft(soft ? 1 : 0);
+    // Every shape is made again. What is seen of the land and of a place stays until there is another for it
+    for (const [name, mesh] of shapes) if (!name.startsWith('place')) { drop(mesh); shapes.delete(name); }
+    faces.clear();
+    for (const p of pieces.values()) p.step = -1;
+    if (place?.chunks.size) { place.waits = [...new Set([...place.waits, ...place.chunks.keys()])]; place.fresh ??= []; }
+    changed = true;
+  }
+  // Somebody drawn from a few sides only, like a sprite: turned on the spot until what you see is one of those sides
+  function sprite(v, each, many, way, sides) {
+    const x = v[0], z = v[2], seen = way - Math.atan2(z - eye[2], x - eye[0]), one = 2 * Math.PI / sides, by = Math.round(seen / one) * one - seen;
+    const c = Math.cos(by), s = Math.sin(by), qy = -Math.sin(by / 2), qw = Math.cos(by / 2), out = v.slice();
+    for (let o = 0; o < each * many; o += each) {
+      const dx = v[o] - x, dz = v[o + 2] - z, [a, b, d, w] = v.subarray(o + 3, o + 7);
+      out[o] = x + dx * c - dz * s; out[o + 2] = z + dx * s + dz * c;
+      out[o + 3] = qw * a + qy * d; out[o + 4] = qw * b + qy * w; out[o + 5] = qw * d - qy * a; out[o + 6] = qw * w - qy * b;
+    }
+    return out;
+  }
+  const stirring = (was, now, each, many, dt) => { // 0 to 1: how much they move, with all of their body
+    let sum = 0;
+    for (let o = 0; o < each * many; o += each) sum += Math.hypot(now[o] - was[o], now[o + 1] - was[o + 1], now[o + 2] - was[o + 2]);
+    return Math.min(1, sum / many / Math.max(dt, 0.004) / 32);
+  };
 
   // --- the land around the walker
   const pieces = new Map();
@@ -1039,7 +1100,8 @@ void main() {
   }
   function wanted(which) { // How simple a piece may be from here
     const long = 64 / place.fine, at = corner(which), off = [at[0] + long / 2 - eye[0], at[2] + long / 2 - eye[2]].map(v => Math.max(0, Math.abs(v) - long / 2));
-    return detailFor(Math.max(1, Math.hypot(...off)) * place.fine, 8);
+    const far = Math.max(1, Math.hypot(...off)) * place.fine;
+    return detailFor(softNow ? Math.max(far * 3 - 50 * place.fine, far) : far, 8); // Round shapes have more corners, and round off what is larger as well
   }
   function build(now, dt) { // A few more steps of the recipe at a time, so that it takes about three seconds
     if (!place.waits.length && place.done < place.steps && now >= place.next) {
@@ -1049,7 +1111,7 @@ void main() {
       Object.assign(place, { side, up, waits: [...engine.HEAPU32.subarray(at + 3, at + 3 + many)] });
       if (place.anew) { place.waits = [...new Set([...place.waits, ...place.chunks.keys()])]; place.anew = false; } // What was taken away may leave nothing behind
       // The ground comes first, before anything stands on it, and it goes on all around
-      if (place.walks && !shapes.has('place around1')) for (const step of [1, 4]) { engine._vox_place_around(place.under, step); shapes.set('place around' + step, take()); }
+      if (place.walks && !shapes.has('place around1')) { engine._vox_mesh_soft(0); for (const step of [1, 4]) { engine._vox_place_around(place.under, step); shapes.set('place around' + step, take()); } engine._vox_mesh_soft(softNow ? 1 : 0); }
       if (place.done >= place.steps) { // Now it is known where one can stand
         engine._vox_place_ground(LIFT);
         if (place.quick && place.moved) { const [wide, fine, ...rest] = Int32Array.from(place.all), long = v => v / fine; people.length = 0; settlers(place.all, rest[9], long, ...[rest[0], rest[2]].map(long)); }
@@ -1300,26 +1362,31 @@ void main() {
         engine._vox_person_place(p.i, Math.max(x0, Math.min(x1, p.x)), Math.max(z0, Math.min(z1, p.z)), p.way);
         p.helped = (p.helped ?? 0) + 1;
       }
-      const slow = pictures(Math.hypot(p.x - eye[0], p.z - eye[2]));
-      if (!p.shown || now - p.when > slow) { p.shown = v_.slice(0, more); p.when = now; stirred = true; }
-      const v = p.shown;
+      const style = p.style = styleOf(p), sides = style === STYLE.bits8 ? 8 : style === STYLE.bits16 ? 16 : 0;
+      const slow = Math.max(pictures(Math.hypot(p.x - eye[0], p.z - eye[2])), sides === 8 ? 0.11 : sides ? 0.075 : 0);
+      if (!p.shown || now - p.when > slow) {
+        const all = v_.slice(0, more);
+        if (p.shown) p.stir = (p.stir ?? 0) * 0.85 + 0.15 * stirring(p.shown, all, 10, PARTS, now - p.when);
+        p.shown = all; p.faced = p.way; p.when = now; stirred = true;
+      }
+      const v = sides ? sprite(p.shown, 10, PARTS, p.faced, sides) : p.shown;
       const step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * 0.6, 4);
-      const near = Math.hypot(p.x - eye[0], p.z - eye[2]) < (world.retro ? 75 : 110) * Math.sqrt(world.zoom) && faced(p.look) ? skins(p.look) : null, tag = p.i; // Faces and fingers. Further away nobody could tell
+      const near = Math.hypot(p.x - eye[0], p.z - eye[2]) < (isPixels(p.style) ? 75 : 110) * Math.sqrt(world.zoom) && faced(p.look) ? skins(p.look) : null, tag = p.i; // Faces and fingers. Further away nobody could tell
       if (near) for (const [w, s] of near.entries()) {
         const o = s.part * 10, fine = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / SMALL * s.finer * 0.6, s.finer), pivot = [0, 1, 2].map(a => (v[o + 7 + a] - s.corner[a]) * s.finer);
-        out.push({ mesh: soon(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine), [1, 2, 4, 8].map(f => `skin${p.look},${w},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag });
+        out.push({ mesh: soon(`skin${p.look},${w},${fine}`, () => engine._vox_person_skin_mesh(w, p.look, fine), [1, 2, 4, 8].map(f => `skin${p.look},${w},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL / s.finer, pivot, r: 12, tag, style });
         if (w === 0) { // The head, and its eyes
           const turn = v.subarray(o + 3, o + 7), at = v.subarray(o, o + 3), e = watch(p, now, turn, at), k = SMALL / s.finer;
           for (const b of eyesOf(p.look)) {
             const l = [0, 1, 2].map(a => (b[a] - pivot[a]) * k), there = undone([-turn[0], -turn[1], -turn[2], turn[3]], l);
-            watching.push({ at: there.map((x, a) => x + at[a]), size: b[3] * k, turn, gaze: e.gaze, closed: e.closed, iris: IRIS[p.look % 4], lid: LIDS[p.look % 4], tag });
+            watching.push({ at: there.map((x, a) => x + at[a]), size: b[3] * k, turn, gaze: e.gaze, closed: e.closed, iris: IRIS[p.look % 4], lid: LIDS[p.look % 4], tag, style });
           }
         }
       }
       for (let k = 0; k < PARTS; ++k) {
         const o = k * 10, bare = near?.some(s => s.part === k);
-        if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag }); continue; }
-        out.push({ mesh: soon(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step), [1, 2, 4].map(f => `person${p.look},${k},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag });
+        if (bare) { const mesh = shape(`bare${p.look},${k}`, () => engine._vox_person_bare(k, p.look)); if (mesh) out.push({ mesh, x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag, style }); continue; }
+        out.push({ mesh: soon(`person${p.look},${k},${step}`, () => engine._vox_person_mesh(k, p.look, step), [1, 2, 4].map(f => `person${p.look},${k},${f}`)), x: v[o], y: v[o + 1], z: v[o + 2], turn: v.subarray(o + 3, o + 7), size: SMALL, pivot: [v[o + 7], v[o + 8], v[o + 9]], r: 12, tag, style });
       }
     }
     // What was hit: pieces fly and fall, and lie down as voxels of the place again
@@ -1351,9 +1418,17 @@ void main() {
         b.pulls = b.pulls.map((was, i) => { const v = all[many * 10 + i]; return v < 0 ? -1 : Math.max(v, was * 0.97); }); // Slowly down, or it can't be read
         stirred = true;
       }
-      for (const p of b.parts) if (p.v) { // Small voxels go first: from a little further away they are drawn as larger ones
+      const style = modelStyle(), sides = style === STYLE.bits8 ? 8 : style === STYLE.bits16 ? 16 : 0;
+      if (b.parts[0]?.v && !(now - b.when < (sides === 8 ? 0.11 : sides ? 0.075 : 0))) {
+        const all = new Float32Array(b.parts.flatMap(p => [...p.v.subarray(0, 10)]));
+        if (b.shown?.length === all.length) b.stir = (b.stir ?? 0) * 0.85 + 0.15 * stirring(b.shown, all, 10, b.parts.length, now - b.when);
+        b.shown = all; b.when = now;
+      }
+      const posed = b.shown?.length === b.parts.length * 10 ? sides && b.motion ? sprite(b.shown, 10, b.parts.length, (([x, y, z, w]) => Math.atan2(2 * (x * z - w * y), 1 - 2 * (y * y + z * z)))(b.shown.subarray(3, 7)), sides) : b.shown : null;
+      for (const [i, q] of b.parts.entries()) if (q.v && posed) { // Small voxels go first: from a little further away they are drawn as larger ones
+        const p = { i: q.i, cubes: q.cubes, x: posed[i * 10], y: posed[i * 10 + 1], z: posed[i * 10 + 2], v: posed.subarray(i * 10, i * 10 + 10) };
         const most = 4 << (b.fine ?? 0), step = detailFor(Math.hypot(p.x - eye[0], p.z - eye[2]) / b.size, most), k = b.size;
-        for (const [x, y, z] of p.cubes) out.push({ mesh: shape(`build${p.i},${x},${y},${z},${step}`, () => engine._vox_piece_mesh(b.motion ? 1 : 0, p.i, x, y, z, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k - x, p.v[8] / k - y, p.v[9] / k - z], r: (1 << b.levels) * b.size, tag: 12 });
+        for (const [x, y, z] of p.cubes) out.push({ mesh: shape(`build${p.i},${x},${y},${z},${step}`, () => engine._vox_piece_mesh(b.motion ? 1 : 0, p.i, x, y, z, step)), x: p.x, y: p.y, z: p.z, turn: p.v.subarray(3, 7), size: k, pivot: [p.v[7] / k - x, p.v[8] / k - y, p.v[9] / k - z], r: (1 << b.levels) * b.size, tag: 12, style });
       }
     }
     // The patties cook on the side that is down, for as long as they are down
@@ -1428,7 +1503,7 @@ void main() {
   // How big a thing's blocks may be: 1, 2, 4 or 8 voxels. Natural keeps them about as small as
   // the eye can pick out on a phone. Blocky lets them be seen, like an old game.
   function detailFor(far, most, now) {
-    const across = (world.retro ? ROWS * (indoors ? 1.5 : 1.7) : canvas.clientHeight) / 2 / tall / Math.max(far, 1); // One voxel, in screen units
+    const across = (isPixels(world.style) && present.size < 2 ? styleRows(world.style) * (indoors ? 1.5 : 1.7) : canvas.clientHeight) / 2 / tall / Math.max(far, 1); // One voxel, in screen units
     let step = 1;
     while (step < most && step * 2 * across < (world.detail === 'blocky' ? 6 : 2.4 * (indoors ? Math.min(coarse, 1.3) : coarse)) * (now > step ? 1.1 : 1)) step *= 2;
     return step;
@@ -1520,7 +1595,8 @@ void main() {
     }
     return list;
   }
-  let triangles = 0;
+  let triangles = 0, rows = 0; // rows: how many the picture has
+  const gridOf = s => present.size > 1 && isPixels(s) ? rows / styleRows(s) : 1;
   function drawAll(at, list, planes, all) {
     for (const o of list) {
       if (!all && o.seen?.hidden) continue;
@@ -1531,6 +1607,9 @@ void main() {
       gl.uniform2f(at.stretch, 1 / Math.sqrt(o.tall ?? 1), o.tall ?? 1);
       if (at.solid) gl.uniform1f(at.solid, o.solid ?? (o.tag === undefined ? 1 : (o.tag % 14 + 1) * 8 / 255));
       if (at.dot_) gl.uniform1f(at.dot_, o.dot ?? 0);
+      gl.uniform1i(at.style, o.style ?? world.style);
+      gl.uniform1f(at.still, o.turn || o.tag !== undefined ? 0 : 1);
+      if (at.grid) gl.uniform1f(at.grid, gridOf(o.style ?? world.style));
       gl.bindVertexArray(o.mesh.vao);
       gl.drawElements(gl.TRIANGLES, o.mesh.rectangles * 6, gl.UNSIGNED_INT, 0);
       triangles += o.mesh.rectangles * 2;
@@ -1633,8 +1712,8 @@ void main() {
     });
   }
   function paint(now, list, castNow, blurs) {
-    const light = lightNow(), fog = fogNow();
-    const scale = Math.min(devicePixelRatio || 1, 2) * (world.retro ? 1 : sharp);
+    const light = lightNow(), fog = fogNow(), pure = present.size < 2 && isPixels(world.style), ink = present.size > 1 || world.style > 1; // pure: nothing but large pixels
+    const scale = Math.min(devicePixelRatio || 1, 2) * (pure ? 1 : sharp);
     let w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     if (castNow) drawShadows(list, light);
@@ -1647,11 +1726,12 @@ void main() {
     tags(camera);
     tall = ty * world.zoom; // The telescope is for looking closer at what is there
     const W = w, H = h;
-    if (world.retro) {
-      const long = Math.max(w, h), k = Math.min(1, ROWS / (h > w ? long : long * 0.62));
+    if (pure) {
+      const long = Math.max(w, h), k = Math.min(1, styleRows(world.style) / (h > w ? long : long * 0.62));
       w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
-      gl.bindFramebuffer(gl.FRAMEBUFFER, smallPicture(w, h).frame);
     }
+    if (pure || ink) gl.bindFramebuffer(gl.FRAMEBUFFER, smallPicture(w, h).frame);
+    rows = Math.max(w, h) / (h > w ? 1 : 1 / 0.62);
     gl.viewport(0, 0, w, h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     triangles = 0;
@@ -1693,7 +1773,6 @@ void main() {
       gl.uniform4f(of.at.tint, ...light.filter);
       gl.uniform2f(of.at.dark, light.dark ?? 0, light.dark === null ? 0 : 1);
       gl.uniform1i(of.at.shadows, 0);
-      gl.uniform1f(of.at.retro, world.retro ? 1 : 0);
       gl.uniform1i(of.at.burning, burn.length);
       if (burn.length) { gl.uniform4fv(of.at.lamps, lampsAt); gl.uniform3fv(of.at.glows, glowsAt); }
       gl.uniform2f(of.at.clouds, now % 100000 * 0.022, (indoors && !place.walks ? 0 : 1 - (light.dark ?? 0)));
@@ -1715,6 +1794,8 @@ void main() {
         gl.uniform4f(ball.at.blind, ...e.lid, e.closed);
         gl.uniform3f(ball.at.gaze, ...e.gaze);
         gl.uniform3f(ball.at.iris, ...e.iris);
+        gl.uniform1i(ball.at.style, e.style ?? world.style);
+        gl.uniform1f(ball.at.grid, gridOf(e.style ?? world.style));
         gl.uniform1f(ball.at.solid, (e.tag % 14 + 1) * 8 / 255);
         gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
       }
@@ -1730,7 +1811,7 @@ void main() {
     gl.uniform4f(sky.at.lens, tx, ty, c, s);
     gl.uniform2f(sky.at.turn, a, b);
     gl.uniform1f(sky.at.drift, now % 10000);
-    gl.uniform1f(sky.at.retro, world.retro ? 1 : 0);
+    gl.uniform1i(sky.at.style, world.style);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthFunc(gl.LESS);
 
@@ -1754,7 +1835,29 @@ void main() {
       gl.depthMask(true);
     }
     gl.disable(gl.BLEND);
-    if (world.retro) {
+    if (ink) {
+      const styles = new Int32Array(16).fill(world.style), stirs = new Float32Array(16);
+      if (indoors) for (const p of people) { const i = p.i % 14 + 1; styles[i] = styleOf(p); stirs[i] = Math.max(stirs[i], p.stir ?? 0); }
+      if (indoors && place.build) { styles[13] = modelStyle(); stirs[13] = place.build.stir ?? 0; }
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindVertexArray(empty);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, W, H);
+      gl.useProgram(inked.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, small.color);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, small.depth);
+      gl.uniform1i(inked.at.picture, 0); gl.uniform1i(inked.at.depth, 1);
+      gl.uniform4f(inked.at.size, w, h, W, H);
+      gl.uniform3f(inked.at.range, near, far, h / 2 / ty);
+      gl.uniform1f(inked.at.beat, Math.floor(now * 8) % 97);
+      gl.uniform1f(inked.at.reach, 150);
+      gl.uniform1iv(inked.at.styles, styles); gl.uniform1fv(inked.at.stirs, stirs);
+      gl.uniform3f(inked.at.blocks, ...[1, 2, 3].map(s => pure ? +(s === world.style) : present.has(s) ? Math.max(1, rows / styleRows(s)) : 0));
+      gl.uniform3fv(inked.at.colors, STYLE_COLORS);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.enable(gl.DEPTH_TEST);
+    } else if (pure) {
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(empty);
       gl.bindFramebuffer(gl.FRAMEBUFFER, small.after);
@@ -1791,6 +1894,7 @@ void main() {
     last = stamp;
     walk(Math.min(gap, 100) / 1000);
     if (!indoors) tend(pieces.size < 12 ? 60 : 5);
+    restyle();
     const now = stamp / 1000, list = gather(), blurs = [];
     if (indoors) serve(now, Math.min(gap, 100) / 1000, list);
     else {
@@ -1835,7 +1939,7 @@ void main() {
   }
 
   const world = {
-    retro: true, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, hurl, pressed, pointed, change, happened: null,
+    style: STYLE.pixels, styles: {}, each: false, light: 'day', fog: 'far', motion: 'glide', detail: 'natural', zoom: 1, lost: false, walker, held, push, creatures, measure, legs, people, shove, poke, hurl, pressed, pointed, change, happened: null,
     patty() { const p = patties.reduce((a, b) => a.down + a.up > b.down + b.up ? a : b); p.down = p.up = p.flip = 0; }, // The oldest makes way for a fresh one
     load(l, load) { l.load = load; engine._vox_walker_load(l.i, load); },
     leap(l) { engine._vox_walker_jump(l.i); },

@@ -1041,6 +1041,8 @@ namespace voxigen
 
     Puppet::Puppet(std::vector<VoxDag> pieces, std::vector<std::string> names, std::vector<Joint> joints) : m_pieces(std::move(pieces)), m_names(std::move(names)), m_joints(std::move(joints))
     {
+        static size_t made{0};
+        m_mark = ++made;
         m_names.resize(m_pieces.size());
         gather();
     }

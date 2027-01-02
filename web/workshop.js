@@ -441,7 +441,7 @@ function makeWorkshop(host) {
       for (const l of bench.links) { const mine = bench.links.find((_, i) => E()._vox_joint_child(i) === values.piece); if (mine && l !== mine && (l.a === values.piece || l.b === values.piece)) long = Math.max(long, Math.hypot(...l.at.map((q, i) => q - mine.at[i]))); }
       where = { at: into(v), looks: [v[3], 0, v[4]], long: Math.max(long, (1 << bench.levels) * 0.13) / small };
       E()._vox_motion_show(0, big, bench.fine);
-      host.look(words(1), big, 0);
+      host.body(big);
     };
     const said = () => { const z = zone(); host.tell([`休み ${z[0]}°・${z[5]} ${z[3]} ${z[1]} … ${z[2]} ${z[4]} ${z[6]}`, `Rests at ${z[0]}°. ${z[5]} ${z[3]} ${z[1]} … ${z[2]} ${z[4]} ${z[6]}`]); };
     const put = (edge, to) => { // Moves one edge, and whatever would be in its way
@@ -582,13 +582,14 @@ function makeWorkshop(host) {
     };
     const tick = now => {
       running = requestAnimationFrame(tick);
-      if (!about || now - wasIn < 80 || document.hidden) return;
+      if (!about || now - wasIn < 15 || document.hidden) return;
+      const gone = Math.min(12, Math.max(1, Math.round((now - wasIn) * 0.06)));
       wasIn = now;
       if (about.free) { // There is nothing to show but what it does by itself
-        const down = E()._vox_follow_show(framed ? 5 : 0, big, bench.fine);
-        host.look(words(1), big, 0);
+        const down = E()._vox_follow_show(framed ? gone : 0, big, bench.fine);
+        host.body(big);
         if (!framed) { framed = true; host.frame(words(1), big); }
-        if (down && ++fallen > 14) { fallen = 0; E()._vox_follow_place(0, 0, 0, Math.random(), 1, 0); }
+        if (down && (fallen += gone) > 70) { fallen = 0; E()._vox_follow_place(0, 0, 0, Math.random(), 1, 0); }
         return;
       }
       if (!framed) E()._vox_motion_show(0, big, bench.fine);
@@ -597,7 +598,7 @@ function makeWorkshop(host) {
       if (bar.held !== null) { if (!holding) { holding = true; read(text); } E()._vox_motion_show(Math.min(about.seconds - 0.001, bar.held / 100 * about.seconds), big, bench.fine); bar.head = bar.held; } // A finger holds it there
       else { if (holding) { holding = false; if (loop) read(loop.text); began = now; } E()._vox_motion_show(t, big, bench.fine); bar.head = loop ? loop.from + (loop.to - loop.from) * Math.min(1, t / it.seconds) : 100 * Math.min(1, t / it.seconds); }
       bar.draw();
-      host.look(words(1), big, 0);
+      host.body(big);
     };
     // The bar, and what goes round between its marks, if they were moved
     let loop = null, bar = null;
@@ -689,7 +690,7 @@ function makeWorkshop(host) {
     const look = u => {
       u = Math.min(1, u);
       E()._vox_posing_show(u, big, bench.fine);
-      host.look(words(1), big, 0);
+      host.body(big);
       const [n, k] = floats(E()._vox_posing_handles(u)), H = E().HEAPF32;
       handles = Array.from({ length: n }, (_, i) => { const o = k + i * 7; return { piece: H[o], at: into(H.subarray(o + 1, o + 4)), from: into(H.subarray(o + 4, o + 7)) }; });
     };
@@ -706,7 +707,7 @@ function makeWorkshop(host) {
     const nameOf = i => bench.names[i] || `${i + 1}`, twinOf = i => /\.[lr]$/.test(bench.names[i] ?? '') ? bench.names.indexOf(bench.names[i].replace(/[lr]$/, c => c === 'l' ? 'r' : 'l')) : -1;
     const tick = t => {
       running = requestAnimationFrame(tick);
-      if (document.hidden || t - wasIn < (playing ? 80 : 40) || !(stale || playing)) return;
+      if (document.hidden || t - wasIn < (playing ? 15 : 30) || !(stale || playing)) return;
       wasIn = t; stale = false;
       look(now());
     };
@@ -817,10 +818,11 @@ onmessage = async ({ data }) => {
     let about = null, began = 0, running = 0, wasIn = 0, framed = false;
     const tick = t => {
       running = requestAnimationFrame(tick);
-      if (!about || t - wasIn < 80 || document.hidden) return;
+      if (!about || t - wasIn < 15 || document.hidden) return;
+      const gone = Math.min(12, Math.max(1, Math.round((t - wasIn) * 0.06)));
       wasIn = t;
-      if (about.free) E()._vox_follow_show(5, big, bench.fine); else E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big, bench.fine);
-      host.look(words(1), big, 0);
+      if (about.free) E()._vox_follow_show(gone, big, bench.fine); else E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big, bench.fine);
+      host.body(big);
       if (!framed) { framed = true; host.frame(words(1), big); }
     };
     return {
@@ -948,10 +950,10 @@ onmessage = async ({ data }) => {
     while (own.some(t => titleOf(t) === title(n))) ++n;
     const tick = t => {
       running = requestAnimationFrame(tick);
-      if (!about || t - wasIn < 80 || document.hidden) return;
+      if (!about || t - wasIn < 15 || document.hidden) return;
       wasIn = t;
       E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big, bench.fine);
-      host.look(words(1), big, 0);
+      host.body(big);
       if (!framed) { framed = true; host.frame(words(1), big); }
     };
     const end = () => cancelAnimationFrame(running);
@@ -1191,10 +1193,10 @@ onmessage = async ({ data }) => {
     let framed = false, playing = 0, wasIn = 0, began = 0, long_ = 1, goes = true;
     const tick = t => { // A part is shown as it goes, so that one can see what is in it
       playing = requestAnimationFrame(tick);
-      if (!values.clip || values.alone || t - wasIn < 80 || document.hidden || loading) return;
+      if (!values.clip || values.alone || t - wasIn < 15 || document.hidden || loading) return;
       wasIn = t;
       E()._vox_motion_show(((t - began) / 1000) % (long_ + (goes ? 0 : 0.6)), big, bench.fine);
-      host.look(words(1), big, 0);
+      host.body(big);
     };
     playing = requestAnimationFrame(tick);
     const over_ = () => { mineNow = false; cancelAnimationFrame(playing); };
@@ -1246,7 +1248,7 @@ onmessage = async ({ data }) => {
         if (!ready(v)) return;
         if (v.clip && !v.alone) { const a = JSON.parse(getText()); long_ = a.seconds; goes = a.loops; began = performance.now(); host.tell([`${long_.toFixed(1)} 秒`, `${long_.toFixed(1)} seconds of it.`]); if (!framed) { framed = true; E()._vox_motion_show(0, big, bench.fine); host.frame(words(1), big); } return; }
         E()._vox_follow_place(0, 0, 0, 0.3, 1, 0); E()._vox_follow_show(0, big, bench.fine);
-        host.look(words(1), big, 0);
+        host.body(big);
         if (!framed) { framed = true; host.frame(words(1), big); }
       },
       done(v) {
@@ -1347,11 +1349,11 @@ onmessage = async ({ data }) => {
     const place = () => { E()._vox_follow_place(0, 0, 0, Math.random(), 1, 0); fell = 0; };
     const tick = t => {
       running = requestAnimationFrame(tick);
-      if (document.hidden || t - wasIn < 60) return;
+      if (document.hidden || t - wasIn < 15) return;
       due_ = Math.min(12, due_ + (wasIn ? (t - wasIn) * 0.06 : 0) * E()._vox_field_tempo()); wasIn = t;
       const down = E()._vox_follow_show(Math.floor(due_), big, bench.fine);
       due_ %= 1;
-      host.look(words(1), big, 0);
+      host.body(big);
       { // What it spends goes up and down all the time, so that is shown as it is on the whole
         const at = E()._vox_follow_feel() >> 2, h = E().HEAPF32;
         felt = [h[at], h[at + 1], h[at + 2] || (h[at + 1] > 0.05 ? felt[2] : 0), felt[3] + (h[at + 3] - felt[3]) * 0.1, h[at + 4]];
@@ -1371,7 +1373,7 @@ onmessage = async ({ data }) => {
     const pc = v => v === null ? '…' : `${Math.max(0, Math.min(100, Math.round(v * 100)))}%`;
     place();
     E()._vox_follow_show(0, big, bench.fine);
-    host.look(words(1), big, 0);
+    host.body(big);
     host.frame(words(1), big);
     try { lock = navigator.wakeLock?.request('screen').catch(() => null); } catch { /* It may go dark */ }
     const onward = top => { end(); const text = written(); panel.close(); practise(text, false, top); };

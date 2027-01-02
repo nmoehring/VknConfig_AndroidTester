@@ -319,3 +319,12 @@ TEST(ProgramTest, LampsNeedWiresThatAreWhole)
     EXPECT_EQ(on("carve 8:14 0:20 8:14"), (std::vector<char>{0, 1, 0}));
     EXPECT_EQ(on("carve 0:128 5:12 80:100"), (std::vector<char>{1, 0, 0}));
 }
+
+TEST(ProgramTest, WorldsSayHowTheyAndTheirPeopleAreDrawn)
+{
+    const Recipe r = grown(FLOOR + "look style cartoon\nlook cowboy bits8\nlook people own");
+    EXPECT_EQ(r.seen().at("style"), "cartoon");
+    EXPECT_EQ(r.seen().at("cowboy"), "bits8");
+    EXPECT_EQ(r.seen().at("people"), "own");
+    EXPECT_FALSE((Recipe{FLOOR + "look style crayon", 1, {}}).good());
+}

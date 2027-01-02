@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -134,10 +135,20 @@ extern "C"
 
     // --- The workshop (see VoxWorkshop.hpp). Tools read g_tree, and leave what they would make of it in
     // g_shown, to be looked at and then kept or not. g_tool is another model that is used on it.
-    static voxigen::VoxDag g_shown{1}, g_off{1}, g_tool{1};
+    // A body that moves isn't made into a tree for every picture. Where its pieces are is enough to draw it (see vox_body), and the
+    // tree is only made if somebody asks for its words.
+    struct Shown
+    {
+        voxigen::VoxDag tree{1};
+        std::function<voxigen::VoxDag()> later;
+        Shown &operator=(voxigen::VoxDag t) { tree = std::move(t), later = nullptr; return *this; }
+        voxigen::VoxDag &now() { if (later) { auto f = std::move(later); later = nullptr; tree = f(); } return tree; }
+    };
+    static Shown g_shown;
+    static voxigen::VoxDag g_off{1}, g_tool{1};
     static voxigen::TriangleModel g_model;
     static std::vector<voxigen::VoxDag> g_pieces;
-    static voxigen::VoxDag &treeOf(int which) { return which == 1 ? g_shown : which == 2 ? g_off : which == 3 ? g_tool : g_tree; }
+    static voxigen::VoxDag &treeOf(int which) { return which == 1 ? g_shown.now() : which == 2 ? g_off : which == 3 ? g_tool : g_tree; }
 
     /// The words of a tree, as vox_words: 0 the one being made, 1 the one shown, 2 what came off, 3 the tool
     EMSCRIPTEN_KEEPALIVE const uint32_t *vox_words_of(int which)
@@ -761,6 +772,55 @@ extern "C"
         for (const auto &l : g_links) joints.push_back({l.a, l.b, l.at});
         g_puppet = {g_pieces, lines(g_text), joints};
     }
+    /// The body that was shown last, for drawing it from its pieces: which body it is (another number, another body), how many pieces, how many
+    /// of its voxels are as long as one of the box, whether there is a pale one as well, and whether there is ground. Then for each piece where its
+    /// middle is in the box, and how it is turned, x, y, z, w. The same for the pale one. Then the ground, 64 by 64 places over three
+    /// quarters of the box: how high it is in the box, and what it is made of. Pieces are had from vox_piece_mesh(1, ...), and their middles from vox_body_middle.
+    static std::vector<float> g_body;
+    static void bodyShown(const std::vector<voxigen::Rig::Pose> &poses, int levels, double small, const voxigen::Puppet::Floor &floor = {}, const std::vector<voxigen::Rig::Pose> &ghost = {})
+    {
+        constexpr int GROUND = 64;
+        const size_t n = g_puppet.pieces().size();
+        const double wide = 1 << levels, lift = floor ? wide / 8 : 0, shift = n ? (wide - static_cast<double>(g_puppet.pieces()[0].size()) / small) / 2 : 0;
+        g_body = {static_cast<float>(g_puppet.mark()), static_cast<float>(n), static_cast<float>(small), ghost.empty() ? 0.0f : 1.0f, floor ? 1.0f : 0.0f};
+        for (const auto *all : {&poses, &ghost})
+        {
+            if (all->empty()) continue;
+            for (size_t p = 0; p < n; ++p)
+            {
+                const auto q = p < all->size() ? (*all)[p] : voxigen::Rig::Pose{{1e6, 0, 0}, {}};
+                const voxigen::Vec3 at = q.at * (1 / small) + voxigen::Vec3{shift, lift, shift};
+                for (double v : {at.x, at.y, at.z, q.turn.x, q.turn.y, q.turn.z, q.turn.w}) g_body.push_back(static_cast<float>(v));
+            }
+        }
+        if (floor)
+            for (int z = 0; z < GROUND; ++z)
+                for (int x = 0; x < GROUND; ++x)
+                {
+                    const auto at = [&](int i) { return ((i + 0.5) / GROUND - 0.5) * 0.75 * wide * small; };
+                    const auto [high, what] = floor(at(x), at(z));
+                    g_body.push_back(static_cast<float>(high / small + lift)), g_body.push_back(static_cast<float>(what));
+                }
+        // Whoever the ground came from may be gone by then, so it goes by what was written down
+        voxigen::Puppet::Floor kept;
+        if (floor)
+            kept = [ground = std::vector<float>(g_body.end() - 2 * GROUND * GROUND, g_body.end()), wide, small, lift](double x, double z) -> std::pair<double, voxigen::Material>
+            {
+                const auto cell = [&](double v) { return std::clamp(static_cast<int>((v / (0.75 * wide * small) + 0.5) * GROUND), 0, GROUND - 1); };
+                const float *g = &ground[static_cast<size_t>(2 * (cell(z) * GROUND + cell(x)))];
+                return {(g[0] - lift) * small, static_cast<voxigen::Material>(g[1])};
+            };
+        g_shown.later = [=] { return g_puppet.drawn(poses, static_cast<uint32_t>(levels), small, kept, ghost); };
+    }
+    EMSCRIPTEN_KEEPALIVE const float *vox_body() { return g_body.data(); }
+    EMSCRIPTEN_KEEPALIVE const float *vox_body_middle(int piece)
+    {
+        static std::array<float, 3> out;
+        const auto c = g_puppet.center(piece);
+        out = {static_cast<float>(c.x), static_cast<float>(c.y), static_cast<float>(c.z)};
+        return out.data();
+    }
+    EMSCRIPTEN_KEEPALIVE void vox_mesh_soft(int soft) { voxigen::softMeshes(soft != 0); }
     /// The body that learns in body.js, to be drawn here: its pieces, and then the room for what its picture() gives, and the picture itself
     static std::vector<float> g_learner;
     /// Its bones are as the line in vox_text says, when that is asked for
@@ -770,7 +830,8 @@ extern "C"
     {
         static std::pair<voxigen::Bones, voxigen::Puppet> who{voxigen::Bones::before(), voxigen::Puppet::whole(3)};
         if (!(who.first == g_learns)) who = {g_learns, voxigen::Puppet::whole(3, g_learns)};
-        g_puppet = who.second, g_learner.assign(static_cast<size_t>(many), 0);
+        if (g_puppet.mark() != who.second.mark()) g_puppet = who.second;
+        g_learner.assign(static_cast<size_t>(many), 0);
         return g_learner.data();
     }
     EMSCRIPTEN_KEEPALIVE int vox_learner_show(int levels, int fine)
@@ -783,7 +844,7 @@ extern "C"
         std::vector<voxigen::Rig::Pose> poses, ghost;
         for (size_t p = 0; p < n * (two ? 2 : 1); ++p) { const float *q = &g_learner[7 * p]; (p < n ? poses : ghost).push_back({{q[0], q[1], q[2]}, {q[3], q[4], q[5], q[6]}}); }
         const float *ground = &g_learner[7 * n * (two ? 2 : 1)];
-        g_shown = g_puppet.drawn(poses, static_cast<uint32_t>(levels), 1 << fine, [ground](double x, double z) -> std::pair<double, voxigen::Material>
+        bodyShown(poses, levels, 1 << fine, [ground](double x, double z) -> std::pair<double, voxigen::Material>
         {
             const auto cell = [](double v) { return std::clamp(static_cast<int>((v / ACROSS + 0.5) * GROUND), 0, GROUND - 1); };
             const float *g = ground + 2 * (cell(z) * GROUND + cell(x));
@@ -836,7 +897,7 @@ extern "C"
             const voxigen::Vec3 off = poses[0].at - g_puppet.pose(g_motion, 0)[0].at;
             for (auto &p : poses) p.at.x -= off.x, p.at.z -= off.z;
         }
-        g_shown = g_puppet.drawn(poses, static_cast<uint32_t>(levels), 1 << fine);
+        bodyShown(poses, levels, 1 << fine);
     }
     /// How far joints go (see VoxJoints.hpp): takes what is said otherwise in vox_text, and leaves all of it there. Or why not, and 1.
     EMSCRIPTEN_KEEPALIVE int vox_bends()
@@ -906,7 +967,7 @@ extern "C"
         for (double m : all) out.push_back(static_cast<float>(m));
         return out.data();
     }
-    EMSCRIPTEN_KEEPALIVE void vox_posing_show(float moment, int levels, int fine) { g_shown = g_puppet.drawn(g_posing->pose(moment), static_cast<uint32_t>(levels), 1 << fine); }
+    EMSCRIPTEN_KEEPALIVE void vox_posing_show(float moment, int levels, int fine) { bodyShown(g_posing->pose(moment), levels, 1 << fine); }
     /// Puts it into words, under the name in vox_text. Returns how many degrees they are off.
     EMSCRIPTEN_KEEPALIVE float vox_posing_write(float close)
     {
@@ -1100,7 +1161,7 @@ extern "C"
         }
         if (g_follower->ended()) g_follower->again();
         const double half = g_puppet.pieces().empty() ? 0 : g_puppet.pieces()[0].size() / 2.0;
-        g_shown = g_puppet.drawn(g_follower->drawn(half, g_puppet.low()), static_cast<uint32_t>(levels), 1 << fine, g_follower->floor());
+        bodyShown(g_follower->drawn(half, g_puppet.low()), levels, 1 << fine, g_follower->floor());
         return g_follower->fallen() ? 1 : g_follower->givesUp() ? 2 : 0;
     }
     /// How the one that is shown feels: what is left of its energy, how much it hurts, and what hurts most: 0 nothing, 1 a joint, 2 rubbing, 3 how it landed.

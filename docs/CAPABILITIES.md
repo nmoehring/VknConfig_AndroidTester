@@ -15,6 +15,8 @@ As of December 2026. *Being built* means that parts of it are in the code, and t
 - Growing: noise that settles, one-dimensional automata, automata in space, ground plans for rooms, plants that compete for light.
 - Sun and moon, day and night, fog, clouds, shadows, wind, swaying, slippery ground, gravity from 5 to 300 percent.
 - How a place looks is part of its text: fog, light, pixels, how people move.
+- There are seven ways to draw: voxels, pixels, 8-bit, 16-bit, mosaic (flat Voronoi cells), 3D cells and cartoon. Tiles and cells belong to the surfaces, so they are right from every side; 8-bit and 16-bit people are drawn from 8 or 16 sides, like sprites; cartoon lines shake more the more somebody moves. Settings choose one for everything, a world can say its own, and everybody in it can have a different one. They are in `web/styles.js`, and all work from the same voxels.
+- Bodies that move, in *Animate* as well, are made into triangles piece by piece once, and then only moved (`web/bodies.js`). Still models on the calculator keep the picture they had.
 - Lamps with a flame, and bulbs that need power: it comes through wires, and a wire that is cut takes the light with it.
 - Shade where things meet, shadows of clouds, and smooth outlines around whoever moves, over square pixels.
 - People have eyes that look about, rest on things, and blink.

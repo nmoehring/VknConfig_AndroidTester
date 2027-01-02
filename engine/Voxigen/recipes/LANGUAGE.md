@@ -146,7 +146,12 @@ How it looks belongs to it as well. Whoever is there can still change light and 
     look light dusk           day, dusk, purple, blue or plain. With day, the hour decides.
     look motion held          glide, held (like drawings, 8 a second) or smooth: how people and animals move
     look detail blocky        natural, or blocky: what is far away gets coarse sooner
-    look pixels on            off, or on, for an old screen
+    look style cartoon        how it is all drawn: voxels, pixels, bits8 and bits16 (like old games, but right from every
+                              side), mosaic (flat Voronoi cells), cells (the same with depth) or cartoon. Without it,
+                              it is drawn in the style that is chosen in the settings.
+    look people own           everybody in a style of their own, or the same, like their world
+    look cowboy bits8         or say it for a kind of person: manager, trucker, student, cowboy, or model for a model
+    look pixels on            off, or on, for an old screen. From before there were styles
     look shape octahedra      on the calculator: cubes, octahedra, dodecahedra, spheres or none
     look see through          and there: solid, or through, where jelly says how much
     look shape form           a number, counted from 0, works for all of them. So a key can change it, with again.
