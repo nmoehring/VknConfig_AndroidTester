@@ -12,7 +12,7 @@ function makeSchool({ host, panel, E, putText, words, back }) {
     test: [['試験する', 'Test'], ['見たことのない場所で、震えなしで。何も学びません。', 'In places that it has never seen, without trying anything. It learns nothing from this.']]
   };
   const USUAL = { grounds: 1, rough: 100, turns: 0, sway: 30, seconds: 13, tremble: 35, effort: 10, ahead: 98, rate: 30, legs: 0, trunk: 0, arms: 0, head: 0, senses: 127, wide: 128, deep: 64, lives: 60, minutes: 10, rounds: 6, wider: 0, parts: 0, trunkline: 32, wires: 16, size: 100, lead: 50, held: 0, pupil: 0, keeps: 0 };
-  const FIRST = { balance: { rounds: 6, lives: 300 }, expect: { rounds: 1, lives: 60 }, copy: { rounds: 24, lives: 50, wide: 256, deep: 128, seconds: 10 }, practise: { minutes: 20 }, test: { rounds: 1, lives: 60, seconds: 60, grounds: 64 } };
+  const FIRST = { balance: { rounds: 10, lives: 380 }, expect: { rounds: 1, lives: 60 }, copy: { rounds: 24, lives: 50, wide: 256, deep: 128, seconds: 10 }, practise: { minutes: 20 }, test: { rounds: 1, lives: 60, seconds: 60, grounds: 64 } };
   const GROUNDS = [['平ら', 'level'], ['下りの段', 'steps down'], ['上りの段', 'steps up'], ['下り坂', 'downhill'], ['上り坂', 'uphill'], ['でこぼこ', 'bumpy'], ['全部まざった道', 'a course of all']];
   const SENSES = [['関節の曲がり', 'how joints are bent'], ['関節の速さ', 'how they turn'], ['耳と胴', 'inner ear and trunk'], ['足の裏', 'soles'], ['驚き', 'surprise'], ['次の動き', 'what comes next'], ['筋肉の力', 'muscles']];
   const made = (kind, motion, from = {}) => ({ kind, motion, ...USUAL, ...FIRST[kind], ...from });
@@ -148,6 +148,12 @@ onmessage = async ({ data: d }) => {
               // Ranges get wider once it copes as well as it is asked to
               if (s.wider && t.every >= s.wider) { s.arms = Math.min(150, s.arms + 5); s.head = Math.min(150, s.head + 5); best = { every: 0, mind: S.mind }; await Promise.all(all.map(w => w.ask({ set: line(s) }))); }
             }
+            if (kind === 0 && S.round > 1) { // The last round of balance isn't always the best one. Once nobody falls any more, that is enough
+              const t = await tries({ ...s, grounds: 1, parts: 0, pupil: 0, held: 0 });
+              S.points.push(t.every); S.tested = t;
+              if (!best || t.every > best.every) best = { every: t.every, mind: S.mind };
+              if (t.falls === 0) { on.round(); break; }
+            }
             on.round();
           }
           if (S.over) break;
@@ -212,7 +218,7 @@ onmessage = async ({ data: d }) => {
     panel.open({
       title: ['全身に教える', 'Teach a whole body'], values: {},
       rows: () => [
-        { type: 'note', name: ['重さのある 21 の部分の体が、ゼロから動きを覚えます。頭脳はいくつでも持てます。写して別の道を試せます。', 'A body of 21 parts, with weight, learns a motion from nothing. Keep as many brains as you like, and copy one to try another way with it.'] },
+        { type: 'note', name: ['重さのある体が、ゼロから動きを覚えます。頭脳はいくつでも持てます。写して別の道を試せます。', 'A body with weight, and bones that you can choose under nerves, learns a motion from nothing. Keep as many brains as you like, and copy one to try another way with it.'] },
         { type: 'button', name: ['新しい頭脳', 'A fresh brain'], act: () => { panel.close(); pick(home, motion => { const b = fresh(`${title(motion)} ${brains.length + 1}`, motion); keep(b); one(b); }); } },
         ...brains.filter(b => !b.lower).map(b => ({ type: 'item', folder: true, name: b.name, about: `${title(b.motion)} · ${b.log.length ? every(lastTest(b)?.every) : say(['まだ何も知らない', 'knows nothing yet'])}`, act: () => { panel.close(); one(b); } }))
       ],

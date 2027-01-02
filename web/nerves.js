@@ -143,7 +143,7 @@ function makeNerves({ host, panel, school, back, saved }) {
   // What a stage is made of. Each can be changed afterwards, like any other list of steps
   function steps(n) {
     const m = school.wear(b.motion, b), own = { trunkline: b.lower.trunkline, wires: b.lower.wires, size: b.lower.size }, made = (kind, more) => school.made(kind, m, { ...own, ...more });
-    if (n === 1) return [made('balance', { rounds: 8, lives: 380 }), made('expect', {}), made('copy', { parts: 1, keeps: 1, lead: 0, rounds: 10, seconds: 10 }), made('test', { parts: 1, pupil: 1, held: 20, grounds: 1, seconds: 30, lives: 40 })];
+    if (n === 1) return [made('balance', { rounds: 10, lives: 380 }), made('expect', {}), made('copy', { parts: 1, keeps: 1, lead: 0, rounds: 10, seconds: 10 }), made('test', { parts: 1, pupil: 1, held: 5, grounds: 1, seconds: 30, lives: 40 })];
     if (n === 2) return [made('copy', { parts: 3, keeps: 1, lead: 50, rounds: 16, seconds: 10 }), made('test', { parts: 3, pupil: 1, grounds: 1, seconds: 30, lives: 40 })];
     if (n === 3) return [made('copy', { parts: 7, keeps: 1, lead: 50, rounds: 8, seconds: 10 }), made('copy', { parts: 7, keeps: 1, lead: 80, rounds: 10, seconds: 13 }), made('test', { parts: 7, pupil: 1, grounds: 1, seconds: 30, lives: 40 })];
     if (n === 4) return [made('copy', { parts: 15, lead: 90, rounds: 8, seconds: 13 }), made('expect', {}), made('practise', { parts: 15, grounds: 1, sway: 100, minutes: 10 }), made('practise', { parts: 15, grounds: 64, sway: 60, minutes: 15 }), made('test', { grounds: 64, seconds: 60 })];
@@ -179,7 +179,7 @@ function makeNerves({ host, panel, school, back, saved }) {
       ...(stage === 6 ? [] : [
         { type: 'item', folder: true, name: [`動き：${school.title(b.motion)}`, `Motion: ${school.title(b.motion)}`], about: say(['変える', 'change']), act: () => { panel.close(); school.pick(show, m => { b.motion = m; school.keep(b); show(); }); } },
         ...(stage > known + 1 ? [{ type: 'note', name: [`先に段階 ${known + 1} を教えるのがお勧めです。`, `Best taught after stage ${known + 1}, which isn’t done yet.`] }] : []),
-        { type: 'button', name: [`段階 ${stage} を教える`, `Teach stage ${stage}`], act: () => { panel.close(); b.steps = steps(stage); school.keep(b); leave(); school.run(b, { stage, after: () => { b.taught = Math.max(b.taught ?? 0, stage); school.keep(b); show(); }, back: show }); } },
+        { type: 'button', name: [`段階 ${stage} を教える`, `Teach stage ${stage}`], act: () => { panel.close(); b.steps = steps(stage); school.keep(b); leave(); school.run(b, { stage, after: () => { b.taught = Math.max(b.taught ?? 0, stage); stage = Math.min(5, stage + 1); place = Object.entries(PLACES).find(([, p]) => p.stage === stage)?.[0] ?? place; school.keep(b); show(); }, back: show }); } },
         { type: 'button', name: ['段階の中身を見て変える', 'Look at its steps, and change them'], act: () => { panel.close(); b.steps = steps(stage); school.keep(b); leave(); school.one(b, show); } }
       ]),
       ...(b.log.length ? [{ type: 'note', name: [`最後の試験：${school.every(school.lastTest(b)?.every)}`, `Last test: ${school.every(school.lastTest(b)?.every)}.`] }] : []),

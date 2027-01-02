@@ -474,7 +474,7 @@ namespace voxigen
         Changes forActs, forValues;
         float rate{3e-4f};
         int round{0};
-        bool young{false};
+        bool young{false}, goesOn{false}; ///< goesOn: somebody who knows something already learns gently, or would forget it
         long steps{0};
         std::mt19937 r{1};
     };
@@ -796,6 +796,7 @@ namespace voxigen
     {
         m_trainer = std::make_unique<Trainer>();
         Trainer &t = *m_trainer;
+        t.goesOn = kind == Copy && !mind.pupil.empty();
         t.r.seed(seed), t.rate = static_cast<float>(m_set.rate);
         const int I = this->inputs();
         if (kind == Practise)
@@ -991,7 +992,7 @@ namespace voxigen
                 }
                 backward(n, a, std::move(e), SOME, g);
                 ++t.steps;
-                t.forActs(n.weights, g, static_cast<float>(2e-3 / (1 + static_cast<double>(t.steps) / 2500)), 0);
+                t.forActs(n.weights, g, static_cast<float>((t.goesOn ? 5e-4 : 2e-3) / (1 + static_cast<double>(t.steps) / 2500)), 0);
             }
             said << "steps " << t.steps << " off " << std::sqrt(off / std::max(1e-12, whole)) << " moments " << count;
             return said.str();

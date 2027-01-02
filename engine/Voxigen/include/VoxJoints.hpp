@@ -19,13 +19,13 @@
 namespace voxigen
 {
     /// Which bones a whole body has. Each group can be simpler, and whoever learned before shoulders and fingers keeps the body that they know.
-    ///     bones spine 3 neck 2 shoulders 1 toes 2 hands 3
+    ///     bones spine 3 neck 2 shoulders 1 toes 1 hands 3
     struct Bones
     {
         int spine{3};     ///< Pieces of the back above the hips: 1, 2 or 3
         int neck{2};      ///< Between chest and head: 0, 1 or 2
         int shoulders{1}; ///< 1: collarbone and shoulder blade, as one piece on each side
-        int toes{2};      ///< 1: all together, 2: the big one apart
+        int toes{1};      ///< 1: all together, 2: the big one apart, which makes balance harder to learn
         int hands{3};     ///< 1: one piece, 2: a thumb and all fingers together, 3: thumb, pointer and the other three, each of two pieces
         static constexpr Bones before() { return {3, 2, 0, 1, 1}; }
         bool operator==(const Bones &) const = default;

@@ -47,10 +47,19 @@ As of December 2026. *Being built* means that parts of it are in the code, and t
 
 ## Teach a whole body (menu: animate, teach a body)
 
-- A body of 21 parts learns a motion from nothing, on the phone. Work out balance, get to know how it feels, copy into nerves, practise and test are steps, and they go in any order.
+- A body with weight learns a motion from nothing, on the phone. Work out balance, get to know how it feels, copy into nerves, practise and test are steps, and they go in any order.
 - As many brains as you like, each with its own steps and its last six versions. Copy one to try another way with it.
 - Each step has its own motion, ground, turns, senses, effort, how far each limb may leave the motion, and how large its nerves are.
 - It needs a fairly new browser part (WebView). What it learns doesn't walk in the worlds yet, and a brain is best at the motion it practised last.
+- How it should look stands beside it, as a pale body that one can see through, or right over it.
+- Any of the 2,548 recordings can be learned, or up to 6 seconds of one. They are sorted by kind: walking, jumping, on the floor and so on.
+
+## Nerves (menu: animate, nerves)
+
+- The nerves without a body around them. Tap a joint to set where it rests and how far it goes: by itself, with effort, and at the very end. NASA's resting angles are marked.
+- Bones can be chosen: three, two or one in the back, shoulder blades, a big toe of its own, fingers. Simpler ones learn faster.
+- Tap the brain and go inside: spinal cord, brain stem, cerebellum and midbrain, each with its own senses, and a few wires between them. How many is up to you.
+- They are taught in stages, one place after another. Character training, with a cerebrum and intent, isn't built yet.
 
 ## Not there yet
 

@@ -795,3 +795,39 @@ TEST(JointsTest, AreReadAndWrittenAndKeepTheirOrder)
     const Motion m = Motion::read(written("walk") + "\nbend shin swing rest -20\n");
     EXPECT_EQ(Motion::read(m.write()).bends, m.bends);
 }
+
+TEST(BonesTest, CanBeSimplerAndOldBodiesStayAsTheyWere)
+{
+    using namespace voxigen;
+    EXPECT_EQ(Bones::read(Bones{}.write(), Bones::before()), Bones{});
+    EXPECT_EQ(Bones::read("motion Somebody\n", Bones::before()), Bones::before());
+    EXPECT_EQ(Puppet::whole(3, Bones::before()).names(), Puppet::whole(3).names());
+    const auto count = [](const Bones &b) { return Puppet::whole(3, b).pieces().size(); };
+    EXPECT_EQ(count(Bones::before()), 21U);
+    EXPECT_EQ(count({3, 2, 1, 2, 3}), 37U);
+    EXPECT_EQ(count({3, 2, 1, 1, 1}), 23U);
+    EXPECT_EQ(count({1, 0, 0, 1, 1}), 17U);
+    for (const Bones &b : {Bones{}, Bones{2, 1, 1, 2, 2}, Bones{1, 0, 0, 1, 1}})
+    {
+        const Puppet p = Puppet::whole(3, b);
+        const Joints joints = Joints::with(b);
+        for (size_t i = 0; i < p.pieces().size(); ++i)
+        {
+            EXPECT_FALSE(p.corners(i).empty()) << p.names()[i]; // Everything is made of something
+            if (p.names()[i] != "hips") EXPECT_NE(joints.of(p.names()[i]), nullptr) << p.names()[i];
+        }
+        double ahead = 0; // What a whole back can do stays the same, however many pieces it has
+        for (const char *n : {"belly", "spine", "chest"}) if (const Reach *r = joints.of(n)) ahead += r->can[0];
+        EXPECT_NEAR(ahead, -90, 0.5);
+    }
+}
+TEST(BonesTest, RestWhereNobodyWeighsAnything)
+{
+    using namespace voxigen;
+    const Joints joints = Joints::with({});
+    EXPECT_EQ(joints.of("thigh.l")->rest[0], 52);
+    EXPECT_EQ(joints.of("shin.r")->rest[0], -47);
+    EXPECT_EQ(Joints::floats("toes", 0, {})[1], 0); // Nobody measured that
+    const Motion m = Motion::read(written("walk") + "\nbones spine 2 hands 1\n");
+    EXPECT_EQ(Motion::read(m.write()).has, "bones spine 2 neck 2 shoulders 1 toes 1 hands 1");
+}
