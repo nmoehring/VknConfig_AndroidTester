@@ -146,8 +146,10 @@ function makeNerves({ host, panel, school, back, saved }) {
     if (n === 1) return [made('balance', { rounds: 10, lives: 380 }), made('expect', {}), made('copy', { parts: 1, keeps: 1, lead: 0, rounds: 10, seconds: 10 }), made('test', { parts: 1, pupil: 1, held: 5, grounds: 1, seconds: 30, lives: 40 })];
     if (n === 2) return [made('copy', { parts: 3, keeps: 1, lead: 50, rounds: 16, seconds: 10 }), made('test', { parts: 3, pupil: 1, grounds: 1, seconds: 30, lives: 40 })];
     if (n === 3) return [made('copy', { parts: 7, keeps: 1, lead: 50, rounds: 8, seconds: 10 }), made('copy', { parts: 7, keeps: 1, lead: 80, rounds: 10, seconds: 13 }), made('test', { parts: 7, pupil: 1, grounds: 1, seconds: 30, lives: 40 })];
-    if (n === 4) return [made('copy', { parts: 15, lead: 90, rounds: 8, seconds: 13 }), made('expect', {}), made('practise', { parts: 15, grounds: 1, sway: 100, minutes: 10 }), made('practise', { parts: 15, grounds: 64, sway: 60, minutes: 15 }), made('test', { grounds: 64, seconds: 60 })];
-    if (n === 5) return [made('practise', { parts: 15, grounds: 64, minutes: 30, ahead: 99 }), made('test', { grounds: 64, seconds: 60 })];
+    // Practice goes into a small net on top, which the parts then take in. Practised directly, parts that are connected by few wires lose what they know
+    const takesIn = where => [made('copy', { parts: 15, lead: 70, rounds: 10, seconds: 13, grounds: where }), made('expect', {})];
+    if (n === 4) return [made('copy', { parts: 15, lead: 90, rounds: 8, seconds: 13 }), made('expect', {}), made('test', { grounds: 1, seconds: 30, lives: 40 }), made('practise', { grounds: 64, minutes: 15, ahead: 99 }), ...takesIn(64), made('test', { grounds: 64, seconds: 60 })];
+    if (n === 5) return [made('practise', { grounds: 64, minutes: 40, ahead: 99 }), ...takesIn(64), made('test', { grounds: 64, seconds: 60 })];
     return [];
   }
   const rowsBody = () => {

@@ -796,7 +796,7 @@ namespace voxigen
     {
         m_trainer = std::make_unique<Trainer>();
         Trainer &t = *m_trainer;
-        t.goesOn = kind == Copy && !mind.pupil.empty();
+        t.goesOn = kind == Copy && (!mind.pupil.empty() || (m_set.parts && !mind.first.parts.empty()));
         t.r.seed(seed), t.rate = static_cast<float>(m_set.rate);
         const int I = this->inputs();
         if (kind == Practise)
@@ -810,6 +810,8 @@ namespace voxigen
         if (kind == Copy && m_set.parts)
         {
             const std::vector<Nerves::Part> want = this->plan();
+            // What was practised on top is taken in by the one who has it on top: they go on from what they are, and don't begin anew
+            if (mind.pupil.empty() && !mind.first.parts.empty()) mind.pupil = mind.first;
             bool same = mind.pupil.parts.size() == want.size();
             for (size_t p = 0; same && p < want.size(); ++p) same = mind.pupil.parts[p].neurons == want[p].neurons && mind.pupil.parts[p].says == want[p].says && mind.pupil.parts[p].senses == want[p].senses;
             if (!same) mind.pupil.begins(I, want, m_set.parts, seed, false), t.young = true;

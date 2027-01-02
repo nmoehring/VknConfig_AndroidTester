@@ -589,3 +589,10 @@ Large:
 - Strong and weak recognition: knows it / tries the nearest thing carefully / looks closer / ignores it.
 - Eyes: a small sharp spot and a wide blur, jumps, a map in the head that fades and can be wrong. They look down the path by themselves.
 - Skills get rusty, never locked. Turning what others trained into steps of one's own; what Claude trains, fetched by a button.
+
+## Connected parts of a lower brain, and new bones (1 January 2027)
+- Body: shoulders (collar), fingers that see to themselves, big toe apart if wanted (`bones` line, `Bones`). Practise without fingers, they aren't told to nerves. Recordings never move collarbones: a third of an arm's rise is theirs.
+- Balance, town walk, 9 rounds of 380: shoulders and toes together 34, 162, no fall (rounds 7, 8, 9), 40 tries of 30 s. Five rounds: 30.6 s and, with the big toe apart, 4.4. Old body 11.4 and 8.9. One run each, so a hint. Test after each round and keep the best.
+- Stages, each tested with 40 to 60 tries of 30 s on level ground: cord alone with a hand of 5 % no fall (nothing learned, same hand: every 5.2 s; no hand: 1.7 s). + stem, alone: no fall. + cerebellum: 0 or 1 fall. + midbrain, learning gently: no fall in 60. A hand of 20 % carries anybody.
+- Practising the parts themselves ruins them (level: no fall -> every 27 s). A small plain net on top does not ruin as much, and the parts take it in afterwards (`copy` goes on from `first`). On courses: every 5.9 s before, 6.9 after 25 rounds, 7.8 with the parts at a sixth of the speed. Not good yet.
+- A file called `none` in the folder was read as a mind, and spoiled an afternoon of comparisons. `none` is nobody now.

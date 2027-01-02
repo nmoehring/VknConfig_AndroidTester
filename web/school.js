@@ -135,6 +135,7 @@ onmessage = async ({ data: d }) => {
         if (s.kind === 'test') result = await tries(s);
         else {
           await all[0].ask({ begins: kind, seed: seeds() });
+          if (s.kind === 'practise') { const t = await tries(s); best = { every: t.every, mind: S.mind }; S.points.push(t.every); S.tested = t; on.round(); } // Practice never leaves him worse than he was
           while (!S.over && !S.skip && done() < 1) {
             if (S.paused) { await pause(200); continue; }
             const got = await one(kind, s.lives);
