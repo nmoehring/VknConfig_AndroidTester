@@ -44,8 +44,10 @@ namespace voxigen
         }
         float bends(float v) { return v / std::sqrt(1 + v * v); }
         using Layers = std::vector<std::vector<float>>;
+        void forwardParts(const Nerves &n, const float *x, int rows, Layers &a);
         void forward(const Nerves &n, const float *x, int rows, Layers &a)
         {
+            if (!n.parts.empty()) return forwardParts(n, x, rows, a);
             a.resize(n.sizes.size());
             a[0].assign(x, x + static_cast<size_t>(rows) * static_cast<size_t>(n.sizes[0]));
             const float *w = n.weights.data();
@@ -63,9 +65,84 @@ namespace voxigen
                 w = own + to;
             }
         }
+        // One step from a layer to the next, and back again. w: for each neuron how much it takes of every one before, and then their own numbers
+        void across(const float *w, const std::vector<float> &x, int rows, int from, int to, std::vector<float> &y, bool bent)
+        {
+            static thread_local std::vector<float> over;
+            over.resize(static_cast<size_t>(from * to));
+            for (int o = 0; o < to; ++o) for (int i = 0; i < from; ++i) over[static_cast<size_t>(i * to + o)] = w[o * from + i];
+            y.resize(static_cast<size_t>(rows) * static_cast<size_t>(to));
+            for (int r = 0; r < rows; ++r) std::copy(w + from * to, w + from * to + to, &y[static_cast<size_t>(r * to)]);
+            multiplied(x.data(), rows, from, over.data(), to, y.data());
+            if (bent) for (float &v : y) v = bends(v);
+        }
+        void back_(const float *w, const std::vector<float> &x, const std::vector<float> &y, std::vector<float> &d, int rows, int from, int to, float *g, bool bent, std::vector<float> &before)
+        {
+            if (bent) for (size_t i = 0; i < d.size(); ++i) { const float k = 1 - y[i] * y[i]; d[i] *= k * std::sqrt(std::max(0.0f, k)); }
+            std::vector<float> tipped_(static_cast<size_t>(rows * to));
+            for (int r = 0; r < rows; ++r) for (int o = 0; o < to; ++o) tipped_[static_cast<size_t>(o * rows + r)] = d[static_cast<size_t>(r * to + o)], g[from * to + o] += d[static_cast<size_t>(r * to + o)];
+            multiplied(tipped_.data(), to, rows, x.data(), from, g);
+            before.assign(static_cast<size_t>(rows) * static_cast<size_t>(from), 0.0f);
+            multiplied(d.data(), rows, to, w, from, before.data());
+        }
+        // Parts: after the senses, for each of them what goes in, what its neurons make of it, and what it says
+        void forwardParts(const Nerves &n, const float *x, int rows, Layers &a)
+        {
+            const int I = n.sizes[0];
+            a.resize(1 + 3 * n.parts.size());
+            a[0].assign(x, x + static_cast<size_t>(rows) * static_cast<size_t>(I));
+            const float *w = n.weights.data();
+            for (size_t p = 0; p < n.parts.size(); ++p)
+            {
+                const Nerves::Part &q = n.parts[p];
+                const int in = n.hearsOf(q);
+                std::vector<float> &heard = a[1 + 3 * p], &says = a[3 + 3 * p];
+                if (!(n.awake >> q.region & 1)) { says.assign(static_cast<size_t>(rows * q.says), 0), w += q.neurons * (in + 1) + q.says * (q.neurons + 1); continue; }
+                heard.resize(static_cast<size_t>(rows * in));
+                for (int r = 0; r < rows; ++r)
+                {
+                    float *to = &heard[static_cast<size_t>(r * in)];
+                    for (const auto &[from, many] : q.senses) to = std::copy_n(x + r * I + from, many, to);
+                    for (int f : q.from) { const int many = n.parts[static_cast<size_t>(f)].says; to = std::copy_n(&a[3 + 3 * static_cast<size_t>(f)][static_cast<size_t>(r * many)], many, to); }
+                }
+                across(w, heard, rows, in, q.neurons, a[2 + 3 * p], true), w += q.neurons * (in + 1);
+                across(w, a[2 + 3 * p], rows, q.neurons, q.says, says, p + 1 < n.parts.size()), w += q.says * (q.neurons + 1);
+            }
+        }
+        void backwardParts(const Nerves &n, const Layers &a, std::vector<float> d, int rows, std::vector<float> &g)
+        {
+            g.assign(n.weights.size(), 0);
+            size_t at = n.weights.size();
+            std::vector<std::vector<float>> want(n.parts.size());
+            want.back() = std::move(d);
+            std::vector<float> before;
+            for (size_t p = n.parts.size(); p-- > 0;)
+            {
+                const Nerves::Part &q = n.parts[p];
+                const int in = n.hearsOf(q);
+                const size_t last = static_cast<size_t>(q.says * (q.neurons + 1)), first = static_cast<size_t>(q.neurons * (in + 1));
+                at -= last + first;
+                if (!(n.awake >> q.region & 1) || want[p].empty()) continue;
+                back_(&n.weights[at + first], a[2 + 3 * p], a[3 + 3 * p], want[p], rows, q.neurons, q.says, &g[at + first], p + 1 < n.parts.size(), before);
+                std::vector<float> mid;
+                mid.swap(before);
+                back_(&n.weights[at], a[1 + 3 * p], a[2 + 3 * p], mid, rows, in, q.neurons, &g[at], true, before);
+                int from = 0;
+                for (const auto &[_, many] : q.senses) from += many;
+                for (int f : q.from)
+                {
+                    const int many = n.parts[static_cast<size_t>(f)].says;
+                    std::vector<float> &w = want[static_cast<size_t>(f)];
+                    if (w.empty()) w.assign(static_cast<size_t>(rows * many), 0);
+                    for (int r = 0; r < rows; ++r) for (int i = 0; i < many; ++i) w[static_cast<size_t>(r * many + i)] += before[static_cast<size_t>(r * in + from + i)];
+                    from += many;
+                }
+            }
+        }
         // d: how the end should have been different, for each row
         void backward(const Nerves &n, const Layers &a, std::vector<float> d, int rows, std::vector<float> &g)
         {
+            if (!n.parts.empty()) return backwardParts(n, a, std::move(d), rows, g);
             size_t at = n.weights.size();
             g.assign(n.weights.size(), 0);
             for (size_t l = n.sizes.size() - 1; l >= 1; --l)
@@ -197,8 +274,48 @@ namespace voxigen
         }
         mean.assign(static_cast<size_t>(sizes[0]), 0), wide.assign(static_cast<size_t>(sizes[0]), 1);
     }
+    int Nerves::hearsOf(const Part &p) const
+    {
+        int n = 0;
+        for (const auto &[_, many] : p.senses) n += many;
+        for (int f : p.from) n += parts[static_cast<size_t>(f)].says;
+        return n;
+    }
+    size_t Nerves::should() const
+    {
+        size_t n = 0;
+        if (parts.empty()) for (size_t l = 1; l < sizes.size(); ++l) n += static_cast<size_t>(sizes[l]) * static_cast<size_t>(sizes[l - 1] + 1);
+        for (const Part &p : parts) n += static_cast<size_t>(p.neurons) * static_cast<size_t>(this->hearsOf(p) + 1) + static_cast<size_t>(p.says) * static_cast<size_t>(p.neurons + 1);
+        return n;
+    }
+    void Nerves::begins(int inputs, std::vector<Part> parts_, int awake_, uint32_t seed, bool silent)
+    {
+        parts = std::move(parts_), awake = awake_, weights.clear();
+        int all = 0;
+        for (const Part &p : parts) all += p.neurons;
+        sizes = {inputs, all, parts.back().says};
+        std::mt19937 r{seed};
+        std::uniform_real_distribution<float> u{-1, 1};
+        for (size_t p = 0; p < parts.size(); ++p)
+        {
+            const Part &q = parts[p];
+            const int in = this->hearsOf(q);
+            const float k = 1 / std::sqrt(static_cast<float>(in)), e = p + 1 == parts.size() && silent ? 0 : 1 / std::sqrt(static_cast<float>(q.neurons));
+            for (int o = 0; o < q.neurons; ++o)
+            {
+                for (const auto &[_, many] : q.senses) for (int i = 0; i < many; ++i) weights.push_back(u(r) * k);
+                for (int f : q.from) for (int i = 0; i < parts[static_cast<size_t>(f)].says; ++i) { const float w = u(r) * k; weights.push_back(awake >> parts[static_cast<size_t>(f)].region & 1 ? w : 0); }
+            }
+            weights.insert(weights.end(), static_cast<size_t>(q.neurons), 0.0f);
+            for (int i = 0; i < q.says * q.neurons; ++i) weights.push_back(u(r) * e);
+            weights.insert(weights.end(), static_cast<size_t>(q.says), 0.0f);
+        }
+        mean.assign(static_cast<size_t>(inputs), 0), wide.assign(static_cast<size_t>(inputs), 1);
+    }
+    void Nerves::wakes(int which) { awake |= which; }
     void Nerves::hears(int inputs)
     {
+        if (!parts.empty()) return; // Each has the senses that it has
         if (this->empty() || inputs <= sizes[0]) return;
         const int was = sizes[0], to = sizes[1];
         std::vector<float> w;
@@ -211,6 +328,7 @@ namespace voxigen
     {
         std::vector<float> in(static_cast<size_t>(sizes[0])), out;
         for (size_t i = 0; i < in.size(); ++i) in[i] = (x[i] - mean[i]) / wide[i];
+        if (!parts.empty()) { static thread_local Layers a; forwardParts(*this, in.data(), 1, a); return a.back(); }
         const float *w = weights.data();
         for (size_t l = 1; l < sizes.size(); ++l)
         {
@@ -222,32 +340,68 @@ namespace voxigen
         }
         return in;
     }
-    size_t Nerves::connections() const { size_t n = 0; for (size_t l = 1; l < sizes.size(); ++l) n += static_cast<size_t>(sizes[l]) * static_cast<size_t>(sizes[l - 1]); return n; }
+    size_t Nerves::connections() const
+    {
+        size_t n = 0;
+        for (const Part &p : parts) if (awake >> p.region & 1) n += static_cast<size_t>(p.neurons) * static_cast<size_t>(this->hearsOf(p) + p.says);
+        if (parts.empty()) for (size_t l = 1; l < sizes.size(); ++l) n += static_cast<size_t>(sizes[l]) * static_cast<size_t>(sizes[l - 1]);
+        return n;
+    }
 
     // --- a mind, as bytes: MIND, and after that how many numbers, and the numbers, of each of its pieces -----------------------------------------
     std::vector<uint8_t> Mind::write() const
     {
-        std::vector<uint8_t> out{'M', 'I', 'N', '2'};
+        std::vector<uint8_t> out{'M', 'I', 'N', static_cast<uint8_t>(first.parts.empty() && top.parts.empty() && pupil.parts.empty() ? '2' : '3')};
         const auto puts = [&](const void *from, size_t n) { const auto *p = static_cast<const uint8_t *>(from); out.insert(out.end(), p, p + n); };
         const auto number = [&](int32_t n) { puts(&n, 4); };
         const auto all = [&](const auto &v) { number(static_cast<int32_t>(v.size())), puts(v.data(), 4 * v.size()); };
         number(moments), all(answers), all(usual), all(pulls);
-        for (const Nerves *n : {&first, &top, &pupil}) all(n->sizes), all(n->weights), all(n->mean), all(n->wide);
+        for (const Nerves *n : {&first, &top, &pupil})
+        {
+            all(n->sizes), all(n->weights), all(n->mean), all(n->wide);
+            if (out[3] != '3') continue;
+            std::vector<int> says{n->awake, static_cast<int>(n->parts.size())}; // And how its parts are connected
+            for (const Nerves::Part &p : n->parts)
+            {
+                says.insert(says.end(), {p.region, p.neurons, p.says, static_cast<int>(p.senses.size()), static_cast<int>(p.from.size())});
+                for (const auto &[a, b] : p.senses) says.push_back(a), says.push_back(b);
+                says.insert(says.end(), p.from.begin(), p.from.end());
+            }
+            all(says);
+        }
         return out;
     }
     Mind Mind::read(const uint8_t *from, size_t size)
     {
         Mind m;
         size_t at = 4;
-        bool fine = size > 8 && !std::memcmp(from, "MIN2", 4);
+        bool fine = size > 8 && (!std::memcmp(from, "MIN2", 4) || !std::memcmp(from, "MIN3", 4));
         const auto number = [&] { int32_t n = 0; if (fine && at + 4 <= size) std::memcpy(&n, from + at, 4), at += 4; else fine = false; return n; };
         const auto all = [&](auto &v) { const int32_t n = number(); if (!fine || n < 0 || static_cast<size_t>(n) > (size - at) / 4) { fine = false; return; } v.resize(static_cast<size_t>(n)), std::memcpy(v.data(), from + at, 4 * v.size()), at += 4 * v.size(); };
         m.moments = number(), all(m.answers), all(m.usual), all(m.pulls);
         for (Nerves *n : {&m.first, &m.top, &m.pupil})
         {
             all(n->sizes), all(n->weights), all(n->mean), all(n->wide);
-            size_t should = 0;
-            for (size_t l = 0; l < n->sizes.size(); ++l) { if (n->sizes[l] < 1 || n->sizes[l] > 4096) fine = false; if (fine && l) should += static_cast<size_t>(n->sizes[l]) * static_cast<size_t>(n->sizes[l - 1] + 1); }
+            for (int s : n->sizes) if (s < 1 || s > 8192) fine = false;
+            if (fine && from[3] == '3')
+            {
+                std::vector<int> says;
+                all(says);
+                size_t k = 0;
+                const auto next = [&](int least, int most) { if (k >= says.size() || says[k] < least || says[k] > most) { fine = false; return 0; } return says[k++]; };
+                n->awake = next(0, 15);
+                for (int i = next(0, 12); fine && i-- > 0;)
+                {
+                    Nerves::Part p;
+                    p.region = next(0, 3), p.neurons = next(1, 2048), p.says = next(1, 512);
+                    int a = next(0, 16), b = next(0, 12);
+                    for (; fine && a-- > 0;) { const int f = next(0, n->sizes.empty() ? 0 : n->sizes[0] - 1); p.senses.emplace_back(f, next(1, n->sizes.empty() ? 1 : n->sizes[0] - f)); }
+                    for (; fine && b-- > 0;) p.from.push_back(next(0, static_cast<int>(n->parts.size()) - 1));
+                    n->parts.push_back(std::move(p));
+                }
+                if (fine && !n->parts.empty() && (n->sizes.size() != 3 || n->parts.back().says != n->sizes[2])) fine = false;
+            }
+            const size_t should = fine ? n->should() : 0;
             if (fine && !n->empty() && (n->sizes.size() < 2 || n->weights.size() != should || n->mean.size() != static_cast<size_t>(n->sizes[0]) || n->wide.size() != n->mean.size())) fine = false;
         }
         for (const auto *v : {&m.answers, &m.usual, &m.pulls, &m.first.weights, &m.top.weights, &m.first.mean, &m.first.wide, &m.top.mean, &m.top.wide, &m.pupil.weights, &m.pupil.mean, &m.pupil.wide}) for (float x : *v) if (!std::isfinite(x)) fine = false;
@@ -280,6 +434,14 @@ namespace voxigen
             if (name == "senses") s.senses = static_cast<int>(v) & 127;
             if (name == "wide") s.wide = std::clamp(static_cast<int>(v), 4, 1024);
             if (name == "deep") s.deep = std::clamp(static_cast<int>(v), 4, 1024);
+            if (name == "parts") s.parts = std::clamp(static_cast<int>(v), 0, 15);
+            if (name == "trunkline") s.trunkline = std::clamp(static_cast<int>(v), 1, 256);
+            if (name == "wires") s.wires = std::clamp(static_cast<int>(v), 1, 128);
+            if (name == "size") s.size = std::clamp(v, 0.1, 4.0);
+            if (name == "lead") s.lead = std::clamp(v, 0.0, 1.0);
+            if (name == "held") s.held = std::clamp(v, 0.0, 1.0);
+            if (name == "pupil") s.pupil = v > 0;
+            if (name == "keeps") s.keeps = v > 0;
         }
         return s;
     }
@@ -321,11 +483,11 @@ namespace voxigen
     {
         Whole::Ways &w = Whole::ways();
         w.slow = 0.035, w.lets = 1, w.weighs = true, w.even = true;
-        static const Puppet who = Puppet::whole(3);
-        m_body = std::make_unique<Whole>(who, motion);
+        m_who = std::make_shared<Puppet>(Puppet::whole(3, Bones::read(motion.has, Bones::before())));
+        m_body = std::make_unique<Whole>(*m_who, motion);
         m_body->place(0, 0, 0, 0), m_body->loosens(false);
         m_round = motion.loops;
-        M = m_body->muscles() - Whole::LIMBS, P = static_cast<int>(m_body->rig().parts.size()), T = std::max(3, static_cast<int>(std::lround(motion.seconds / Whole::TICK))), S = 12 + 9 * (P - 1);
+        M = m_body->muscles() - Whole::LIMBS, P = static_cast<int>(m_body->told()), T = std::max(3, static_cast<int>(std::lround(motion.seconds / Whole::TICK))), S = 12 + 9 * (P - 1);
         Stores can;
         for (int p = 1; p < P; ++p) can.add(m_body->name(static_cast<size_t>(p))), m_most.push_back(can[static_cast<size_t>(p - 1)].most);
         m_unit = 1 / (m_body->rig().mass() * 13.7 * 13.7 * Follower::FRAME);
@@ -357,6 +519,20 @@ namespace voxigen
         const double l = std::hypot(on.x, on.z);
         m_wayX = l > 1 ? on.x / l : 1, m_wayZ = l > 1 ? on.z / l : 0;
         Whole::ways().room = m_set.room;
+    }
+    // Who hears what, and from whom. The cord has everything that muscles, joints and soles feel, and every muscle hangs on it alone. The brain stem has
+    // the ear and the neck. The cerebellum knows what was asked and what it should feel like. The midbrain rights them
+    std::vector<Nerves::Part> School::plan() const
+    {
+        const int J = 6 * (P - 1), F = S + 9 * (P - 1), L = m_set.trunkline, W = m_set.wires;
+        const auto many = [&](int n) { return std::max(4, static_cast<int>(n * m_set.size)); };
+        const std::pair<int, int> hips{0, 12}, limbs{12, J + M}, asked{S, 9 * (P - 1)}, ear{F, FELT}, odd{F + FELT, FELT}, soles{F + 19, 2}, pulls{F + 2 * FELT, 2 * M};
+        return {{0, {limbs, pulls, soles}, {}, many(96), L},               // 0 what the cord sends up
+                {1, {hips, ear}, {0}, many(64), W},                        // 1 and the stem, further up
+                {2, {asked, odd, pulls}, {0, 1}, many(128), W},            // 2 cerebellum
+                {3, {hips, ear}, {1, 2}, many(48), W},                     // 3 midbrain
+                {1, {hips, ear, odd}, {0, 1, 2, 3}, many(96), L},          // 4 what the stem sends down
+                {0, {limbs, asked, pulls}, {4, 2}, many(192), M}};         // 5 and what the cord makes of it
     }
     int School::inputs() const { return S + 9 * (P - 1) + 2 * FELT + 2 * M; }
     std::vector<double> School::feels(Whole &b, int at, double floor) const
@@ -450,7 +626,7 @@ namespace voxigen
         l.at = m_round ? static_cast<int>(u(l.r) * T) % T : u(l.r) < 0.5 ? 0 : static_cast<int>(u(l.r) * (T - 2));
         l.most = static_cast<int>(seconds / Whole::TICK);
         b.rig().ground = [](double, double) { return 0.0; };
-        b.returns(m_start[static_cast<size_t>(l.at)]);
+        b.returns(m_start[static_cast<size_t>(l.at)]), b.guide({}, m_set.held), b.within(m_set.held > 0);
         const double way = 6.28318530718 * u(l.r);
         for (Rig::Part &p : b.rig().parts) p.speed = p.speed + Vec3{std::cos(way), 0, std::sin(way)} * (m_set.sway * (p.at.y / 13));
         l.o = b.rig().parts[0].at;
@@ -506,7 +682,7 @@ namespace voxigen
         l.watts += (burnt[0] + burnt[1]) * each;
         double off = 0, jolt = 0;
         for (int q = 0; q < 6; ++q) off += l.x[static_cast<size_t>(q)] * l.x[static_cast<size_t>(q)];
-        for (size_t p = 0; p < spins.size(); ++p) { const Vec3 d = b.rig().parts[p].spin - spins[p]; jolt += dot(d, d) / P; }
+        for (size_t p = 0; p < static_cast<size_t>(P); ++p) { const Vec3 d = b.rig().parts[p].spin - spins[p]; jolt += dot(d, d) / P; }
         l.good = 1 - 0.6 * std::min(1.0, std::sqrt(off)) - 0.03 * std::min(9.0, jolt) - 0.05 * much - m_set.effort * std::min(2.0, costs / 20);
         const int next = this->after(l.at);
         const Vec3 h = b.rig().parts[0].at;
@@ -591,7 +767,8 @@ namespace voxigen
         Life l;
         const bool easy = kind == Expect || (kind == Practise && seed % 8 == 0) || (kind == Copy && seed % 6 == 0);
         this->begins(l, seed, kind == Expect ? 10 : m_set.seconds, easy);
-        if (kind == Copy) l.held = seed % 2 && !mind.pupil.empty() && mind.pupil.mean.size(); // Every other life is led by who learns
+        if (kind == Copy) l.held = (mixes(seed) % 1000) / 1000.0 < m_set.lead && !mind.pupil.empty() && mind.pupil.mean.size(); // Some lives are led by who learns
+        if (kind == Test) l.held = m_set.pupil && !mind.pupil.empty();
         const float much = kind == Practise ? static_cast<float>(m_set.tremble) : kind == Copy ? 0.03f : 0;
         const size_t I = static_cast<size_t>(this->inputs());
         for (bool on = true; on;)
@@ -623,11 +800,21 @@ namespace voxigen
         const int I = this->inputs();
         if (kind == Practise)
         {
+            if (mind.top.empty() && m_set.parts) mind.top.begins(I, this->plan(), m_set.parts, seed, true), t.young = true;
             if (mind.top.empty()) mind.top.begins({I, m_set.wide, m_set.deep, M}, seed, true), t.young = true;
+            if (!mind.top.parts.empty()) mind.top.wakes(m_set.parts);
             mind.top.hears(I);
             t.values.begins({I, m_set.wide, m_set.deep, 1}, seed + 1, true);
         }
-        if (kind == Copy && (mind.pupil.empty() || mind.pupil.sizes != std::vector<int>{I, m_set.wide, m_set.deep, M})) mind.pupil.begins({I, m_set.wide, m_set.deep, M}, seed, false), t.young = true;
+        if (kind == Copy && m_set.parts)
+        {
+            const std::vector<Nerves::Part> want = this->plan();
+            bool same = mind.pupil.parts.size() == want.size();
+            for (size_t p = 0; same && p < want.size(); ++p) same = mind.pupil.parts[p].neurons == want[p].neurons && mind.pupil.parts[p].says == want[p].says && mind.pupil.parts[p].senses == want[p].senses;
+            if (!same) mind.pupil.begins(I, want, m_set.parts, seed, false), t.young = true;
+            mind.pupil.wakes(m_set.parts);
+        }
+        else if (kind == Copy && (!mind.pupil.parts.empty() || mind.pupil.empty() || mind.pupil.sizes != std::vector<int>{I, m_set.wide, m_set.deep, M})) mind.pupil = {}, mind.pupil.begins({I, m_set.wide, m_set.deep, M}, seed, false), t.young = true;
     }
     void School::graduates() { if (!mind.pupil.empty()) mind.first = std::move(mind.pupil), mind.pupil = {}, mind.top = {}, mind.answers.clear(); }
     void School::hears(Kind kind, const float *rows, size_t many)
@@ -885,12 +1072,13 @@ namespace voxigen
         said << "round " << t.round << " stays " << 100 * (1 - falls / std::max(1.0, lives)) << " every " << static_cast<double>(count) * Whole::TICK / std::max(1.0, falls) << " good " << mean / static_cast<double>(count) << " adds " << std::sqrt(says / static_cast<double>(was.size())) << " moments " << count;
         return said.str();
     }
-    std::vector<float> School::picture() const
+    std::vector<float> School::picture(double ghost) const
     {
-        static const Puppet who = Puppet::whole(3);
+        const Puppet &who = *m_who;
         const double half = who.pieces().empty() ? 0 : static_cast<double>(who.pieces()[0].size()) / 2;
         std::vector<float> out;
         for (const Rig::Pose &p : m_body->drawn(half, who.low())) for (double v : {p.at.x, p.at.y, p.at.z, p.turn.w, p.turn.x, p.turn.y, p.turn.z}) out.push_back(static_cast<float>(v));
+        if (ghost < 1000) for (const Rig::Pose &p : m_body->ghost(half, who.low(), ghost)) for (double v : {p.at.x, p.at.y, p.at.z, p.turn.w, p.turn.x, p.turn.y, p.turn.z}) out.push_back(static_cast<float>(v));
         const Rig &r = m_body->rig();
         const Vec3 h = r.parts[0].at;
         const double k = m_body->scale(), under = r.ground(h.x, h.z);

@@ -498,6 +498,12 @@ namespace voxigen
                 if (m.bends.size() > 6000) fail("That is more bends than anybody has.");
                 m.bends += one + '\n';
             }
+            else if (w[0] == "bones")
+            {
+                std::string one;
+                for (const std::string &part : w) one += (one.empty() ? "" : " ") + part;
+                m.has = Bones::read(one, {}).write();
+            }
             else if (w[0] == "in") { if (w.size() != 2 || w[1].size() > 40) fail("in needs the name of one world."); m.place = w[1]; }
             else if (w[0] == "like") fail("The recording that this was learned from is not on this device.");
             else if (w[0] == "keys") // keys thigh.l and its signs, or keys path
@@ -573,6 +579,7 @@ namespace voxigen
         };
         std::string out = "motion " + name + "\nseconds " + shown(seconds, m_keys.empty() ? 2 : 4) + (loops ? "\nloop\n" : "\nonce\n");
         out += bends;
+        if (!has.empty()) out += has + '\n';
         if (std::abs(go) >= 0.5) out += "go " + shown(go, 0) + "\n";
         if (std::abs(side) >= 0.5) out += "side " + shown(side, 0) + "\n";
         if (std::abs(turns) >= 0.5) out += "turn " + shown(turns, 0) + "\n";
@@ -1134,7 +1141,34 @@ namespace voxigen
         for (int i : m_order)
         {
             const auto p = static_cast<size_t>(i);
-            const int bone = motion.find(m_names[p]);
+            int bone = motion.find(m_names[p]);
+            if (m_newer) // Recordings have a back of three as well, under other names, and toes that are all one
+            {
+                const auto as = [&](const char *other) { if (const int b = motion.find(other); b >= 0) bone = b; };
+                if (m_names[p] == "nape") as("neck1");
+                const bool three = std::find(m_names.begin(), m_names.end(), "spine") != m_names.end();
+                if (three && m_names[p] == "spine" && motion.find("lowerback") >= 0) as("belly");
+                if (three && m_names[p] == "belly") as("lowerback");
+                if (plain(m_names[p]) == "bigtoe") as(m_names[p].ends_with(".l") ? "toes.l" : "toes.r");
+                if (finger(m_names[p])) bone = -1; // Thumbs and fingers were hardly ever recorded well. They rest, and hands know by themselves how to hold
+                if (plain(m_names[p]) == "collar") // Nor were shoulders. Of an arm that is raised above its side, they do about a third
+                {
+                    const int a = motion.find((m_names[p].ends_with(".l") ? "upperarm.l" : "upperarm.r"));
+                    const auto chest = static_cast<size_t>(m_above[p]), arm = static_cast<size_t>(std::find(m_names.begin(), m_names.end(), m_names[p].ends_with(".l") ? "upperarm.l" : "upperarm.r") - m_names.begin());
+                    out[p] = out[chest];
+                    if (a >= 0 && arm < m_names.size())
+                    {
+                        const Quat is = straight(m_facing * motion.turn(a, t) * m_straight[arm] * back(m_facing));
+                        const Vec3 rests = unit(m_centers[arm] - m_pivots[arm]), points = turned(back(out[chest]), turned(is, rests));
+                        const double side = m_names[p].ends_with(".l") ? -1 : 1, up = std::acos(std::clamp(-points.y, -1.0, 1.0));
+                        const Vec3 ahead = turned(m_facing, {1, 0, 0}), out_ = turned(m_facing, {0, 0, side});
+                        const double lifts = std::clamp(0.3 * (up - 0.5), 0.0, 0.62), reach = std::clamp(0.35 * dot(points, ahead), -0.3, 0.35);
+                        (void)out_;
+                        out[p] = straight(out[chest] * about({0, 1, 0}, side * reach) * about(ahead, -side * lifts));
+                    }
+                    continue;
+                }
+            }
             if (bone >= 0)
                 out[p] = straight(m_facing * motion.turn(bone, t) * m_straight[p] * back(m_facing));
             else if (m_above[p] >= 0)
@@ -1183,7 +1217,7 @@ namespace voxigen
         return out;
     }
 
-    VoxDag Puppet::drawn(const std::vector<Rig::Pose> &poses, uint32_t levels, double small, const Floor &floor) const
+    VoxDag Puppet::drawn(const std::vector<Rig::Pose> &poses, uint32_t levels, double small, const Floor &floor, const std::vector<Rig::Pose> &ghost) const
     {
         VoxDag out{levels};
         if (m_pieces.empty())
@@ -1203,32 +1237,38 @@ namespace voxigen
                     const int top = std::clamp(lift + static_cast<int>(std::lround(high / small)), 1, n);
                     for (int y = std::max(0, top - 3); y < top; ++y) grid[(static_cast<size_t>(z) * n + y) * n + x] = what;
                 }
+        for (const bool pale : {false, true})
         for (int i : m_order)
         {
             const auto p = static_cast<size_t>(i);
-            if (m_corners[p].empty()) continue;
+            const auto &poses_ = pale ? ghost : poses;
+            if (m_corners[p].empty() || p >= poses_.size()) continue;
             const auto &b = m_boxes[p];
-            const Vec3 at = poses[p].at * (1 / small) + Vec3{shift, static_cast<double>(lift), shift};
+            const Vec3 at = poses_[p].at * (1 / small) + Vec3{shift, static_cast<double>(lift), shift};
             double from[3]{1e9, 1e9, 1e9}, to[3]{-1e9, -1e9, -1e9};
             for (int c = 0; c < 8; ++c)
             {
-                const Vec3 q = at + turned(poses[p].turn, Vec3{static_cast<double>(b[c & 1]), static_cast<double>(b[2 + (c >> 1 & 1)]), static_cast<double>(b[4 + (c >> 2)])} - m_centers[p]) * (1 / small);
+                const Vec3 q = at + turned(poses_[p].turn, Vec3{static_cast<double>(b[c & 1]), static_cast<double>(b[2 + (c >> 1 & 1)]), static_cast<double>(b[4 + (c >> 2)])} - m_centers[p]) * (1 / small);
                 const double v[3]{q.x, q.y, q.z};
                 for (int a = 0; a < 3; ++a) from[a] = std::min(from[a], v[a]), to[a] = std::max(to[a], v[a]);
             }
             int lo[3], hi[3];
             for (int a = 0; a < 3; ++a) lo[a] = std::max(0, static_cast<int>(std::floor(from[a]))), hi[a] = std::min(n, static_cast<int>(std::ceil(to[a])));
-            const Quat undo = back(poses[p].turn);
+            const Quat undo = back(poses_[p].turn);
             const Vec3 dx = turned(undo, {small, 0, 0});
             for (int z = lo[2]; z < hi[2]; ++z)
                 for (int y = lo[1]; y < hi[1]; ++y)
                 {
+                    if (pale && y & 1) continue;
                     Vec3 q = turned(undo, (Vec3{lo[0] + 0.5, y + 0.5, z + 0.5} - at) * small) + m_centers[p];
                     for (int x = lo[0]; x < hi[0]; ++x, q = q + dx)
                     {
                         if (q.x < b[0] || q.y < b[2] || q.z < b[4] || q.x >= b[1] || q.y >= b[3] || q.z >= b[5]) continue;
                         if (const uint8_t m = m_grids[p][(static_cast<size_t>(static_cast<int>(q.z) - b[4]) * static_cast<size_t>(b[3] - b[2]) + static_cast<size_t>(static_cast<int>(q.y) - b[2])) * static_cast<size_t>(b[1] - b[0]) + static_cast<size_t>(static_cast<int>(q.x) - b[0])])
-                            grid[(static_cast<size_t>(z) * n + y) * n + x] = m;
+                        {
+                            uint8_t &to_ = grid[(static_cast<size_t>(z) * n + y) * n + x];
+                            if (!pale) to_ = m; else if (!to_) to_ = Glass;
+                        }
                     }
                 }
         }
@@ -1618,6 +1658,114 @@ namespace voxigen
                 joints.push_back({p.above, i, p.joint + Vec3{static_cast<double>(shift[0]), static_cast<double>(shift[1]), static_cast<double>(shift[2])}});
         }
         return {std::move(pieces), std::move(names), std::move(joints)};
+    }
+    Puppet Puppet::whole(int look, const Bones &bones)
+    {
+        if (bones == Bones::before()) return whole(look);
+        const Puppet from = person(look);
+        std::vector<VoxDag> pieces;
+        std::vector<std::string> names;
+        std::vector<Joint> joints;
+        const double middle = from.m_pivots[0].z, neck = from.m_pivots[2].y;
+        const auto n = static_cast<size_t>(from.m_pieces[0].size());
+        const auto add = [&](const std::string &name, int above, Vec3 at, const std::function<Material(int, int, int)> &grow)
+        {
+            VoxDag tree{from.m_pieces[0].levels()};
+            tree.build([&](uint32_t x, uint32_t y, uint32_t z) -> Material { return grow(static_cast<int>(x), static_cast<int>(y), static_cast<int>(z)); });
+            pieces.push_back(std::move(tree)), names.push_back(name);
+            const int now = static_cast<int>(pieces.size()) - 1;
+            if (above >= 0) joints.push_back({above, now, at});
+            return now;
+        };
+        std::vector<int> last(from.m_pieces.size()), collars(2, -1);
+        for (const int o : from.m_order)
+        {
+            const auto p = static_cast<size_t>(o);
+            const std::string &own = from.m_names[p], side = own.ends_with(".l") ? ".l" : own.ends_with(".r") ? ".r" : "", kind = plain(own);
+            const size_t which = side == ".r" ? 1 : 0;
+            const Vec3 at = from.m_pivots[p];
+            const auto grid = from.m_pieces[p].grid();
+            const auto is = [&](int x, int y, int z) -> Material { return x < 0 || y < 0 || z < 0 || static_cast<size_t>(std::max({x, y, z})) >= n ? Material{} : grid[(static_cast<size_t>(z) * n + static_cast<size_t>(y)) * n + static_cast<size_t>(x)]; };
+            int above = from.m_above[p] < 0 ? -1 : last[static_cast<size_t>(from.m_above[p])];
+            if (kind == "upperarm" && collars[which] >= 0) above = collars[which];
+            if (own == "chest" || own == "head")
+            {
+                std::vector<std::pair<const char *, double>> into;
+                if (own == "chest") into = bones.spine == 3 ? decltype(into){{"belly", 0}, {"spine", 0.3}, {"chest", 0.6}} : bones.spine == 2 ? decltype(into){{"belly", 0}, {"chest", 0.42}} : decltype(into){{"chest", 0}};
+                else into = bones.neck == 2 ? decltype(into){{"neck", 0}, {"nape", 0.08}, {"head", 0.16}} : bones.neck == 1 ? decltype(into){{"neck", 0}, {"head", 0.12}} : decltype(into){{"head", 0}};
+                double end = at.y;
+                if (own == "chest") end = neck; else for (const Vec3 &c : from.m_corners[p]) end = std::max(end, c.y);
+                // What is at the top of the chest and further out than the neck belongs to the shoulders
+                const Vec3 arm = from.m_pivots[11];
+                const double wide = std::abs(arm.z - middle);
+                const auto shoulder = [&](int y, int z) { const double out = std::abs(z + 0.5 - middle); return own == "chest" && bones.shoulders && y + 0.5 > arm.y - 1.5 && out > wide * 0.5 && y + 0.5 - arm.y > (wide * 0.78 - out) * 1.2; };
+                for (size_t k = 0; k < into.size(); ++k)
+                {
+                    const double low = k ? into[k].second : -1e9, high = k + 1 < into.size() ? into[k + 1].second : 1e9;
+                    above = add(into[k].first, above, at + Vec3{0, into[k].second * (end - at.y), 0}, [&](int x, int y, int z) -> Material
+                    {
+                        double along = (y + 0.5 - at.y) / (end - at.y);
+                        if (own == "head" && x + 0.5 > at.x + 3.5) along = 1; // A chin isn't cut
+                        return along >= low && along < high && !shoulder(y, z) ? is(x, y, z) : Material{};
+                    });
+                }
+                last[p] = above;
+                if (own == "chest" && bones.shoulders)
+                    for (size_t s = 0; s < 2; ++s)
+                    {
+                        const double out = s ? 1 : -1; // They hang on the breastbone, a little beside the middle
+                        collars[s] = add(s ? "collar.r" : "collar.l", last[p], {at.x + 1.5, arm.y + 1.2, middle + out * 1.6}, [&](int x, int y, int z) -> Material { return shoulder(y, z) && (z + 0.5 - middle) * out > 0 ? is(x, y, z) : Material{}; });
+                    }
+                continue;
+            }
+            if (kind == "toes" && bones.toes > 1)
+            {
+                // The big one is the two fifths of them that are towards the other foot
+                const double in = at.z < middle ? 1 : -1;
+                double lo = 1e9, hi = -1e9;
+                for (const Vec3 &c : from.m_corners[p]) lo = std::min(lo, c.z), hi = std::max(hi, c.z);
+                const double cut = in > 0 ? hi - 0.42 * (hi - lo) : lo + 0.42 * (hi - lo);
+                const auto big = [&](int z) { return (z + 0.5 - cut) * in > 0; };
+                last[p] = add("toes" + side, above, at - Vec3{0, 0, in * 0.2 * (hi - lo)}, [&](int x, int y, int z) -> Material { return big(z) ? Material{} : is(x, y, z); });
+                add("bigtoe" + side, above, at + Vec3{0, 0, in * 0.3 * (hi - lo)}, [&](int x, int y, int z) -> Material { return big(z) ? is(x, y, z) : Material{}; });
+                continue;
+            }
+            if (kind == "forearm")
+            {
+                double end = at.y;
+                for (const Vec3 &c : from.m_corners[p]) end = std::min(end, c.y);
+                const double wrist = at.y + 0.6 * (end - at.y);
+                last[p] = add(own, above, at, [&](int x, int y, int z) -> Material { return y + 0.5 > wrist ? is(x, y, z) : Material{}; });
+                const Vec3 joint{at.x, wrist, at.z};
+                if (bones.hands < 2) { add("hand" + side, last[p], joint, [&](int x, int y, int z) -> Material { return y + 0.5 > wrist ? Material{} : is(x, y, z); }); continue; }
+                // Hands as they were drawn have no fingers that could be cut off, so these are made, of the same skin. The palm is to the back, and thumbs are towards the body
+                std::array<int, 256> often{};
+                for (size_t i = 0; i < grid.size(); ++i) if (grid[i] && static_cast<double>((i / n) % n) + 0.5 < wrist - 2) ++often[static_cast<size_t>(grid[i]) & 255];
+                const auto skin = static_cast<Material>(std::max_element(often.begin(), often.end()) - often.begin());
+                const double in = at.z < middle ? 1 : -1;
+                const auto box = [&](double x0, double x1, double y0, double y1, double z0, double z1) // Down from the wrist, and towards the body
+                {
+                    return [=](int x, int y, int z) -> Material
+                    {
+                        const double a = x + 0.5 - joint.x, b = wrist - y - 0.5, c = (z + 0.5 - joint.z) * in;
+                        return a >= x0 && a < x1 && b >= y0 && b < y1 && c >= z0 && c < z1 ? skin : Material{};
+                    };
+                };
+                const auto on = [&](double x, double y, double z) { return Vec3{joint.x + x, wrist - y, joint.z + z * in}; };
+                const int palm = add("hand" + side, last[p], joint, box(-1, 1, 0, 4, -2.5, 2.5)); // With a gap between thumb, pointer and the others, or nobody would see them
+                const auto foot = box(-1, 1, 1, 3, 2.5, 3.5), rest = box(-1, 1, 2, 4, 3.5, 4.5), long_ = box(-1, 1, 2, 6, 3.5, 4.5);
+                const int thumb = add("thumb1" + side, palm, on(0, 1.5, 2.5), [&, two = bones.hands == 2](int x, int y, int z) -> Material { const Material m = foot(x, y, z); return m ? m : two ? long_(x, y, z) : rest(x, y, z); });
+                if (bones.hands == 2) { add("middle1" + side, palm, on(0, 4, 0), box(-1, 1, 4, 9, -2.5, 2.5)); continue; }
+                const int pointer = add("index1" + side, palm, on(0, 4, 2), box(-1, 1, 4, 7, 1.5, 2.5)), others = add("middle1" + side, palm, on(0, 4, -1), box(-1, 1, 4, 7, -2.5, 0.5));
+                add("thumb2" + side, thumb, on(0, 4, 4), box(-1, 1, 4, 6, 3.5, 4.5));
+                add("index2" + side, pointer, on(0, 7, 2), box(-1, 1, 7, 9, 1.5, 2.5)), add("middle2" + side, others, on(0, 7, -1), box(-1, 1, 7, 9, -2.5, 0.5));
+                continue;
+            }
+            last[p] = add(own, above, at, is);
+        }
+        Puppet out{std::move(pieces), std::move(names), std::move(joints)};
+        out.m_newer = true;
+        return out;
     }
     Puppet Puppet::whole(int look)
     {

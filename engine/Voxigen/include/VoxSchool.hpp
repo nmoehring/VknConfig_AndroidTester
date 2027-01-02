@@ -23,9 +23,24 @@
 
 namespace voxigen
 {
-    /// Nerves that can be changed: each layer hears all of the one before
+    /// Nerves that can be changed: each layer hears all of the one before. Or else they are parts, as a lower brain has them, each with senses of its
+    /// own, and only a few wires from one to the next
     struct Nerves
     {
+        struct Part
+        {
+            int region{0};                            ///< Which place in the brain it belongs to. See Regions
+            std::vector<std::pair<int, int>> senses;  ///< From where, and how many
+            std::vector<int> from;                    ///< Earlier parts that it hears: all of their wires
+            int neurons{0}, says{0};                  ///< says: how many wires go out of it, or for the last one, muscles
+        };
+        std::vector<Part> parts;
+        int awake{0};                                 ///< A bit for each region. Whoever sleeps says nothing
+        static constexpr std::array<const char *, 4> REGIONS{"cord", "stem", "cerebellum", "midbrain"};
+        void begins(int inputs, std::vector<Part> parts_, int awake_, uint32_t seed, bool silent);
+        void wakes(int which);                        ///< And what wakes up changes nothing yet, as nobody minds it until they learn to
+        int hearsOf(const Part &p) const;             ///< How much goes into it
+        size_t should() const;                        ///< How many weights it has to have
         std::vector<int> sizes;
         std::vector<float> weights; ///< For each layer, neuron by neuron, and then what each says by itself
         std::vector<float> mean, wide; ///< How what it hears usually is
@@ -67,6 +82,13 @@ namespace voxigen
             std::array<double, 4> room{}; ///< Legs, trunk, arms, neck and head
             int senses{127};       ///< 1 how joints are, 2 how they turn, 4 inner ear and trunk, 8 soles, 16 surprise, 32 what comes next in the motion, 64 muscles
             int wide{128}, deep{64}; ///< Neurons of new nerves
+            int parts{0};            ///< 0: one net. Or the places of a lower brain that are awake: 1 cord, 2 stem, 4 cerebellum, 8 midbrain
+            int trunkline{32}, wires{16}; ///< Wires each way between cord and brain stem, and between the others
+            double size{1};          ///< How many neurons each place has, next to what is usual
+            double lead{0.5};        ///< Copying: how often who is learning leads, and is only told what would have been right
+            double held{0};          ///< How firmly a hand steadies hips and chest meanwhile
+            bool pupil{false};       ///< A test of who is still learning
+            bool keeps{false};       ///< After copying, the training wheels stay on, as there is more to come
             static Settings read(const std::string &words);
         };
         explicit School(const Motion &motion);
@@ -75,6 +97,7 @@ namespace voxigen
         const Settings &settings() const { return m_set; }
         Mind mind;
         int inputs() const;
+        std::vector<Nerves::Part> plan() const; ///< Of a lower brain for this body
         int muscles() const { return M; }
         int moments() const { return T; }
         const Whole &body() const { return *m_body; }
@@ -92,12 +115,14 @@ namespace voxigen
         /// of two colours its square has. The ground is ACROSS pieces' voxels wide
         static constexpr int GROUND = 64;
         static constexpr double ACROSS = 96;
-        std::vector<float> picture() const;
+        /// ghost: how many voxels beside them the motion itself is shown, as it would be done. 1000 and more: not at all
+        std::vector<float> picture(double ghost = 1000) const;
         struct Seen { double lasted{0}, far{0}; int falls{0}; double surprise{0}; } seen;
 
     private:
         struct Trainer;
         struct Life;
+        std::shared_ptr<const Puppet> m_who; ///< First, as the body is made from it
         std::unique_ptr<Whole> m_body;
         std::unique_ptr<Trainer> m_trainer;
         std::unique_ptr<Life> m_life;

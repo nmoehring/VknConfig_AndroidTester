@@ -121,6 +121,33 @@ function makeLibrary(host) {
     }
     return whole;
   }
+  // What kind of thing each one is, by what it is called, and if that says nothing, by what was recorded of that person. The first that fits counts, so
+  // that whoever gets up from a chair is found with the chairs. They are only put together here: nothing about them changes.
+  const KINDS = [
+    ['acrobatics', ['宙返り', 'Acrobatics'], /cart ?wheel|flip|hand ?stand|hand ?spring|acrobat|somersault|break ?dance|round ?off|gymnast/],
+    ['dance', ['踊り', 'Dance'], /danc|ballet|salsa|charleston|pirouette|arabesque|jete|attitude|glissade|waltz|indian|michael jackson|plie|rond|tourant|coupe|retire/],
+    ['fight', ['戦う', 'Fighting'], /punch|boxing|sword|martial|karate|strike|smash|tai chi|dive roll|uppercut|combat|shoot(?!.*ball)/],
+    ['sport', ['スポーツ', 'Sports'], /ball|golf|putt|swim|soccer|tennis|frisbee|skate|pitch|dribble|hockey|stroke|throw|catch|tee|swing(?!.*playground)(?=.*\b(?:club|bat|racket)\b)|offensivemove|defensivemove|motorcycle|fish(?:ing)?\b|weight ?lift/],
+    ['climb', ['登る・よける', 'Climbing and obstacles'], /climb|ladder|stair|playground|hang|uneven|step ?stool|obstacle|slope|ledge|step over|duck|under(?:neath)?|avoid|scramble|lunges|swing/],
+    ['sit', ['座る・立つ', 'Sitting down and up'], /\bsit|chair|stool|bench|\bseat|couch/],
+    ['floor', ['床で', 'On the floor'], /crawl|lying|lay(?:ing)?\b|\blie\b|roll|(?<!sweep |mop )floor|ground|kneel|creep|all fours|yoga|sun salutation|push ?ups?\b|sit ?ups?\b|get(?:ting)? up|baby/],
+    ['fall', ['転ぶ・よろける', 'Falling and stumbling'], /\bfall|stumbl|\btrip|\bslip|stagger|drunk/],
+    ['pretend', ['なりきる', 'Pretending'], /bear|\bcat\b|chicken|monkey|elephant|dragon|dino|penguin|robot|zombie|superhero|snake|mummy|animal|mouse|mickey|prairie|\bdog\b|whale|rex|pterosaur|squirrel|hummingbird|cock robin|nursery|rhyme|tea ?pot|egyptian|insect|praying|roadrunner|ghost|alien|cow\b|lion|tiger|panda|pretend/],
+    ['jump', ['跳ぶ', 'Jumping'], /jump|hop|leap|skip|bounc/],
+    ['run', ['走る', 'Running'], /\brun|run\b|jog|sprint|startrun/],
+    ['turn', ['曲がる・横へ', 'Turning and sidesteps'], /turn|spin|pivot|veer|side ?step|sideways|navigate|figure (?:of )?(?:8|eight)/],
+    ['walk', ['歩く', 'Walking'], /walk|stroll|march|stride|sneak|tiptoe|limp|wander|steps?\b|stepping|wounded|gangly|shuffle|sneaking/],
+    ['work', ['家事・仕事', 'Everyday work'], /wash|sweep|mop|pick|lift|carry|box|suitcase|drink|eat|cook|open|window|phone|sew|paint|hammer|nail|wrench|screw|put|place|placing|wipe|mix|chop|mug|soda|plant|fold|object|reach|grab|umbrella|hair|push|pull|construct|wallet|keys|skirt|dress|hold|saw/],
+    ['stand', ['立つ・伸ばす', 'Standing and stretching'], /stand|wait|idle|balanc|stretch|still|pose|bend|twist|lean|squat|range of motion|static|yawn|calibrat|arms|legs?\b|raise|toes/],
+    ['talk', ['身ぶり・二人で', 'Gestures, and with somebody else'], /gestur|talk|wave|point|signal|traffic|conversation|explain|quarrel|comfort|shake|hug|laugh|cry|angr|sad|happy|shrug|bow\b|curtsey|stare|look|vignette|story|vacation|link arms|link|shelter|soldier|subjects|express|scared|mope|whistle|emotion/]
+  ];
+  const kinds = new Map();
+  const kindOf = m => {
+    if (kinds.has(m.id)) return kinds.get(m.id);
+    const find = said => KINDS.find(([, , is]) => is.test(said))?.[0], kind = find(`${NICE.get(m.id) ?? ''} ${about?.get(m.id) ?? ''}`.toLowerCase().replace(/([a-z])([A-Z])/g, '$1 $2')) ?? find((whose.get(m.who) ?? '').toLowerCase()) ?? 'other';
+    kinds.set(m.id, kind);
+    return kind;
+  };
   // One of them as the file it once was (see cmupack.py)
   let every = [], whose = new Map(), opened = null;
   const NICE = new Map(); // The few to start with, and what they are called here
@@ -197,8 +224,16 @@ function makeLibrary(host) {
     if (top === 'original') return { folders: [], motions: host.original().map(own) };
     if (top === 'written') return { folders: [], motions: host.written().map(own) };
     if (top === 'cmu' && rest[0] === 'picked') return { folders: [], motions: [...NICE.keys()].map(id => every.find(m => m.id === id)).filter(Boolean).map(recorded) };
+    const kindName = k => say(KINDS.find(([n]) => n === k)?.[1] ?? ['まだ分けていないもの', 'Not sorted yet']);
+    if (top === 'cmu' && rest[0] === 'kind') return { folders: [], motions: every.filter(m => kindOf(m) === rest[1]).map(recorded) };
+    if (top === 'cmu' && rest[0] === 'people') return { folders: [...new Set(every.map(m => m.who))].map(w => ({ name: `${w} ${whose.get(w) ?? ''}`.trim(), about: String(every.filter(m => m.who === w).length), to: ['cmu', w] })), motions: [] };
     if (top === 'cmu' && rest.length) return { folders: [], motions: every.filter(m => m.who === rest[0]).map(recorded) };
-    if (top === 'cmu') return { folders: [...(every.length ? [{ name: say(['★ 始めやすいもの', '★ A few to start with']), about: String(cmu.motions.length), to: ['cmu', 'picked'] }] : []), ...[...new Set(every.map(m => m.who))].map(w => ({ name: `${w} ${whose.get(w) ?? ''}`.trim(), about: String(every.filter(m => m.who === w).length), to: ['cmu', w] }))], motions: every.length ? [] : (cmu?.motions ?? []).map(own), note: ['mocap.cs.cmu.edu の記録。NSF EIA-0196217 の助成によるものです。自由に使えますが、動きとして売ることはできません。', 'Recorded at Carnegie Mellon, mocap.cs.cmu.edu, with funding from NSF EIA-0196217. Free to use, change and pass on, but not to sell as motions.'] };
+    if (top === 'cmu') {
+      const many = new Map(); for (const m of every) many.set(kindOf(m), (many.get(kindOf(m)) ?? 0) + 1);
+      return { folders: every.length ? [{ name: say(['★ 始めやすいもの', '★ A few to start with']), about: String(cmu.motions.length), to: ['cmu', 'picked'] },
+        ...['walk', 'run', 'jump', 'turn', 'stand', 'sit', 'floor', 'fall', 'climb', 'dance', 'fight', 'sport', 'acrobatics', 'work', 'talk', 'pretend', 'other'].filter(k => many.has(k)).map(k => ({ name: kindName(k), about: many.get(k).toLocaleString('en'), to: ['cmu', 'kind', k] })),
+        { name: say(['人ごとに', 'By who did it']), about: String(whose.size), to: ['cmu', 'people'] }] : [], motions: every.length ? [] : (cmu?.motions ?? []).map(own), note: ['mocap.cs.cmu.edu の記録。NSF EIA-0196217 の助成によるものです。自由に使えますが、動きとして売ることはできません。', 'Recorded at Carnegie Mellon, mocap.cs.cmu.edu, with funding from NSF EIA-0196217. Free to use, change and pass on, but not to sell as motions.'] };
+    }
     if (top === 'mine') return sorted(items, t => t.folder, t => ({ name: t.name, about: `${secondsOf(t.text).toFixed(1)} s`, text: async () => t.text, id: t.id }));
     const pack = packs[+top.slice(4)];
     const all = sorted(pack.good, e => e.path.split('/').slice(0, -1).join('/'), e => entry(pack, e));

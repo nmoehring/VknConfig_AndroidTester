@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "Voxigen/include/VoxSchool.hpp"
 
@@ -32,6 +33,59 @@ extern "C"
             return says("", 1);
         }
         catch (const std::exception &e) { return says(e.what(), 0); }
+    }
+    // --- bones and joints, to be looked at and set without a motion. The room has lines of bones and bend
+    static voxigen::Puppet g_who;
+    static voxigen::Bones g_bones;
+    EMSCRIPTEN_KEEPALIVE void body_bones(int bytes)
+    {
+        using namespace voxigen;
+        const std::string text(reinterpret_cast<const char *>(g_room.data()), static_cast<size_t>(bytes));
+        g_bones = Bones::read(text, {}), g_who = Puppet::whole(3, g_bones);
+        const Joints people = Joints::with(g_bones), own = Joints::read(text, nullptr, people);
+        std::string out = "{\"bones\":\"" + g_bones.write() + "\",\"parts\":[", more;
+        for (size_t p = 0; p < g_who.pieces().size(); ++p) out += std::exchange(more, ",") + "{\"name\":\"" + g_who.names()[p] + "\",\"above\":" + std::to_string(g_who.above(p)) + "}";
+        out += "],\"joints\":{", more.clear();
+        for (const Reach &r : own.all)
+        {
+            const Reach *usual = people.of(r.name);
+            out += std::exchange(more, ",") + "\"" + r.name + "\":[";
+            for (size_t w = 0; w < 3; ++w)
+            {
+                const auto row = [&](const Reach &q) { std::string s = "["; for (double v : {q.rest[w], q.easy[2 * w], q.easy[2 * w + 1], q.can[2 * w], q.can[2 * w + 1], q.most[2 * w], q.most[2 * w + 1]}) s += (s.size() > 1 ? "," : "") + std::to_string(static_cast<int>(std::lround(v))); return s + "]"; };
+                const auto [middle, wide] = Joints::floats(r.name, w, g_bones);
+                out += std::string(w ? "," : "") + "{\"now\":" + row(r) + ",\"people\":" + row(usual ? *usual : r) + ",\"nasa\":[" + std::to_string(static_cast<int>(std::lround(middle))) + "," + std::to_string(static_cast<int>(std::lround(wide))) + "]}";
+            }
+            out += "]";
+        }
+        g_said = out + "}}";
+    }
+    /// Where each part hangs and where it ends, in voxels from under its feet: 6 numbers each. Three angles for each part are in the room: swing, lean and twist, in degrees
+    EMSCRIPTEN_KEEPALIVE const float *body_skeleton()
+    {
+        using namespace voxigen;
+        const float *angles = reinterpret_cast<const float *>(g_room.data());
+        const size_t n = g_who.pieces().size();
+        static std::vector<float> out;
+        std::vector<Quat> turns(n);
+        std::vector<Vec3> at(n);
+        out.assign(6 * n, 0);
+        const double k = 3.14159265358979 / 180;
+        for (size_t p = 0; p < n; ++p)
+        {
+            const int a = g_who.above(p);
+            const double side = g_who.names()[p].ends_with(".l") ? -1 : 1;
+            const Vec3 bends = Vec3{-side * angles[3 * p + 1], side * angles[3 * p + 2], angles[3 * p]} * k;
+            const double l = length(bends);
+            const Quat own = l > 1e-9 ? about(bends * (1 / l), l) : Quat{};
+            turns[p] = a < 0 ? own : turns[static_cast<size_t>(a)] * own;
+            at[p] = a < 0 ? g_who.pivot(p) : at[static_cast<size_t>(a)] + turned(turns[static_cast<size_t>(a)], g_who.pivot(p) - g_who.pivot(static_cast<size_t>(a)));
+            const Vec3 end = at[p] + turned(turns[p], (g_who.center(static_cast<int>(p)) - g_who.pivot(p)) * 2.0);
+            const double half = static_cast<double>(g_who.pieces()[0].size()) / 2;
+            const float v[6]{static_cast<float>(at[p].x - half), static_cast<float>(at[p].y - g_who.low()), static_cast<float>(at[p].z - half), static_cast<float>(end.x - half), static_cast<float>(end.y - g_who.low()), static_cast<float>(end.z - half)};
+            std::copy(v, v + 6, &out[6 * p]);
+        }
+        return out.data();
     }
     EMSCRIPTEN_KEEPALIVE void body_set(int bytes) { g_school->set(School::Settings::read(std::string(reinterpret_cast<const char *>(g_room.data()), static_cast<size_t>(bytes)))); }
     /// How much the mind takes, and where it is
@@ -72,5 +126,5 @@ extern "C"
     }
     EMSCRIPTEN_KEEPALIVE void body_shows(int thoughts) { g_school->shows(thoughts); }
     EMSCRIPTEN_KEEPALIVE const double *body_seen() { static double out[4]; const auto &s = g_school->seen; out[0] = s.lasted, out[1] = s.falls, out[2] = s.surprise, out[3] = s.far; return out; }
-    EMSCRIPTEN_KEEPALIVE const float *body_picture() { g_rows = g_school->picture(); return g_rows.data(); }
+    EMSCRIPTEN_KEEPALIVE const float *body_picture(float ghost) { g_rows = g_school->picture(ghost); return g_rows.data(); }
 }

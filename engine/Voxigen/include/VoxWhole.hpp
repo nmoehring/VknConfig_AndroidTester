@@ -42,8 +42,10 @@ namespace voxigen
         };
         static Ways &ways();
         Whole(const Puppet &puppet, const Motion &motion, std::function<double(double, double)> ground = {});
-        int senses() const { return 10 + LIMBS + 8 * static_cast<int>(m_parts - 1) + 2 * static_cast<int>(m_parts) + 2 * (3 * static_cast<int>(m_parts - 1) + 7); }
-        int muscles() const { return 3 * static_cast<int>(m_parts - 1) + LIMBS; } ///< Where every joint should be, and how tense each limb is
+        int senses() const { return 10 + LIMBS + 8 * static_cast<int>(m_told - 1) + 2 * static_cast<int>(m_told) + 2 * (3 * static_cast<int>(m_told - 1) + 7); }
+        size_t told() const { return m_told; } ///< How many parts nerves are told of: all but fingers, which hands see to by themselves
+        void grips(size_t side, double much) { m_grip[side] = std::clamp(much, -1.0, 1.0); } ///< A hand (0 left, 1 right): 1 is a fist, 0 rests, -1 is spread out
+        int muscles() const { return 3 * static_cast<int>(m_told - 1) + LIMBS; } ///< Where every joint should be, and how tense each limb is
 
         /// The motion as it is shown, from beginning to end, on its way over the ground: where every part is and how it is turned (as a rig has it), every dt
         struct Shown { std::vector<Vec3> at; std::vector<Quat> turn; };
@@ -108,6 +110,8 @@ namespace voxigen
         double off() const;     ///< How far it is from that, on average: every part, in lengths of the world
         std::string why() const; ///< What is off, in words
         std::vector<Rig::Pose> drawn(double half, double low) const { return m_as.drawn(half, low); } ///< Where each piece of the puppet is now, for Puppet::drawn
+        /// And where the motion has each of them now, with its hips over or beside theirs
+        std::vector<Rig::Pose> ghost(double half, double low, double beside);
         double pain() const { return m_pain; }
         double tense(size_t limb) const { return m_tenses[limb]; }
         double works(size_t limb) const;                     ///< How much of its strength a limb is using, from 0 to 1
@@ -138,6 +142,8 @@ namespace voxigen
         void makeSoles(const Puppet &puppet);
         void makeRound(const Puppet &puppet);
         void fitHands();
+        void together();
+        void holds(size_t part, Quat home, Quat away);
         void evens(); ///< See Ways::even
         void fitSoles();
         void fitFeet(const Puppet &puppet);
@@ -147,7 +153,8 @@ namespace voxigen
         Quat bent(size_t part, double t) const;  ///< And as it should be
         Vec3 placed(double t) const;
         Follower m_as;
-        size_t m_parts;
+        size_t m_parts, m_told;
+        std::array<double, 2> m_grip{}, m_curl{};
         std::vector<Quat> m_rest;
         std::vector<double> m_size, m_strong, m_stiff;
         Stores m_stores;

@@ -11,6 +11,30 @@ const Sliders = {
   set(text, k, value) { const s = Sliders.find(text).find(s => s.k === k); return s ? text.slice(0, s.at) + value + text.slice(s.at + s.long) : text; }
 };
 
+// A slider that doesn't mind being touched on the way to somewhere else: it only moves when it is dragged sideways, from where it is, and never jumps to
+// a finger. Dragging up or down goes on scrolling whatever it lies in. Keys work as they always do.
+function gentle(input) {
+  const hold = Object.assign(document.createElement('span'), { className: 'gentle' });
+  let from = null;
+  const span = () => +input.max - +input.min, wide = () => Math.max(40, input.clientWidth - 18);
+  hold.addEventListener('pointerdown', e => { if (e.button) return; from = { x: e.clientX, y: e.clientY, was: +input.value, id: e.pointerId, moves: false }; });
+  hold.addEventListener('pointermove', e => {
+    if (!from || e.pointerId !== from.id) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    if (!from.moves) {
+      if (Math.abs(dx) < 9) return;
+      if (Math.abs(dx) < 1.4 * Math.abs(dy)) { from = null; return; }
+      from.moves = true; from.x = e.clientX; hold.classList.add('moves'); hold.setPointerCapture?.(from.id);
+    }
+    const step = +input.step || 1, to = Math.round((from.was + (e.clientX - from.x) / wide() * span()) / step) * step, next = Math.max(+input.min, Math.min(+input.max, to));
+    if (next !== +input.value) { input.value = next; input.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(n, () => { if (from?.moves) input.dispatchEvent(new Event('change', { bubbles: true })); from = null; hold.classList.remove('moves'); });
+  hold.addEventListener('click', e => e.preventDefault()); // In a label, that would go to the slider
+  hold.append(input);
+  return hold;
+}
+
 function makePanel(host) {
   const $ = id => document.getElementById(id), make = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids); return e; };
   const say = w => Array.isArray(w) ? w[host.english ? 1 : 0] : typeof w === 'string' && w.includes(' / ') ? w.split(' / ').at(host.english ? -1 : 0).trim() : w;
@@ -66,8 +90,19 @@ function makePanel(host) {
     input.setAttribute('aria-label', say(r.name));
     const set = v => { v = Math.max(r.from, Math.min(r.to, v)); values[r.k] = v; input.value = v; show.textContent = r.show?.(v) ?? v; later(); };
     input.addEventListener('input', () => set(+input.value));
+    show.title = host.english ? 'Tap to type a number' : '数を入力';
+    show.addEventListener('click', e => { // Or it is typed
+      e.preventDefault();
+      const typed = make('input', { type: 'number', inputMode: r.from < 0 ? 'text' : 'numeric', min: r.from, max: r.to, step: 1, value: values[r.k], className: 'typed' });
+      typed.setAttribute('aria-label', say(r.name));
+      let over = false;
+      const end = keep => { if (over) return; over = true; if (keep && typed.value.trim() !== '' && Number.isFinite(+typed.value)) set(Math.round(+typed.value)); typed.replaceWith(show); };
+      typed.addEventListener('keydown', k => { if (k.key === 'Enter') end(true); if (k.key === 'Escape') end(false); });
+      typed.addEventListener('blur', () => end(true));
+      show.replaceWith(typed); typed.focus(); typed.select();
+    });
     const nudge = (by, w) => { const b = make('button', { textContent: by < 0 ? '−' : '+', className: 'nudge', onclick: () => set(values[r.k] + by) }); b.setAttribute('aria-label', `${say(r.name)} ${w}`); return b; };
-    return make('label', { className: 'row slide' }, label, show, nudge(-1, 'less'), input, nudge(1, 'more'));
+    return make('div', { className: 'row slide' }, label, show, nudge(-1, 'less'), gentle(input), nudge(1, 'more'));
   }
   function open(panel) { // { title, rows, values, change(values), done(values), cancel(), ok }
     now = panel;
@@ -92,6 +127,15 @@ function makePanel(host) {
   function close() { cancelAnimationFrame(due); due = 0; now = null; $('panel').hidden = true; document.body.classList.remove('adjusting'); }
   $('panelok').addEventListener('click', () => { const p = now; if (due) { cancelAnimationFrame(due); due = 0; p.change?.(p.values); } close(); p.done(p.values); });
   $('panelno').addEventListener('click', () => { const p = now; close(); p.cancel?.(); });
+  // Locked, it can only be scrolled. And whatever is touched to stop it from scrolling isn't meant
+  let scrolled = 0;
+  $('panelrows').addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
+  $('panelrows').addEventListener('click', e => { if (e.isTrusted && performance.now() - scrolled < 180) { e.preventDefault(); e.stopPropagation(); } }, true);
+  $('panellock').addEventListener('click', () => {
+    const on = $('panel').classList.toggle('locked');
+    $('panellock').setAttribute('aria-pressed', on);
+    host.tell(on ? ['鍵を掛けました。動かせるのは画面だけです。', 'Locked. It only scrolls now.'] : ['鍵を外しました。', 'Unlocked.']);
+  });
   return { open, close, draw, live, later, top() { $('panelrows').scrollTop = 0; }, get isOpen() { return !!now; }, back() { $('panelno').click(); } };
 }
 
@@ -813,7 +857,7 @@ onmessage = async ({ data }) => {
   const find = from => host.library.choose(text => moves({ text }), () => moves(from), player());
   const goBack = () => { back(); if (!host.left()) host.frame(bench.pieces ? shown() : bench.words, bench.levels); };
   const motions = () => host.library.choose(text => moves({ text }), goBack, player()); // From the menu, straight into them
-  const nerves = () => networks(null, false);
+  const nerves = () => lower.open(); // What they are made of, and how the lower brain is taught. The older ones, for a single motion, are found from there
   // --- the playing bar: where in a motion it is, and two marks. Between them it goes round and round, and the bar shows where that would meet.
   // The motion stays as it is. A loop is only from where to where, and can be remembered beside it.
   const LOOPS = 'graphilator-loops', GOOD = 7, FAIR = 13; // Degrees off
@@ -1604,5 +1648,6 @@ onmessage = async ({ data }) => {
   }
 
   const school = makeSchool({ host, panel, E, putText, words, back: () => { lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet(); back(); host.frame(shown(), bench.levels); host.returns?.(); } });
+  const lower = makeNerves({ host, panel, school, back: () => { lend(); lendLinks(); putText(bench.names.join('\n')); E()._vox_puppet(); goBack(); host.returns?.(); }, saved: () => networks(null, false) });
   return { school: () => school.open(), panel, convert, materialRow, grown: grow, practiceOf, part, bones, joints, reach, grab, drag, drop, moves, motions, nerves, person, bring, cut, pieces, join, automaton, showWords, grow, describe, lend, get busy() { return panel.isOpen; } };
 }

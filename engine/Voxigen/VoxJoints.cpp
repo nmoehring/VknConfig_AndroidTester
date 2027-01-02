@@ -45,6 +45,81 @@ namespace voxigen
         }();
         return FINELY;
     }
+    Joints Joints::with(const Bones &bones)
+    {
+        Joints out = finely();
+        if (bones == Bones::before()) return out;
+        const auto find = [&](const char *name) { return std::find_if(out.all.begin(), out.all.end(), [&](const Reach &r) { return r.name == name; }); };
+        const auto goesTo = [&](const char *from, const char *to)
+        {
+            const auto a = find(from), b = find(to);
+            for (size_t i = 0; i < 6; ++i) b->easy[i] += a->easy[i], b->can[i] += a->can[i], b->most[i] += a->most[i];
+            for (size_t i = 0; i < 3; ++i) b->rest[i] += a->rest[i];
+            out.all.erase(a);
+        };
+        if (bones.spine < 3) goesTo("spine", "chest");
+        if (bones.spine < 2) goesTo("belly", "chest");
+        if (bones.neck < 2) goesTo("nape", "neck");
+        if (bones.neck < 1) goesTo("neck", "head");
+        for (Reach &r : out.all) for (size_t w = 0; w < 3; ++w) if (const auto [middle, wide] = floats(r.name, w, bones); wide > 0) r.rest[w] = std::clamp(middle, r.easy[2 * w], r.easy[2 * w + 1]);
+        // A shoulder goes up 40 degrees and down 10, ahead 25 and back 20. Of an arm that is raised, a third is its doing
+        if (bones.shoulders)
+        {
+            out.all.push_back({"collar", {0, 0, 0}, {-8, 15, -3, 25, -12, 12}, {-14, 26, -7, 38, -21, 21}, {-18, 32, -10, 44, -26, 26}});
+            const auto arm = find("upperarm");
+            arm->can[3] = 145, arm->most[3] = 155, arm->can[1] = 155, arm->most[1] = 165, arm->easy[3] = 95;
+        }
+        if (bones.toes > 1) out.all.push_back({"bigtoe", {5, 0, 0}, {-20, 50, -8, 8, -6, 6}, {-36, 72, -14, 14, -10, 10}, {-42, 84, -18, 18, -14, 14}});
+        // A hand that hangs shows its palm to the back, so fingers curl backwards
+        if (bones.hands > 1)
+        {
+            out.all.push_back({"thumb1", {-18, 8, 0}, {-32, 10, -5, 25, -15, 15}, {-48, 18, -12, 42, -25, 25}, {-55, 24, -16, 50, -30, 30}});
+            out.all.push_back({"middle1", {-28, 0, 0}, {-62, 2, -5, 5, -4, 4}, {-90, 18, -14, 14, -6, 6}, {-98, 34, -18, 18, -10, 10}});
+        }
+        if (bones.hands > 2)
+        {
+            out.all.push_back({"index1", {-22, 0, 0}, {-60, 2, -5, 5, -4, 4}, {-90, 18, -14, 14, -6, 6}, {-98, 34, -18, 18, -10, 10}});
+            out.all.push_back({"thumb2", {-20, 0, 0}, {-50, 4, -3, 3, -3, 3}, {-78, 14, -5, 5, -5, 5}, {-88, 24, -8, 8, -8, 8}});
+            out.all.push_back({"index2", {-30, 0, 0}, {-80, 0, -2, 2, -2, 2}, {-112, 3, -4, 4, -4, 4}, {-120, 8, -6, 6, -6, 6}});
+            out.all.push_back({"middle2", {-35, 0, 0}, {-85, 0, -2, 2, -2, 2}, {-112, 3, -4, 4, -4, 4}, {-120, 8, -6, 6, -6, 6}});
+        }
+        return out;
+    }
+    std::array<double, 2> Joints::floats(const std::string &name, size_t way, const Bones &bones)
+    {
+        const std::string plain = name.substr(0, name.find('.'));
+        struct Said { const char *name; size_t way; double middle, wide; };
+        // A hip of 128 degrees is bent by 52, a knee of 133 by 47, an elbow of 122 by 58, and an ankle of 111 is stretched by 21
+        static const std::array<Said, 7> SAID{{{"thigh", 0, 52, 7}, {"thigh", 1, 12, 6}, {"shin", 0, -47, 8}, {"foot", 0, -21, 6}, {"upperarm", 0, 36, 19}, {"upperarm", 1, 39, 11}, {"forearm", 0, 58, 24}}};
+        for (const Said &s : SAID) if (plain == s.name && way == s.way) return {s.middle, s.wide};
+        if (way == 0 && (plain == "head" || plain == "neck" || plain == "nape")) return {-24.0 / (bones.neck + 1), 5.0 / (bones.neck + 1)}; // All of a neck together
+        return {0, 0};
+    }
+    Bones Bones::read(const std::string &text, const Bones &otherwise)
+    {
+        std::istringstream lines{text};
+        for (std::string line; std::getline(lines, line);)
+        {
+            std::istringstream in{line};
+            std::string word;
+            if (!(in >> word) || word != "bones") continue;
+            Bones b = otherwise;
+            for (int v = 0; in >> word >> v;)
+            {
+                if (word == "spine") b.spine = std::clamp(v, 1, 3);
+                if (word == "neck") b.neck = std::clamp(v, 0, 2);
+                if (word == "shoulders") b.shoulders = std::clamp(v, 0, 1);
+                if (word == "toes") b.toes = std::clamp(v, 1, 2);
+                if (word == "hands") b.hands = std::clamp(v, 1, 3);
+            }
+            return b;
+        }
+        return otherwise;
+    }
+    std::string Bones::write() const
+    {
+        return "bones spine " + std::to_string(spine) + " neck " + std::to_string(neck) + " shoulders " + std::to_string(shoulders) + " toes " + std::to_string(toes) + " hands " + std::to_string(hands);
+    }
     const Reach *Joints::of(const std::string &name) const
     {
         const std::string plain = name.substr(0, name.find('.'));

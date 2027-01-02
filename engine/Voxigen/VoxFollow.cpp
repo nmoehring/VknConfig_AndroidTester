@@ -26,9 +26,10 @@ namespace voxigen
 
         // What a part weighs, of all of it, and how strong the muscle above it is, for bodies like ours
         struct Like { const char *name; double share, strong, stiff, drag; };
-        constexpr std::array<Like, 15> LIKE{{{"hips", 0.145, 0, 0, 0}, {"belly", 0.12, 6, 40, 2.5}, {"chest", 0.25, 6, 40, 2.5}, {"spine", 0.12, 6, 40, 2.5}, {"neck", 0.02, 1.5, 9, 0.15}, {"nape", 0.01, 1.3, 8, 0.14}, {"head", 0.07, 1, 6, 0.12},
+        constexpr std::array<Like, 22> LIKE{{{"hips", 0.145, 0, 0, 0}, {"belly", 0.12, 6, 40, 2.5}, {"chest", 0.25, 6, 40, 2.5}, {"spine", 0.12, 6, 40, 2.5}, {"neck", 0.02, 1.5, 9, 0.15}, {"nape", 0.01, 1.3, 8, 0.14}, {"head", 0.07, 1, 6, 0.12},
                                              {"thigh", 0.12, 6.5, 42, 0.7}, {"shin", 0.048, 6, 42, 0.45}, {"foot", 0.013, 3, 26, 0.28}, {"toes", 0.005, 0.7, 3, 0.05},
-                                             {"collar", 0.02, 1.5, 9, 0.15}, {"upperarm", 0.028, 1, 5, 0.06}, {"forearm", 0.018, 0.6, 3, 0.03}, {"hand", 0.007, 0.2, 1, 0.01}}};
+                                             {"collar", 0.02, 1.5, 9, 0.15}, {"upperarm", 0.028, 1, 5, 0.06}, {"forearm", 0.018, 0.6, 3, 0.03}, {"hand", 0.007, 0.2, 1, 0.01},
+                                             {"bigtoe", 0.003, 0.7, 3, 0.05}, {"thumb1", 0.0007, 0.12, 0.7, 0.012}, {"thumb2", 0.0005, 0.09, 0.5, 0.008}, {"index1", 0.0006, 0.1, 0.6, 0.01}, {"index2", 0.0005, 0.07, 0.4, 0.007}, {"middle1", 0.0015, 0.2, 1.2, 0.02}, {"middle2", 0.0011, 0.14, 0.8, 0.014}}};
         const Like *like(const std::string &name)
         {
             const std::string p = plain(name);
@@ -250,10 +251,15 @@ namespace voxigen
             return !fours ? name : kind == "upperarm" ? std::string{"thigh"} : kind == "forearm" ? std::string{"shin"} : kind == "hand" ? std::string{"foot"} : name;
         };
         const double all = m_rig.mass();
+        const auto less = [&](const std::string &name) // What weighs on its own takes that from what is beside it, and what isn't there gives it to that
+        {
+            if (!puppet.m_newer) return 0.0;
+            return name == "chest" ? (has("collar") ? 0.03 : 0) - (has("spine") ? 0 : 0.12) - (has("belly") ? 0 : 0.12) : name == "head" ? -(has("neck") ? 0 : 0.02) - (has("nape") ? 0 : 0.01) : name.starts_with("hand") && has("thumb1") ? 0.0035 : name.starts_with("toes") && has("bigtoe") ? 0.0025 : 0.0;
+        };
         for (size_t p = 0; p < many; ++p)
         {
             const Like *l = ours && !fours ? like(names[static_cast<size_t>(m_pieceOf[p])]) : nullptr;
-            const double share = l ? l->share : std::max(0.004, 1 / m_rig.parts[p].lighter / all);
+            const double share = l ? l->share - less(names[static_cast<size_t>(m_pieceOf[p])]) : std::max(0.004, 1 / m_rig.parts[p].lighter / all);
             m_rig.unbalance(static_cast<int>(p), share * all * m_rig.parts[p].lighter, {});
             // Something thin is hard to hold still. It counts as a little thicker.
             Rig::Part &part = m_rig.parts[p];
@@ -280,7 +286,7 @@ namespace voxigen
                 if (int &h = m_hands[names[piece].ends_with(".l") ? 0 : 1]; !h || kind == "hand") h = static_cast<int>(p);
             if (plain(names[piece]) == "head") m_head = static_cast<int>(p);
             if (names[piece] == "chest" || (names[piece] == "belly" && m_chest == 0)) m_chest = static_cast<int>(p);
-            if (finger(names[piece]) || plain(names[piece]) == "toes" || plain(names[piece]) == "hand") m_matters[p] = 0.1;
+            if (finger(names[piece]) || plain(names[piece]) == "toes" || plain(names[piece]) == "bigtoe" || plain(names[piece]) == "hand") m_matters[p] = 0.1;
             else if (limb(names[piece]) || p == 0) m_matters[p] = 1;
             if (p == 0) continue;
             m_sides[p] = names[piece].size() > 2 && names[piece].ends_with(".l") ? -1 : 1;
@@ -437,7 +443,7 @@ namespace voxigen
         {
             const auto piece = static_cast<size_t>(m_pieceOf[static_cast<size_t>(part)]);
             const std::string kind = plain(names[piece]);
-            if (!ours || kind == "foot" || kind == "toes") return 1.0;
+            if (!ours || kind == "foot" || kind == "toes" || kind == "bigtoe") return 1.0;
             double bottom = 1e9;
             for (const Vec3 &c : puppet.m_corners[piece]) bottom = std::min(bottom, c.y);
             return bottom - puppet.m_low < 0.1 * puppet.m_height ? 1.0 : kind == "hand" ? 0.6 : 0.5;

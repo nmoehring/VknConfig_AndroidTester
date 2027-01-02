@@ -11,12 +11,18 @@ function makeSchool({ host, panel, E, putText, words, back }) {
     practise: [['練習する', 'Practise'], ['上に重ねた小さな神経が色々試し、うまくいったことを増やします。', 'A small set of nerves on top tries things, and does more often what went better.']],
     test: [['試験する', 'Test'], ['見たことのない場所で、震えなしで。何も学びません。', 'In places that it has never seen, without trying anything. It learns nothing from this.']]
   };
-  const USUAL = { grounds: 1, rough: 100, turns: 0, sway: 30, seconds: 13, tremble: 35, effort: 10, ahead: 98, rate: 30, legs: 0, trunk: 0, arms: 0, head: 0, senses: 127, wide: 128, deep: 64, lives: 60, minutes: 10, rounds: 6, wider: 0 };
+  const USUAL = { grounds: 1, rough: 100, turns: 0, sway: 30, seconds: 13, tremble: 35, effort: 10, ahead: 98, rate: 30, legs: 0, trunk: 0, arms: 0, head: 0, senses: 127, wide: 128, deep: 64, lives: 60, minutes: 10, rounds: 6, wider: 0, parts: 0, trunkline: 32, wires: 16, size: 100, lead: 50, held: 0, pupil: 0, keeps: 0 };
   const FIRST = { balance: { rounds: 6, lives: 300 }, expect: { rounds: 1, lives: 60 }, copy: { rounds: 24, lives: 50, wide: 256, deep: 128, seconds: 10 }, practise: { minutes: 20 }, test: { rounds: 1, lives: 60, seconds: 60, grounds: 64 } };
   const GROUNDS = [['平ら', 'level'], ['下りの段', 'steps down'], ['上りの段', 'steps up'], ['下り坂', 'downhill'], ['上り坂', 'uphill'], ['でこぼこ', 'bumpy'], ['全部まざった道', 'a course of all']];
   const SENSES = [['関節の曲がり', 'how joints are bent'], ['関節の速さ', 'how they turn'], ['耳と胴', 'inner ear and trunk'], ['足の裏', 'soles'], ['驚き', 'surprise'], ['次の動き', 'what comes next'], ['筋肉の力', 'muscles']];
   const made = (kind, motion, from = {}) => ({ kind, motion, ...USUAL, ...FIRST[kind], ...from });
-  const line = s => `grounds ${s.grounds} rough ${s.rough / 100} turns ${s.turns} sway ${s.sway / 100} seconds ${s.seconds} tremble ${s.tremble / 1000} effort ${s.effort / 100} ahead ${s.ahead / 100 - (s.ahead === 100 ? 0.005 : 0)} rate ${s.rate / 1e5} legs ${s.legs / 100} trunk ${s.trunk / 100} arms ${s.arms / 100} head ${s.head / 100} senses ${s.senses} wide ${s.wide} deep ${s.deep}`;
+  const PARTS = [['脊髄', 'cord'], ['脳幹', 'stem'], ['小脳', 'cerebellum'], ['中脳', 'midbrain']];
+  // A motion for somebody with these bones and joints. Whoever learned before bones could be chosen has the ones from then
+  const OLD = { spine: 3, neck: 2, shoulders: 0, toes: 1, hands: 1 }, NEW = { spine: 3, neck: 2, shoulders: 1, toes: 1, hands: 3 };
+  const bare = m => m.replace(/^(bones|bend) .*\n?/gm, '').replace(/\n*$/, '\n');
+  const wear = (motion, b) => b.bones ? `${bare(motion)}bones ${Object.entries(b.bones).map(([k, v]) => `${k} ${v}`).join(' ')}\n${b.bends ?? ''}` : bare(motion);
+  const plainHands = motion => motion.replace(/^(bones .*hands )\d/m, '$11'); // Nerves aren't told of fingers, so those who only practise go without. It is a third faster
+  const line = s => `grounds ${s.grounds} rough ${s.rough / 100} turns ${s.turns} sway ${s.sway / 100} seconds ${s.seconds} tremble ${s.tremble / 1000} effort ${s.effort / 100} ahead ${s.ahead / 100 - (s.ahead === 100 ? 0.005 : 0)} rate ${s.rate / 1e5} legs ${s.legs / 100} trunk ${s.trunk / 100} arms ${s.arms / 100} head ${s.head / 100} senses ${s.senses} wide ${s.wide} deep ${s.deep} parts ${s.parts} trunkline ${s.trunkline} wires ${s.wires} size ${s.size / 100} lead ${s.lead / 100} held ${s.held / 100} pupil ${s.pupil} keeps ${s.keeps}`;
   const say = w => w[host.english ? 1 : 0], title = text => /^motion (.+)$/m.exec(text)?.[1].split(' / ').at(host.english ? -1 : 0).trim() ?? '?';
   const list = bits => GROUNDS.filter((_, i) => bits >>> i & 1).map(say).join(', ');
 
@@ -37,7 +43,7 @@ function makeSchool({ host, panel, E, putText, words, back }) {
     try { await ask(base.transaction('minds', 'readwrite').objectStore('minds').put(b)); } catch (error) { console.warn(error); host.tell(['この端末に残せませんでした。', "This device couldn't keep it."]); }
   }
   async function forget(b) { brains = brains.filter(o => o !== b); if (base) await ask(base.transaction('minds', 'readwrite').objectStore('minds').delete(b.id)); }
-  const fresh = (name, motion) => ({ id: `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, name, motion, mind: null, steps: [], log: [], versions: [], made: Date.now() });
+  const fresh = (name, motion) => ({ id: `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, name, motion, mind: null, steps: [], log: [], versions: [], made: Date.now(), bones: { ...NEW }, bends: '' });
 
   // --- body.js: one here, to be looked at, and one for each helper. The first helper only learns, all the others live.
   let engine = null;
@@ -123,7 +129,7 @@ onmessage = async ({ data: d }) => {
       for (S.step = 0; S.step < steps.length && !S.over; ++S.step) {
         const s = { ...steps[S.step] }, kind = KINDS.indexOf(s.kind), began = performance.now(), done = () => s.kind === 'practise' ? (performance.now() - began) / 60000 / s.minutes : S.round / s.rounds;
         S.skip = false; S.round = 0; S.left = 1; S.now = s; on.changed();
-        await Promise.all(all.map(w => w.ask({ motion: s.motion, set: line(s) })));
+        await Promise.all(all.map(w => w.ask({ motion: plainHands(wear(s.motion, b)), set: line(s) })));
         await all[0].ask(S.mind ? { mind: S.mind } : { forgets: 15 });
         let result = null, best = null;
         if (s.kind === 'test') result = await tries(s);
@@ -145,7 +151,7 @@ onmessage = async ({ data: d }) => {
             on.round();
           }
           if (S.over) break;
-          if (s.kind === 'copy') { const got = await all[0].ask({ graduates: true, wants: true }); S.mind = got.mind; }
+          if (s.kind === 'copy' && !s.keeps) { const got = await all[0].ask({ graduates: true, wants: true }); S.mind = got.mind; }
           if (best && best.mind !== S.mind) { S.mind = best.mind; }
           result = s.kind === 'practise' ? S.tested ?? S.said : S.said;
         }
@@ -159,16 +165,20 @@ onmessage = async ({ data: d }) => {
   }
 
   // --- looking at it
+  // The motion as it should be, as a pale body: 1 beside him, 0 not at all, 2 right where he is
+  const GHOSTS = [[1, ['横に', 'beside him']], [2, ['重ねて', 'over him']], [0, ['無し', 'off']]];
+  let ghost = 1;
+  const ghostRow = { type: 'choice', k: 'ghost', name: ['お手本の姿', 'How it should look'], options: GHOSTS, then: v => { ghost = v; } };
   let looks = 0, shownMotion = '', seen = null, framed = false, wasIn = 0;
   const big = () => 7;
   function shows(motion, settings, mind) { // mind: bytes, or null for nobody yet
     const e = engine;
-    if (motion !== shownMotion) { if (!e.m._body_begin(e.put(motion))) return host.tell([e.said(), e.said()]); shownMotion = motion; }
+    if (motion !== shownMotion) { if (!e.m._body_begin(e.put(motion))) return host.tell([e.said(), e.said()]); shownMotion = motion; putText(motion); E()._vox_learner_bones(); }
     if (settings) e.m._body_set(e.put(settings));
     if (mind) e.m._body_become(e.put(mind)); else e.m._body_forgets(15);
   }
   function look() {
-    const m = engine.m, at = m._body_picture() >> 2, n = m._body_rows();
+    const m = engine.m, at = m._body_picture([1000, 30, 0][ghost]) >> 2, n = m._body_rows();
     const to = E()._vox_learner(n) >> 2;
     E().HEAPF32.set(m.HEAPF32.subarray(at, at + n), to);
     if (!E()._vox_learner_show(big(), 0)) return;
@@ -204,24 +214,70 @@ onmessage = async ({ data: d }) => {
       rows: () => [
         { type: 'note', name: ['重さのある 21 の部分の体が、ゼロから動きを覚えます。頭脳はいくつでも持てます。写して別の道を試せます。', 'A body of 21 parts, with weight, learns a motion from nothing. Keep as many brains as you like, and copy one to try another way with it.'] },
         { type: 'button', name: ['新しい頭脳', 'A fresh brain'], act: () => { panel.close(); pick(home, motion => { const b = fresh(`${title(motion)} ${brains.length + 1}`, motion); keep(b); one(b); }); } },
-        ...brains.map(b => ({ type: 'item', folder: true, name: b.name, about: `${title(b.motion)} · ${b.log.length ? every(lastTest(b)?.every) : say(['まだ何も知らない', 'knows nothing yet'])}`, act: () => { panel.close(); one(b); } }))
+        ...brains.filter(b => !b.lower).map(b => ({ type: 'item', folder: true, name: b.name, about: `${title(b.motion)} · ${b.log.length ? every(lastTest(b)?.every) : say(['まだ何も知らない', 'knows nothing yet'])}`, act: () => { panel.close(); one(b); } }))
       ],
       cancel: leave
     });
   }
   function pick(up, then) { // A motion to learn
-    const all = people();
-    panel.open({ title: ['どの動きを', 'Which motion?'], values: {}, rows: () => [{ type: 'note', name: ['同じ動きを何度でも練習できるものと、一度で終わるものがあります。歩きから始めるのが一番です。', 'Some go round and round, others are done once. Walking is the best one to begin with.'] }, ...all.map(t => ({ type: 'item', name: title(t), about: /^loop$/m.test(t) ? say(['くり返す', 'goes round']) : say(['一度', 'once']), act: () => { panel.close(); then(t); } }))], cancel: up });
+    const all = people(), everything = () => { panel.close(); unwatch(); host.library.choose(text => part(text, up, then), () => pick(up, then), player()); };
+    panel.open({ title: ['どの動きを', 'Which motion?'], values: {}, rows: () => [{ type: 'note', name: ['同じ動きを何度でも練習できるものと、一度で終わるものがあります。歩きから始めるのが一番です。', 'Some go round and round, others are done once. Walking is the best one to begin with.'] },
+      { type: 'button', name: ['記録の図書館から選ぶ（2,500 以上）', 'Choose from the whole library, over 2,500 recordings'], act: everything },
+      ...all.map(t => ({ type: 'item', name: title(t), about: /^loop$/m.test(t) ? say(['くり返す', 'goes round']) : say(['一度', 'once']), act: () => { panel.close(); part(t, up, then); } }))], cancel: up });
   }
+  // A motion on the learner's body, over and over
+  function player() {
+    let about = null, began = 0, run = 0, was = 0, framed_ = false;
+    const tick = t => {
+      run = requestAnimationFrame(tick);
+      if (!about || t - was < 80 || document.hidden) return;
+      was = t; E()._vox_motion_show(((t - began) / 1000) % (about.seconds + (about.loops ? 0 : 0.6)), big(), 0);
+      host.look(words(1), big(), 0);
+      if (!framed_) { framed_ = true; host.frame(words(1), big()); }
+    };
+    return {
+      show(text) {
+        putText(wear(text, { bones: NEW })); E()._vox_learner_bones(); E()._vox_learner(0);
+        putText(text); if (E()._vox_motion()) { about = null; return host.tell([read(), read()]); }
+        about = JSON.parse(read()); began = performance.now();
+        if (!run) run = requestAnimationFrame(tick);
+      },
+      stop() { cancelAnimationFrame(run); run = 0; shownMotion = ''; }
+    };
+  }
+  const read = () => { const at = E()._vox_text(-1); return plain8.decode(E().HEAPU8.slice(at, at + E()._vox_text_length())); };
+  const LONGEST = 6; // Seconds. Every moment of it needs its own balance, so what is longer takes very long to learn
+  function part(text, up, then) { // Only some of a long one, or something that goes round
+    const long = +(/^seconds ([\d.]+)/m.exec(text)?.[1] ?? 1), loops = /^loop$/m.test(text);
+    if (loops || long <= LONGEST && long < 2.5) return then(text);
+    const seen_ = player(), v = { from: 0, to: Math.round(Math.min(long, LONGEST) * 10), round: 0 };
+    const cut = () => { putText(wear(text, { bones: NEW })); E()._vox_learner_bones(); E()._vox_learner(0); putText(text); if (E()._vox_motion()) return text; const from = Math.min(v.from, v.to - 5) * 10; E()._vox_motion_part(Math.max(0, from), v.to * 10, v.round); const w = title(text); return read().replace(/^motion .*$/m, `motion ${w} ${(from / 100).toFixed(1)}-${(v.to / 10).toFixed(1)}`); };
+    const again = () => { if (v.to - v.from > LONGEST * 10) v.from = v.to - LONGEST * 10; if (v.to - v.from < 5) v.from = Math.max(0, v.to - 5); seen_.show(cut()); };
+    panel.open({
+      title: [title(text), title(text)], values: v, ok: ['これを習う', 'Learn this'],
+      rows: () => [
+        { type: 'note', name: [`全部で ${long.toFixed(1)} 秒。習えるのは一度に ${LONGEST} 秒までです。`, `It is ${long.toFixed(1)} s long. Up to ${LONGEST} s can be learned at once, so choose the part that you want.`] },
+        { k: 'from', name: ['ここから', 'From'], from: 0, to: Math.max(1, Math.floor(long * 10) - 5), show: a => `${(a / 10).toFixed(1)} s` },
+        { k: 'to', name: ['ここまで', 'Until'], from: 5, to: Math.floor(long * 10), show: a => `${(a / 10).toFixed(1)} s` },
+        { type: 'choice', k: 'round', name: ['終わったら', 'At its end'], options: [[0, ['止まる', 'it stops']], [1, ['始めに戻る', 'it goes round']]] }
+      ],
+      change: again,
+      done() { const t = cut(); seen_.stop(); then(t); },
+      cancel() { seen_.stop(); pick(up, then); }
+    });
+    again();
+  }
+  let leaves = null; // Where somebody came from who only wants to change the steps
   function one(b) { // A brain: what it is, what it did, and what it will do
     let about = null, asked = false;
-    const tell = () => { shows(b.motion, line(made('test', b.motion, { grounds: 1, seconds: 60 })), b.mind); engine.m._body_about(); about = JSON.parse(engine.said()); };
+    const tell = () => { shows(wear(b.motion, b), line(made('test', b.motion, { grounds: 1, seconds: 60, ...(b.unfinished ? { pupil: 1, parts: b.unfinished } : {}) })), b.mind); engine.m._body_about(); about = JSON.parse(engine.said()); };
     tell(); watch(() => false);
     const again = () => panel.draw(), over = act => { panel.close(); act(); };
     const shape = a => a.length ? a.join(' → ') : say(['なし', 'none']);
     panel.open({
-      title: [b.name, b.name], values: {},
+      title: [b.name, b.name], values: { ghost },
       rows: () => [
+        ghostRow,
         { type: 'said', now: () => [`神経 ${shape(about.first)}・上に ${shape(about.top)}・つながり ${about.connections.toLocaleString('en')}・車輪 ${about.wheels ? '有り' : '無し'}・感じ ${about.feels ? '覚えた' : 'まだ'}`, `Nerves ${shape(about.first)}. On top ${shape(about.top)}. ${about.connections.toLocaleString('en')} connections. Training wheels ${about.wheels ? 'on' : 'off'}. ${about.feels ? 'Knows how it feels.' : 'Doesn’t know yet how it feels.'}`] },
         { type: 'heading', name: ['これからの練習', 'What it will do'] },
         ...(b.steps.length ? [] : [{ type: 'note', name: ['まだ何もありません。一つずつ足すか、分かっている道から始めて変えてください。', 'Nothing yet. Add steps one by one, or begin with a way that is known to work and change it.'] }]),
@@ -236,12 +292,12 @@ onmessage = async ({ data: d }) => {
         ...(about.wheels ? [{ type: 'button', name: ['車輪を外す', 'Take the training wheels off'], act: () => without(2) }] : []),
         { type: 'button', name: asked ? ['本当に消す', 'Yes, delete it for good'] : ['消す', 'Delete'], act: () => { if (!asked) { asked = true; return again(); } over(async () => { await forget(b); home(); }); } }
       ],
-      cancel: () => home()
+      cancel: () => { const l = leaves; leaves = null; if (l) l(); else home(); }
     });
     function without(what) {
       if (!b.mind) return;
       b.versions = [...b.versions, { mind: b.mind, at: b.log.length, why: 'before' }].slice(-6);
-      shows(b.motion, null, b.mind); engine.m._body_forgets(what);
+      shows(wear(b.motion, b), null, b.mind); engine.m._body_forgets(what);
       const n = engine.m._body_mind_bytes(), at = engine.m._body_mind();
       b.mind = engine.m.HEAPU8.slice(at, at + n); keep(b); tell(); again();
     }
@@ -261,7 +317,8 @@ onmessage = async ({ data: d }) => {
     });
   }
   const known = m => [made('balance', m), made('expect', m), made('copy', m), made('expect', m), made('practise', m, { grounds: 1, minutes: 10 }), made('practise', m, { grounds: 64, minutes: 30, ahead: 99 }), made('test', m)];
-  const brief = s => [s.kind === 'practise' ? `${s.minutes} min` : s.kind === 'test' ? `${s.lives} × ${s.seconds} s` : `${s.rounds} × ${s.lives}`, ['practise', 'test', 'copy'].includes(s.kind) ? list(s.grounds) : '', s.turns ? `${s.turns}°/s` : '', s.arms || s.head || s.legs || s.trunk ? say(['ゆるめ', 'loose']) : ''].filter(Boolean).join(' · ');
+  const regions = bits => PARTS.filter((_, i) => bits >>> i & 1).map(say).join(' + ');
+  const brief = s => [s.parts ? regions(s.parts) : '', s.kind === 'practise' ? `${s.minutes} min` : s.kind === 'test' ? `${s.lives} × ${s.seconds} s` : `${s.rounds} × ${s.lives}`, ['practise', 'test', 'copy'].includes(s.kind) ? list(s.grounds) : '', s.turns ? `${s.turns}°/s` : '', s.arms || s.head || s.legs || s.trunk ? say(['ゆるめ', 'loose']) : ''].filter(Boolean).join(' · ');
   function kinds(b) {
     panel.open({ title: ['何をする段階ですか', 'What should this step do?'], values: {}, rows: () => KINDS.flatMap(k => [{ type: 'button', name: ABOUT[k][0], act: () => { panel.close(); b.steps.push(made(k, b.steps.at(-1)?.motion ?? b.motion)); keep(b); edit(b, b.steps.length - 1); } }, { type: 'note', name: ABOUT[k][1] }]), cancel: () => one(b) });
   }
@@ -291,8 +348,12 @@ onmessage = async ({ data: d }) => {
         ...(v.kind === 'practise' ? [{ k: 'wider', name: ['できたら腕と頭を広げる', 'Widen arms and head once it falls less often than every'], from: 0, to: 180, show: a => a ? `${a} s` : say(['しない', 'never']) }] : []),
         ...(lives ? [{ type: 'heading', name: ['頭脳', 'Its brain'] }, { type: 'several', k: 'senses', name: ['感じられるもの', 'What it can sense'], options: SENSES.map((g, n) => [n, g]) }] : []),
         ...(learns ? [
+          { type: 'choice', k: 'parts', name: ['作り', 'How it is built'], options: [[0, ['一つの網', 'one net']], [1, ['脊髄だけ', 'only a cord']], [3, ['＋脳幹', '+ stem']], [7, ['＋小脳', '+ cerebellum']], [15, ['＋中脳', '+ midbrain']]], then: () => panel.draw() },
+          ...(v.parts ? [{ k: 'trunkline', name: ['脊髄と脳幹の線', 'Wires between cord and stem'], from: 4, to: 128 }, { k: 'wires', name: ['他の線', 'Wires between the others'], from: 2, to: 64 }, { k: 'size', name: ['神経の数', 'How many neurons'], from: 25, to: 200, show: pc }] : [
           { type: 'choice', k: 'wide', name: ['一段目の神経の数', 'Neurons in the first row'], options: [32, 64, 128, 256, 512].map(n => [n, `${n}`]) },
-          { type: 'choice', k: 'deep', name: ['二段目', 'In the second'], options: [16, 32, 64, 128, 256].map(n => [n, `${n}`]) }] : []),
+          { type: 'choice', k: 'deep', name: ['二段目', 'In the second'], options: [16, 32, 64, 128, 256].map(n => [n, `${n}`]) }])] : []),
+        ...(v.kind === 'copy' ? [{ k: 'lead', name: ['習う方が自分で動く割合', 'How often who learns has to lead'], from: 0, to: 100, show: pc }, { type: 'choice', k: 'keeps', name: ['終わったら車輪を', 'Afterwards the training wheels'], options: [[0, ['外す', 'come off']], [1, ['残す', 'stay on, for the next step']]] }] : []),
+        ...(lives ? [{ k: 'held', name: ['支える手の強さ', 'How firmly a hand holds it'], from: 0, to: 60, show: a => a ? pc(a) : say(['無し', 'not at all']) }] : []),
         ...(v.kind === 'practise' ? [
           { type: 'note', name: ['大きさは、上にまだ何も無い時だけ効きます。', 'The size only counts while there is nothing on top yet.'] },
           { type: 'heading', name: ['学び方', 'How it learns'] },
@@ -310,8 +371,10 @@ onmessage = async ({ data: d }) => {
       cancel: () => one(b)
     });
   }
-  function run(b) { // It learns, and one can look on
-    const steps = b.steps.map(s => ({ ...s })), values = { light: 0 }, graph = Object.assign(document.createElement('canvas'), { width: 600, height: 120, className: 'graph' });
+  // how: { stage, after(), back() }, for who came here from somewhere else
+  function run(b, how = {}) { // It learns, and one can look on
+    const home = () => how.back ? how.back() : one(b);
+    const steps = b.steps.map(s => ({ ...s })), values = { light: 0, ghost }, graph = Object.assign(document.createElement('canvas'), { width: 600, height: 120, className: 'graph' });
     graph.style.cssText = 'width:100%;height:72px;display:block';
     let lock = null, over = false, trouble = null;
     navigator.wakeLock?.request('screen').then(l => lock = l).catch(() => {});
@@ -325,19 +388,19 @@ onmessage = async ({ data: d }) => {
     const end = () => { over = true; lock?.release?.().catch(() => {}); S.stop(); unwatch(); };
     const S = teach(b, steps, {
       light: () => values.light,
-      changed() { shows(S.now.motion, line({ ...S.now, seconds: 60 }), S.mind); if (panel.isOpen && !over) panel.draw(); },
-      round() { if (over) return; if (!values.light) shows(S.now.motion, null, S.mind); draw(); panel.live(); },
+      changed() { shows(wear(S.now.motion, b), line(seenAs(S.now)), S.mind); if (panel.isOpen && !over) panel.draw(); },
+      round() { if (over) return; if (!values.light) shows(wear(S.now.motion, b), null, S.mind); draw(); panel.live(); },
       async stepped(s, mind, r, took) {
-        b.mind = mind; b.motion = s.motion;
+        b.mind = mind; b.motion = bare(s.motion); b.unfinished = s.keeps || s.pupil ? s.parts : 0;
         b.log.push({ ...s, took, ...(r?.every !== undefined && ['test', 'practise'].includes(s.kind) ? { every: r.every, watts: r.watts } : {}) });
         b.versions = [...b.versions, { mind, at: b.log.length }].slice(-6);
         b.steps.shift(); // What was done isn't to be done any more. It is in the log
         await keep(b);
       },
-      finished() { if (over) return; end(); panel.close(); host.tell(['練習が終わりました。', 'All of its steps are done.']); one(b); },
+      finished() { if (over) return; end(); panel.close(); host.tell(['練習が終わりました。', 'All of its steps are done.']); how.after?.(); if (!how.after) home(); },
       failed(error) { trouble = String(error.message); if (!over) { end(); panel.draw(); } }
     });
-    shows(steps[0].motion, line({ ...steps[0], seconds: 60 }), b.mind);
+    shows(wear(steps[0].motion, b), line(seenAs(steps[0])), b.mind);
     watch(() => values.light === 1);
     draw();
     panel.open({
@@ -349,14 +412,20 @@ onmessage = async ({ data: d }) => {
         { type: 'said', now: () => S.tested ? [`試験：${every(S.tested.every)}`, `Tested in new places: ${every(S.tested.every)}.`] : ['', ''] },
         { type: 'stage', stage: graph },
         { type: 'said', now: () => values.light || !seen ? ['', ''] : [`今の体：${seen.lasted.toFixed(0)} 秒、驚き ${seen.surprise.toFixed(1)}`, `The one you see: up for ${seen.lasted.toFixed(0)} s, surprise ${seen.surprise.toFixed(1)}.`] },
+        ghostRow,
         { type: 'choice', k: 'light', name: ['絵', 'Picture'], options: [[0, ['見る', 'on']], [1, ['無し（速い）', 'off, which is faster']]] },
         { type: 'button', name: S.paused ? ['続ける', 'Go on'] : ['休む', 'Pause'], act: () => { S.paused = !S.paused; panel.draw(); } },
         { type: 'button', name: ['この段階はもう十分。次へ', 'Enough of this step. On to the next'], act: () => { S.next(); host.tell(['この回が終わったら次へ。', 'On to the next after this round.']); } },
-        { type: 'button', name: ['ここまでを残して止める', 'Stop, and keep it as it is now'], act: async () => { const mind = S.mind, s = S.now; end(); panel.close(); if (mind && s) { b.mind = mind; b.motion = s.motion; b.log.push({ ...s, took: Math.round((performance.now() - S.began) / 1000), ...(S.tested && s.kind === 'practise' ? { every: S.tested.every } : {}) }); b.versions = [...b.versions, { mind, at: b.log.length }].slice(-6); await keep(b); } one(b); } },
+        { type: 'button', name: ['ここまでを残して止める', 'Stop, and keep it as it is now'], act: async () => { const mind = S.mind, s = S.now; end(); panel.close(); if (mind && s) { b.mind = mind; b.motion = bare(s.motion); b.unfinished = s.keeps || s.kind === 'copy' && s.parts ? s.parts : 0; b.log.push({ ...s, took: Math.round((performance.now() - S.began) / 1000), ...(S.tested && s.kind === 'practise' ? { every: S.tested.every } : {}) }); b.versions = [...b.versions, { mind, at: b.log.length }].slice(-6); await keep(b); } home(); } },
         { type: 'note', name: ['画面を開いたままにしてください。閉じると、終わった段階までが残ります。', 'Keep this open. If it is closed, whatever steps were finished are kept.'] }
       ],
-      cancel() { if (!over) end(); one(b); }
+      cancel() { if (!over) end(); home(); }
     });
   }
-  return { open, get brains() { return brains; } };
+  // Whoever is still learning is the one to look at, not the training wheels
+  const seenAs = s => ({ ...s, seconds: 60, ...(s.parts && (s.keeps || s.kind === 'copy') ? { pupil: 1 } : {}) });
+  const copy = b => { const c = { ...fresh(`${b.name} +`, b.motion), ...structuredClone({ mind: b.mind, log: b.log, bones: b.bones, bends: b.bends, lower: b.lower, taught: b.taught, unfinished: b.unfinished }), versions: b.versions.slice(-1) }; keep(c); return c; };
+  const ready_ = async () => { try { await Promise.all([load(), wake()]); return true; } catch (error) { console.error(error); host.tell(['この端末では動きません。ブラウザーの部分（WebView）が古いようです。', 'This device can’t run it. Its browser part (WebView) seems too old.']); return false; } };
+  return { open, ready: ready_, keep, fresh, copy, made, wear, pick, title, every, lastTest, run, first: () => people().find(t => /Town walk/.test(t)) ?? people()[0],
+    one: (b, leave_) => { leaves = leave_; one(b); }, get engine() { return engine; }, get brains() { return brains; } };
 }

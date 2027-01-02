@@ -269,6 +269,8 @@ namespace voxigen
         /// Parts look out for each other as they do in another one, whose part p is this one's twin[p]
         void looksOutAs(const Rig &o, const std::vector<size_t> &twin) { m_self = o.m_self; for (Pair &p : m_self) p.a = static_cast<int>(twin[static_cast<size_t>(p.a)]), p.b = static_cast<int>(twin[static_cast<size_t>(p.b)]); }
         /// These parts needn't look out for each other, as their joints keep them apart: a back
+        void untouched() { std::erase_if(m_self, [&](const Pair &p) { return !shells[static_cast<size_t>(p.a)] || !shells[static_cast<size_t>(p.b)]; }); } ///< After shells were taken away
+        void apart(const std::vector<char> &which) { std::erase_if(m_self, [&](const Pair &p) { return which[static_cast<size_t>(p.a)] || which[static_cast<size_t>(p.b)]; }); } ///< These never get in the way of the rest of their own body
         void trusts(const std::vector<char> &which) { std::erase_if(m_self, [&](const Pair &p) { return which[static_cast<size_t>(p.a)] && which[static_cast<size_t>(p.b)]; }); }
     private:
         std::vector<std::pair<int, Vec3>> m_near; // Points that may touch a wall in this frame

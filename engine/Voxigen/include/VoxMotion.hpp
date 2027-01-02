@@ -109,6 +109,7 @@ namespace voxigen
         static const std::vector<std::string> &grounds();
         std::string place; ///< The world it is practised in, or nothing
         std::string bends; ///< How far the joints of whoever does it go, where that is not as people's do. See VoxJoints.hpp
+        std::string has;   ///< Which bones they have, as one line of text, if that was chosen. See Bones
         double side{0}, turns{0}; ///< How far it goes sideways, as go, and how far it turns, in degrees a second
         std::vector<std::string> skills; ///< Networks on top of the first, one after the other (see Skill in VoxFollow.hpp)
         std::string learned; ///< What a body has learned about doing it, as letters (see VoxFollow.hpp), or nothing
@@ -194,6 +195,7 @@ namespace voxigen
 
         static Puppet person(int look); ///< One of the people of the town, in pieces
         static Puppet whole(int look);  ///< The same, with every joint that recordings of people have: a back of three, a neck of two, and hands
+        static Puppet whole(int look, const Bones &bones); ///< And with just these bones
 
         const std::vector<VoxDag> &pieces() const { return m_pieces; }
         const std::vector<std::string> &names() const { return m_names; }
@@ -208,10 +210,15 @@ namespace voxigen
         VoxDag drawn(const Motion &motion, double t, uint32_t levels, double small = 1) const { return this->drawn(this->pose(motion, t), levels, small); }
         /// floor says how high the ground is at x, z from its middle, in its own voxels, and what it is made of. A round piece of it is shown.
         using Floor = std::function<std::pair<double, Material>(double x, double z)>;
-        VoxDag drawn(const std::vector<Rig::Pose> &poses, uint32_t levels, double small = 1, const Floor &floor = {}) const;
+        /// ghost: the same body once more, as a pale thing that one can see through, wherever there is nothing else
+        VoxDag drawn(const std::vector<Rig::Pose> &poses, uint32_t levels, double small = 1, const Floor &floor = {}, const std::vector<Rig::Pose> &ghost = {}) const;
         double hips() const { return m_height; } ///< How high they are, in voxels
         double low() const { return m_low; }     ///< Where its feet are
         Quat facing() const { return m_facing; }
+        Vec3 pivot(size_t piece) const { return m_pivots[piece]; } ///< Where it hangs on the one above it
+        int above(size_t piece) const { return m_above[piece]; }
+        bool chosen() const { return m_newer; } ///< Whether its bones were chosen: see Bones
+        const std::vector<Vec3> &corners(size_t piece) const { return m_corners[piece]; }
         std::vector<Vec3> jointsAt(const Motion &motion, double t) const; ///< Where each piece hangs then
 
     private:
@@ -234,5 +241,6 @@ namespace voxigen
         std::vector<std::array<int, 6>> m_boxes;
         Quat m_facing;
         double m_height{1}, m_low{0};
+        bool m_newer{false}; ///< With bones that were chosen: shoulders go along with arms, and every piece of the back follows its own
     };
 }

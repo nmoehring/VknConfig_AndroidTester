@@ -763,10 +763,14 @@ extern "C"
     }
     /// The body that learns in body.js, to be drawn here: its pieces, and then the room for what its picture() gives, and the picture itself
     static std::vector<float> g_learner;
+    /// Its bones are as the line in vox_text says, when that is asked for
+    static voxigen::Bones g_learns = voxigen::Bones::before();
+    EMSCRIPTEN_KEEPALIVE void vox_learner_bones() { g_learns = voxigen::Bones::read(g_text, voxigen::Bones::before()); }
     EMSCRIPTEN_KEEPALIVE float *vox_learner(int many)
     {
-        static const voxigen::Puppet who = voxigen::Puppet::whole(3);
-        g_puppet = who, g_learner.assign(static_cast<size_t>(many), 0);
+        static std::pair<voxigen::Bones, voxigen::Puppet> who{voxigen::Bones::before(), voxigen::Puppet::whole(3)};
+        if (!(who.first == g_learns)) who = {g_learns, voxigen::Puppet::whole(3, g_learns)};
+        g_puppet = who.second, g_learner.assign(static_cast<size_t>(many), 0);
         return g_learner.data();
     }
     EMSCRIPTEN_KEEPALIVE int vox_learner_show(int levels, int fine)
@@ -774,16 +778,17 @@ extern "C"
         constexpr int GROUND = 64;
         constexpr double ACROSS = 96;
         const size_t n = g_puppet.pieces().size();
-        if (g_learner.size() != 7 * n + 2 * GROUND * GROUND) return 0;
-        std::vector<voxigen::Rig::Pose> poses;
-        for (size_t p = 0; p < n; ++p) { const float *q = &g_learner[7 * p]; poses.push_back({{q[0], q[1], q[2]}, {q[3], q[4], q[5], q[6]}}); }
-        const float *ground = &g_learner[7 * n];
+        const bool two = g_learner.size() == 14 * n + 2 * GROUND * GROUND;
+        if (!two && g_learner.size() != 7 * n + 2 * GROUND * GROUND) return 0;
+        std::vector<voxigen::Rig::Pose> poses, ghost;
+        for (size_t p = 0; p < n * (two ? 2 : 1); ++p) { const float *q = &g_learner[7 * p]; (p < n ? poses : ghost).push_back({{q[0], q[1], q[2]}, {q[3], q[4], q[5], q[6]}}); }
+        const float *ground = &g_learner[7 * n * (two ? 2 : 1)];
         g_shown = g_puppet.drawn(poses, static_cast<uint32_t>(levels), 1 << fine, [ground](double x, double z) -> std::pair<double, voxigen::Material>
         {
             const auto cell = [](double v) { return std::clamp(static_cast<int>((v / ACROSS + 0.5) * GROUND), 0, GROUND - 1); };
             const float *g = ground + 2 * (cell(z) * GROUND + cell(x));
             return {g[0], g[1] > 0.5f ? voxigen::Paper : voxigen::Plate};
-        });
+        }, ghost);
         return 1;
     }
     /// Moves a joint of what was lent to x, y, z. cut: divides the pieces again there. both: and its twin on the other side.

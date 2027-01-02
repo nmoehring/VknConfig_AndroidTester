@@ -45,7 +45,12 @@ namespace voxigen
         Rig &rig = m_as.m_rig;
         m_parts = rig.parts.size();
         m_rest.resize(m_parts), m_size.assign(m_parts, 0);
-        const Joints joints = Joints::read(motion.bends, nullptr, puppet.names().size() > 18 ? Joints::finely() : Joints::people());
+        const auto any = [&](const char *name) { return std::any_of(puppet.names().begin(), puppet.names().end(), [&](const std::string &n) { return plain(n) == name; }); };
+        const bool newer = puppet.chosen();
+        const Bones bones{any("spine") ? 3 : any("belly") ? 2 : 1, any("nape") ? 2 : any("neck") ? 1 : 0, any("collar"), any("bigtoe") ? 2 : 1, any("index1") ? 3 : any("thumb1") ? 2 : 1};
+        const Joints joints = Joints::read(motion.bends, nullptr, newer ? Joints::with(bones) : puppet.names().size() > 18 ? Joints::finely() : Joints::people());
+        m_told = m_parts;
+        for (size_t p = m_parts; p-- > 1;) if (finger(puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])])) m_told = p; // They come last, as they are furthest out
         const double weight = rig.mass() * Follower::GRAVITY;
         double all = 0;
         for (size_t p = 0; p < m_parts; ++p)
@@ -58,6 +63,8 @@ namespace voxigen
             if (plain == "upperarm") j.strong = 3 * weight, j.stiff = 18 * weight, j.drag = 0.3 * weight;
             if (plain == "forearm") j.strong = 2.4 * weight, j.stiff = 14 * weight, j.drag = 0.2 * weight;
             if (plain == "hand") j.strong = 0.6 * weight, j.stiff = 4 * weight, j.drag = 0.05 * weight;
+            if (bones.toes > 1 && newer && (plain == "toes" || plain == "bigtoe")) { const double part = plain == "toes" ? 0.45 : 0.55; j.strong *= part, j.stiff *= part, j.drag *= part; } // Together they are as strong as toes are
+            if (plain == "collar") j.strong = 3.5 * weight, j.stiff = 24 * weight, j.drag = 0.5 * weight;
             j.home = m_as.m_facing;
             if (const Reach *r = joints.of(name))
             {
@@ -71,21 +78,27 @@ namespace voxigen
             const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])], plain = name.substr(0, name.find('.'));
             m_names.push_back(name);
             if (plain == "foot") m_feet.push_back(p);
-            m_limb.push_back(!limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : (plain == "upperarm" || plain == "forearm" || plain == "hand" ? 3 : 1) + (name.ends_with(".r") ? 1 : 0));
+            const bool arm = plain == "collar" || plain == "upperarm" || plain == "forearm" || plain == "hand" || finger(name), ends_ = plain == "foot" || plain == "toes" || plain == "bigtoe";
+            m_limb.push_back(!limb(name) && !ends_ && !arm ? 0 : (arm ? 3 : 1) + (name.ends_with(".r") ? 1 : 0));
             // What a body is made of can be tried a little different (BODY, see training/body.py): next to 1, how strong the back, hips and knees,
             // ankles and toes, and arms are, how stiff and how rubbing joints are, how much is lost in them, and how well soles hold
             static const std::vector<double> BODY = [] { std::vector<double> v(8, 1.0); if (const char *t = std::getenv("BODY")) { std::istringstream in{t}; for (double &x : v) in >> x; } return v; }();
-            const size_t which = !limb(name) && plain != "foot" && plain != "toes" && plain != "hand" ? 0 : plain == "foot" || plain == "toes" ? 2 : plain == "thigh" || plain == "shin" ? 1 : 3;
+            const size_t which = !limb(name) && !ends_ && !arm ? 0 : ends_ ? 2 : plain == "thigh" || plain == "shin" ? 1 : 3;
             rig.joints[p].strong *= BODY[which], rig.joints[p].stiff *= BODY[which] * BODY[4], rig.joints[p].drag *= BODY[5], rig.joints[p].damp *= BODY[6], rig.grip = 0.9 * BODY[7];
             m_strong.push_back(rig.joints[p].strong), m_stiff.push_back(rig.joints[p].stiff);
         }
         // 1 in practice from now on. Whoever learned before that learned on ground that throws back, and stays on it until they learn anew
         rig.lets = ways().lets;
+        for (size_t p = m_told; p < m_parts; ++p) rig.shells[p] = nullptr; // Fingers feel the ground with their tips, and don't get caught on their own hand
+        if (m_told < m_parts) rig.untouched();
+        this->together();
         this->makeSoles(puppet), this->makeRound(puppet);
         if (ways().even) this->evens();
         if (motion.flies) this->fitFeet(puppet);
+        this->together();
         static const bool SOLES = !std::getenv("SOLES") || std::atof(std::getenv("SOLES")) > 0;
         if (SOLES) this->fitSoles();
+        this->together();
         if (ways().even) this->evens();
         // Someone who lies lies on their back or their side, and not on the one hand that a recording has below the floor
         if (motion.flies && !m_as.m_loops)
@@ -114,9 +127,32 @@ namespace voxigen
             }
         }
         if (motion.flies && !m_as.m_loops) this->fitHands();
+        this->together();
         std::vector<char> trunk(m_parts, 1);
         for (size_t p = 0; p < m_parts; ++p) trunk[p] = !limb(puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])]);
         rig.trusts(trunk);
+        if (puppet.chosen()) { for (size_t p = 0; p < m_parts; ++p) trunk[p] = m_names[p].starts_with("collar") || m_names[p].starts_with("bigtoe"); rig.apart(trunk); }
+    }
+    // A big toe does what toes do, and fingers rest as their joints do, wherever foot and hand have been put since
+    void Whole::together()
+    {
+        const Rig &rig = m_as.m_rig;
+        const Quat home = back(m_as.m_facing);
+        for (size_t p = 1; p < m_parts; ++p)
+        {
+            const bool big = m_names[p].starts_with("bigtoe");
+            if (!big && p < m_told) continue;
+            const auto above = static_cast<size_t>(rig.joints[p].above);
+            size_t toes = 0;
+            if (big) for (size_t q = 1; q < m_parts; ++q) if (m_names[q] == m_names[p].substr(3, 3) + "s" + m_names[p].substr(6)) toes = q;
+            const Quat rest = back(m_as.m_facing) * m_rest[p] * m_as.m_facing;
+            for (Follower::Moment &m : m_as.m_moments)
+            {
+                m.turns[p] = toes ? m.turns[toes] : straight(m.turns[above] * rest);
+                const Vec3 joint = m.at[above] + turned(m.turns[above], turned(home, rig.joints[p].on - rig.parts[above].center));
+                m.at[p] = joint + turned(m.turns[p], turned(home, rig.parts[p].center - rig.joints[p].self));
+            }
+        }
     }
     Whole::Ways &Whole::ways()
     {
@@ -139,7 +175,7 @@ namespace voxigen
         {
             twin[p] = p;
             std::string n = m_names[p];
-            if (n == "belly") belly = p;
+            if (n == "belly" || (n == "chest" && !belly)) belly = p;
             if (!n.ends_with(".l") && !n.ends_with(".r")) continue;
             n.back() = n.back() == 'l' ? 'r' : 'l';
             for (size_t q = 0; q < m_parts; ++q) if (m_names[q] == n) twin[p] = q;
@@ -239,7 +275,7 @@ namespace voxigen
         const auto was = [&](size_t p) { const float *v = &s[13 * p]; Rig::Part o = parts[p]; o.at = {v[0], v[1], v[2]}, o.turn = straight({v[6], v[3], v[4], v[5]}), o.speed = {v[7], v[8], v[9]}, o.spin = {v[10], v[11], v[12]}; return o; };
         const Rig::Part h = was(0);
         put(parts[0].at - h.at, 0.3), put(asVector(straight(parts[0].turn * back(h.turn))), 1), put(parts[0].speed - h.speed, 0.05), put(parts[0].spin - h.spin, 0.1);
-        for (size_t p = 1; p < m_parts; ++p)
+        for (size_t p = 1; p < m_told; ++p)
         {
             const auto a = static_cast<size_t>(m_as.m_rig.joints[p].above);
             const Rig::Part mine = was(p), above = was(a);
@@ -277,7 +313,7 @@ namespace voxigen
                     const Vec3 at = turned(back(m_as.m_facing), c.at); // As seen by someone who faces along x
                     lo = {std::min(lo.x, at.x), std::min(lo.y, at.y), std::min(lo.z, at.z)}, hi = {std::max(hi.x, at.x), std::max(hi.y, at.y), std::max(hi.z, at.z)}, like = c;
                 }
-            if (lo.x > hi.x || !(name.starts_with("foot") || name.starts_with("toes"))) continue; // Hands have palms
+            if (lo.x > hi.x || !(name.starts_with("foot") || name.starts_with("toes") || name.starts_with("bigtoe"))) continue; // Hands have palms
             const auto puts = [&](double x, double z, double ball) { Rig::Corner c = like; c.at = turned(m_as.m_facing, Vec3{x, lo.y + ball, z}), c.ball = ball, soles.push_back(c); };
             const double in = std::min(0.3, (hi.z - lo.z) / 3), mid = (lo.z + hi.z) / 2;
             if (name.starts_with("foot"))
@@ -285,6 +321,8 @@ namespace voxigen
                 puts(lo.x + 0.55, mid, 0.55);
                 for (double z : {lo.z + in, mid, hi.z - in}) puts(hi.x - 0.1, z, 0.25);
             }
+            else if (name.starts_with("bigtoe")) puts(hi.x - 0.15, mid, 0.17);
+            else if (puppet.chosen() && std::any_of(m_names.begin(), m_names.end(), [](const std::string &n) { return n.starts_with("bigtoe"); })) puts(hi.x - 0.15, mid, 0.15);
             else for (double z : {lo.z + in * 0.7, hi.z - in * 0.7}) puts(hi.x - 0.15, z, 0.15);
         }
         if (!soles.empty()) rig.feet = std::move(soles);
@@ -300,6 +338,18 @@ namespace voxigen
         {
             const std::string &name = puppet.names()[static_cast<size_t>(m_as.m_pieceOf[p])], plain = name.substr(0, name.find('.'));
             const auto own = std::find_if(rig.rest.begin(), rig.rest.end(), [&](const Rig::Corner &c) { return c.part == static_cast<int>(p); });
+            if (finger(name) && own != rig.rest.end()) // Its tip, as it would hang
+            {
+                double lowest = 1e9;
+                Vec3 sum;
+                int n = 0;
+                for (const Vec3 &c : puppet.corners(static_cast<size_t>(m_as.m_pieceOf[p]))) { const Vec3 at = turned(back(m_as.m_facing), c * m_as.m_scale); lowest = std::min(lowest, at.y), sum = sum + at, ++n; }
+                if (!n) continue;
+                sum = sum * (1.0 / n);
+                Rig::Corner c = *own;
+                c.at = turned(m_as.m_facing, Vec3{sum.x, lowest + 0.25, sum.z}), c.ball = c.rolls = 0.25, c.give = 0.3, round.push_back(c);
+                continue;
+            }
             if (own == rig.rest.end() || !rig.shells[p]) continue;
             Vec3 lo{1e9, 1e9, 1e9}, hi{-1e9, -1e9, -1e9};
             for (const Vec3 &c : rig.shells[p]->points)
@@ -326,7 +376,7 @@ namespace voxigen
             {
                 const double heel = std::min(0.55, size.x / 2), tip = 0.22; // An arm that hangs shows its palm to the back: that way wrists bend far
                 puts({lo.x + heel, hi.y - heel * 1.2, mid.z}, heel);
-                for (double z : {-0.3, 0.3}) puts({lo.x + tip, lo.y + tip, mid.z + z * size.z}, tip, 0.12);
+                for (double z : {-0.3, 0.3}) puts({lo.x + tip, lo.y + tip, mid.z + z * size.z}, tip, m_told < m_parts ? 0.5 : 0.12); // Fingertips, or where fingers begin
                 puts({hi.x - 0.3, mid.y - 0.1 * size.y, mid.z}, 0.3); // And its back
             }
             else if (plain == "hips" || plain == "belly" || plain == "spine" || plain == "chest")
@@ -337,7 +387,8 @@ namespace voxigen
                 if (plain == "chest") for (double z : {lo.z + ball, hi.z - ball}) puts({mid.x, hi.y - ball, z}, ball);
             }
             else if (plain == "foot") puts({hi.x - 0.8, hi.y - 0.4, mid.z}, 0.35), puts({lo.x + 0.6, hi.y - 0.4, mid.z}, 0.35); // Its back, on which it trails in crawling
-            else if (plain == "toes") puts({mid.x, hi.y - 0.2, mid.z}, 0.2);
+            else if (plain == "toes" || plain == "bigtoe") puts({mid.x, hi.y - 0.2, mid.z}, 0.2);
+            else if (plain == "collar") puts({mid.x - 0.1, hi.y - 0.45, mid.z}, 0.45);
             else for (const Rig::Corner &c : rig.rest) if (c.part == static_cast<int>(p)) round.push_back(c); // A hat is a hat
         }
         rig.rest = std::move(round);
@@ -407,7 +458,7 @@ namespace voxigen
                 int feet = 0;
                 for (size_t p = 1; p < m_parts; ++p) if (named(p).starts_with("foot")) ankles = ankles + m.at[p], ++feet;
                 ankles = ankles * (1.0 / std::max(1, feet));
-                for (size_t p = 0; p < m_parts; ++p) if (!named(p).starts_with("foot") && !named(p).starts_with("toes")) m.at[p] = ankles + turned(lean, m.at[p] - ankles), m.turns[p] = straight(lean * m.turns[p]);
+                for (size_t p = 0; p < m_parts; ++p) if (!named(p).starts_with("foot") && !named(p).starts_with("toes") && !named(p).starts_with("bigtoe")) m.at[p] = ankles + turned(lean, m.at[p] - ankles), m.turns[p] = straight(lean * m.turns[p]);
             }
         }
         for (size_t k = 0; k < many; ++k)
@@ -431,10 +482,10 @@ namespace voxigen
         const auto find = [&](const std::string &name) { for (size_t p = 0; p < m_parts; ++p) if (m_names[p] == name) return p; return size_t{0}; };
         const auto arm = [&](size_t p) { return turned(home, rig.parts[p].center - rig.joints[p].self); };
         const auto smooth = [](double x) { x = std::clamp(x, 0.0, 1.0); return x * x * (3 - 2 * x); };
-        struct Leg { size_t thigh, shin, foot, toes; };
-        const std::array<Leg, 2> legs{Leg{find("thigh.l"), find("shin.l"), find("foot.l"), find("toes.l")}, Leg{find("thigh.r"), find("shin.r"), find("foot.r"), find("toes.r")}};
+        struct Leg { size_t thigh, shin, foot, toes, big; }; // The big toe, where it is one of its own
+        const std::array<Leg, 2> legs{Leg{find("thigh.l"), find("shin.l"), find("foot.l"), find("toes.l"), find("bigtoe.l")}, Leg{find("thigh.r"), find("shin.r"), find("foot.r"), find("toes.r"), find("bigtoe.r")}};
         for (const Leg &l : legs) if (!l.thigh || !l.shin || !l.foot || !l.toes) return;
-        const auto places = [&](const Follower::Moment &m, const Leg &l, auto &&each) { for (const Rig::Corner &c : rig.feet) { const auto p = static_cast<size_t>(c.part); if (p == l.foot || p == l.toes) each(p, c, m.at[p] + turned(m.turns[p], turned(home, c.at - rig.parts[p].center))); } };
+        const auto places = [&](const Follower::Moment &m, const Leg &l, auto &&each) { for (const Rig::Corner &c : rig.feet) { const auto p = static_cast<size_t>(c.part); if (p == l.foot || p == l.toes || (l.big && p == l.big)) each(p, c, m.at[p] + turned(m.turns[p], turned(home, c.at - rig.parts[p].center))); } };
         struct On { double ground{0}, flat{0}; };
         std::vector<std::array<On, 2>> on(all.size());
         for (int k = 0; k < many; ++k)
@@ -499,6 +550,7 @@ namespace voxigen
                 misses[static_cast<size_t>(k)] = std::max(misses[static_cast<size_t>(k)], ends.y - aim.y);
                 m.turns[l.foot] = foot, m.at[l.foot] = ends + turned(foot, arm(l.foot));
                 m.turns[l.toes] = toes, m.at[l.toes] = m.at[l.foot] + turned(foot, turned(home, rig.joints[l.toes].on - rig.parts[l.foot].center)) + turned(toes, arm(l.toes));
+                if (l.big) m.turns[l.big] = toes, m.at[l.big] = m.at[l.foot] + turned(foot, turned(home, rig.joints[l.big].on - rig.parts[l.foot].center)) + turned(toes, arm(l.big));
             }
         }
         };
@@ -538,7 +590,7 @@ namespace voxigen
                 const Vec3 f = ahead(m), about_ = cross(f, Vec3{0, 1, 0});
                 const Quat q = turns::straight(voxigen::about(about_, lean));
                 const Vec3 ankles = (m.at[legs[0].foot] + m.at[legs[1].foot]) * 0.5;
-                for (size_t p = 0; p < m_parts; ++p) if (p != legs[0].foot && p != legs[1].foot && p != legs[0].toes && p != legs[1].toes) m.at[p] = ankles + turned(q, m.at[p] - ankles), m.turns[p] = straight(q * m.turns[p]);
+                for (size_t p = 0; p < m_parts; ++p) if (p != legs[0].foot && p != legs[1].foot && p != legs[0].toes && p != legs[1].toes && (!legs[0].big || (p != legs[0].big && p != legs[1].big))) m.at[p] = ankles + turned(q, m.at[p] - ankles), m.turns[p] = straight(q * m.turns[p]);
             }
             lay(), lay();
         }
@@ -633,7 +685,7 @@ namespace voxigen
                 for (size_t p = 0; p < m_parts; ++p)
                 {
                     double much = 1;
-                    for (size_t i = 0; i < 2; ++i) if (p == legs[i].foot || p == legs[i].toes) { double o = 0; for (int d = -4; d <= 4; ++d) o += on[at(k + d)][i].ground / 9; much = 1 - o; }
+                    for (size_t i = 0; i < 2; ++i) if (p == legs[i].foot || p == legs[i].toes || (legs[i].big && p == legs[i].big)) { double o = 0; for (int d = -4; d <= 4; ++d) o += on[at(k + d)][i].ground / 9; much = 1 - o; }
                     m.at[p] = m.at[p] + by * much;
                 }
             }
@@ -732,6 +784,18 @@ namespace voxigen
         const Vec3 on = m_from + turned(faces, m_as.m_loops || t < m_as.m_seconds ? m.goes * (t - m_time) : Vec3{}); // As long as it isn't far off
         return {straight(faces * m.turns[part]), on + turned(faces, m.at[part]) + Vec3{0, m_as.m_rig.ground(on.x, on.z), 0}};
     }
+    std::vector<Rig::Pose> Whole::ghost(double half, double low, double beside)
+    {
+        const Rig was = m_as.m_rig;
+        const Quat away = back(m_as.m_facing);
+        const Want hips = this->wants(0, m_time);
+        const Vec3 is = was.parts[0].at;
+        for (size_t p = 0; p < m_parts; ++p) { const Want w = this->wants(p, m_time); m_as.m_rig.parts[p].at = w.at + Vec3{is.x - hips.at.x, 0, is.z - hips.at.z}, m_as.m_rig.parts[p].turn = straight(w.turn * away); }
+        std::vector<Rig::Pose> out = m_as.drawn(half, low);
+        m_as.m_rig = was;
+        for (Rig::Pose &p : out) p.at.z += beside;
+        return out;
+    }
     Quat Whole::bend(size_t p) const
     {
         const Rig &r = m_as.m_rig;
@@ -790,12 +854,12 @@ namespace voxigen
         for (const auto *corners : {&r.feet, &r.rest})
             for (const Rig::Corner &c : *corners) press[static_cast<size_t>(c.part)] += c.press;
         const double weight = r.mass() * Follower::GRAVITY;
-        for (size_t p = 0; p < m_parts; ++p)
+        for (size_t p = 0; p < m_told; ++p)
         {
             const Vec3 at = r.parts[p].at;
             out.push_back(static_cast<float>((at.y - r.ground(at.x, at.z)) / Follower::TALL)), out.push_back(static_cast<float>(std::min(2.0, press[p] / weight)));
         }
-        for (size_t p = 1; p < m_parts; ++p)
+        for (size_t p = 1; p < m_told; ++p)
         {
             const Rig::Part &above = r.parts[static_cast<size_t>(r.joints[p].above)];
             put(asVector(this->bend(p)), 1), put(turned(back(straight(above.turn * m_as.m_facing)), r.parts[p].spin - above.spin), 0.1);
@@ -806,7 +870,7 @@ namespace voxigen
         for (const double later : {TICK, 0.3})
         {
             const double t = m_waits ? m_time : m_as.m_loops ? m_time + later : std::min(m_time + later, m_as.m_seconds);
-            for (size_t p = 1; p < m_parts; ++p) put(asVector(straight(back(this->bend(p)) * this->bent(p, t))), 1);
+            for (size_t p = 1; p < m_told; ++p) put(asVector(straight(back(this->bend(p)) * this->bent(p, t))), 1);
             const Want w = this->wants(0, t);
             put(asVector(straight(home * w.turn)), 1), put(turned(home, w.at - hips.at), 0.2);
             out.push_back(static_cast<float>(later));
@@ -919,7 +983,7 @@ namespace voxigen
     std::vector<double> Whole::shape(double t) const
     {
         std::vector<double> all;
-        for (size_t p = 1; p < m_parts; ++p) { const Vec3 v = asVector(this->bent(p, t)); all.insert(all.end(), {v.x, v.y, v.z}); }
+        for (size_t p = 1; p < m_told; ++p) { const Vec3 v = asVector(this->bent(p, t)); all.insert(all.end(), {v.x, v.y, v.z}); }
         return all;
     }
     void Whole::startles()
@@ -932,6 +996,30 @@ namespace voxigen
         else if (tips >= CALMS) m_calm = 0;
         m_surprised = std::clamp(m_surprised + (m_caught ? 0.5 : -0.12), 0.0, 1.0);
         if (m_caught) this->begins(m_time); // It goes on from wherever this ends
+    }
+    // Fingers need nobody to tell them: they rest a little curled, and whatever presses into the hand, they close around and hold
+    void Whole::holds(size_t p, Quat home, Quat away)
+    {
+        Rig &r = m_as.m_rig;
+        const size_t side = m_limb[p] == 4 ? 1 : 0;
+        if (p == m_told) // Once for each thought: does something press on palm or fingers?
+        {
+            std::array<double, 2> press{};
+            for (const auto *corners : {&r.rest, &r.feet}) for (const Rig::Corner &c : *corners) if (const auto q = static_cast<size_t>(c.part); q >= m_told || m_names[q].starts_with("hand")) press[m_limb[q] == 4 ? 1 : 0] += c.press;
+            const double weight = r.mass() * Follower::GRAVITY;
+            for (size_t i = 0; i < 2; ++i)
+            {
+                const bool carries = press[i] > 0.02 * weight; // Who leans on a hand spreads it, and doesn't make a fist
+                const double to = carries ? -1 : m_grip[i];
+                m_curl[i] += (to - m_curl[i]) * 0.3;
+            }
+        }
+        const Rig::Joint &j = r.joints[p];
+        const double curl = m_curl[side], most = curl > 0 ? 0.85 * j.can[0] : 0.5 * j.can[1];
+        const Vec3 rest = asVector(m_rest[p]);
+        const Quat does = about(Vec3{0, 0, 1}, rest.z + (most - rest.z) * std::min(1.0, std::abs(curl))) * fromVector({rest.x, rest.y, 0});
+        r.joints[p].aim = straight(home * does * away), r.joints[p].glides = {};
+        r.joints[p].strong = m_strong[p], r.joints[p].stiff = m_stiff[p];
     }
     void Whole::means(const float *muscles)
     {
@@ -964,7 +1052,7 @@ namespace voxigen
         std::vector<float> all(muscles, muscles + this->muscles());
         if (m_chorded)
         {
-            const size_t joints = 3 * (m_parts - 1);
+            const size_t joints = 3 * (m_told - 1);
             for (size_t i = 0; i < joints; ++i) all[i] *= static_cast<const Whole *>(this)->alone(i / 3 + 1);
             for (size_t k = 0; k < CHORDS.size(); ++k)
                 if (const float loud = muscles[static_cast<size_t>(this->muscles()) + k]; loud != 0) for (size_t i = 0; i < joints; ++i) all[i] += loud * CHORDS[k][i];
@@ -991,7 +1079,7 @@ namespace voxigen
         m_tense = 0;
         for (size_t l = 0; l < tense.size(); ++l)
         {
-            const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 + (m_alone ? 0 : 2 * m_loose) - 2 * m[3 * (m_parts - 1) + l])); }; // From how they hold a pose to the tone that anybody has
+            const auto how = [&](const float *m) { return 0.1 + 0.9 / (1 + std::exp(-2 + (m_alone ? 0 : 2 * m_loose) - 2 * m[3 * (m_told - 1) + l])); }; // From how they hold a pose to the tone that anybody has
             tense[l] = reflex.empty() ? how(muscles) : how(muscles) * (1 - hears[l]) + how(reflex.data()) * hears[l], m_tense += tense[l] / LIMBS;
         }
         // Nerves can change their mind thirty times a second. Muscles that obeyed at once would make everybody tremble, so they follow
@@ -1001,7 +1089,8 @@ namespace voxigen
         if (pulled) for (size_t l = 0; l < tense.size(); ++l) tense[l] = m_pulled[l] + (tense[l] - m_pulled[l]) * FOLLOWS;
         if (slow) m_pulled = tense, m_pulls.resize(m_parts);
         m_tenses = tense;
-        for (size_t p = 1; p < m_parts; ++p)
+        for (size_t p = m_told; p < m_parts; ++p) this->holds(p, home, away);
+        for (size_t p = 1; p < m_told; ++p)
         {
             const float *m = muscles + 3 * (p - 1);
             const auto much = [](float v) { return 1.2 * std::tanh(v * 0.5); };
@@ -1016,11 +1105,11 @@ namespace voxigen
             // ROOM: what the motion asks is a range, as wide as people differ there when they walk (training/ranges.cpp, in degrees), times this. Inside it, it asks for nothing:
             // the aim is where he is already, and all that pulls is what his own nerves say
             const std::string &named_ = m_names[p];
-            const size_t group = named_.starts_with("thigh") || named_.starts_with("shin") || named_.starts_with("foot") || named_.starts_with("toes") ? 0 : named_ == "belly" || named_ == "spine" || named_ == "chest" ? 1 : named_ == "neck" || named_ == "nape" || named_ == "head" ? 3 : 2;
+            const size_t group = named_.starts_with("thigh") || named_.starts_with("shin") || named_.starts_with("foot") || named_.starts_with("toes") || named_.starts_with("bigtoe") ? 0 : named_ == "belly" || named_ == "spine" || named_ == "chest" ? 1 : named_ == "neck" || named_ == "nape" || named_ == "head" ? 3 : 2;
             const double ROOM = ways().room[group];
             if (ROOM > 0 && !m_alone)
             {
-                static const std::array<std::pair<const char *, double>, 13> WIDE{{{"belly", 4.8}, {"thigh", 5.4}, {"spine", 1.9}, {"shin", 2.5}, {"chest", 2.7}, {"foot", 4.7}, {"neck", 7.2}, {"upperarm", 9.3}, {"toes", 2.8}, {"nape", 8.4}, {"forearm", 5.1}, {"head", 4.0}, {"hand", 6.4}}};
+                static const std::array<std::pair<const char *, double>, 15> WIDE{{{"collar", 4.0}, {"bigtoe", 2.8}, {"belly", 4.8}, {"thigh", 5.4}, {"spine", 1.9}, {"shin", 2.5}, {"chest", 2.7}, {"foot", 4.7}, {"neck", 7.2}, {"upperarm", 9.3}, {"toes", 2.8}, {"nape", 8.4}, {"forearm", 5.1}, {"head", 4.0}, {"hand", 6.4}}};
                 double room = 0;
                 for (const auto &[name, wide] : WIDE) if (m_names[p].starts_with(name)) room = wide * ROOM / 57.3;
                 const Quat is = straight(back(home) * back(r.parts[static_cast<size_t>(r.joints[p].above)].turn) * r.parts[p].turn * back(away));

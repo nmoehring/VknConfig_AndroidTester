@@ -1242,7 +1242,7 @@ get soft() { const n = part(SIZES[maker.size]), d = part(DEPTHS[maker.depth]); r
     $('sliders').replaceChildren(...found.map(s => {
       const label = document.createElement('label'), value = Object.assign(document.createElement('output'), { textContent: s.value }), input = Object.assign(document.createElement('input'), { type: 'range', min: s.from, max: s.to, step: 1, value: s.value });
       input.addEventListener('input', () => { value.textContent = input.value; const t = $('words'), top = t.scrollTop; t.value = Sliders.set(t.value, s.k, +input.value); t.scrollTop = top; t.dispatchEvent(new Event('input')); });
-      label.append(two(s.name)[+state.english], value, input);
+      label.append(two(s.name)[+state.english], value, gentle(input));
       return label;
     }));
   }
